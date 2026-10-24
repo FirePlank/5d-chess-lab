@@ -150,6 +150,15 @@ editor. Keep the list and the SQL out of the repository. A player claims their r
 first sign-in with that Discord account (or the next visit, if they signed in before the import),
 as long as they haven't played a rated game yet.
 
+### Admins and fair play
+
+Admins review fair-play cases at `#/admin` and can make other accounts admins or ban them from
+their profile pages; the owner's account is an admin from its first sign-in. When a guest signs
+in, their games and puzzle history from that browser move into the account. Rated games between
+people are analysed after they end by `private review service` on GitHub Actions, started by
+the database only when such games are waiting. How it works and its one-time setup (a detector
+key, a GitHub token and the admins' Discord webhook): [docs/FAIR_PLAY.md](docs/FAIR_PLAY.md).
+
 ## How the site is published
 
 `.github/workflows/pages.yml` builds the browser engine, runs the checks, assembles the site

@@ -1,0 +1,7 @@
+name: Fair play
+on: workflow_dispatch
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Review service maintained separately"
