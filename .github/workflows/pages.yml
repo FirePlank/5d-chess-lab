@@ -4,7 +4,8 @@
 # - A push to main deploys the site, with the engine's latest commit (the pin moves first, as
 #   below) when there is a newer one.
 # - When the engine changes (the engine repository moves the engine-sync tag, or the scheduled
-#   check, which stops at once when the pin is current), the pin first moves to the engine's
+#   check, which stops at once when the pin is current and the live site serves it), the pin
+#   first moves to the engine's
 #   latest commit; the new Cargo.lock is committed ("Engine abc1234") only once the build and
 #   the checks pass, and then deployed. A failing engine commit leaves the site as it was.
 # - Run workflow (Actions tab) does the same by hand.
@@ -58,8 +59,17 @@ jobs:
             echo "update=true" >> "$GITHUB_OUTPUT"
           else
             echo "update=false" >> "$GITHUB_OUTPUT"
-            # Nothing new from the engine: only a push or a manual run rebuilds anyway.
-            case "$GITHUB_EVENT_NAME" in push|workflow_dispatch) ;; *) echo "skip=true" >> "$GITHUB_OUTPUT" ;; esac
+            # The engine the live site serves (its version.json). A run that moves the pin deploys
+            # under the commit that started it, and when that commit was already deployed GitHub
+            # Pages keeps the old files while reporting success (the 2026-11-28 bump to 5081bb2
+            # never went live). So a live engine other than the pin is rebuilt and deployed here.
+            live=$(curl -fsSL "https://fireplank.github.io/5d-chess-lab/version.json?t=$(date +%s)" | python3 -c 'import json,sys; print((json.load(sys.stdin).get("engine") or {}).get("sha", ""))' || true)
+            echo "live site engine ${live:-unknown}"
+            # Nothing new from the engine and the site serves the pinned one: only a push or a
+            # manual run rebuilds anyway.
+            if [ -n "$live" ] && [ "$live" = "$pinned" ]; then
+              case "$GITHUB_EVENT_NAME" in push|workflow_dispatch) ;; *) echo "skip=true" >> "$GITHUB_OUTPUT" ;; esac
+            fi
           fi
 
       - name: Rust with the wasm32-wasip1-threads target
