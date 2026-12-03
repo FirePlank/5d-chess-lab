@@ -96,9 +96,11 @@ export function parseInfo(line, blackToMove) {
  * when the page is cross-origin isolated (otherwise the worker is replaced to stop it).
  */
 export class Engine {
-  constructor({ hashMb = 64, threads = 1 } = {}) {
+  /** `options`: [name, value] engine options set once the engine starts (game review's `MateVerify`). */
+  constructor({ hashMb = 64, threads = 1, options = [] } = {}) {
     this.hashMb = hashMb;
     this.threads = threads;
+    this.options = options;
     this.threadsActive = 1;
     this.reqId = 0;
     this.listeners = new Set();
@@ -136,7 +138,7 @@ export class Engine {
         };
         this.worker.onerror = (e) => reject(new Error(e.message || 'engine worker failed to start'));
         const threads = threadsSupported ? this.threads : 1;
-        this.worker.postMessage({ type: 'init', module: core.module, clock: this.clock, hashMb: this.hashMb, threads, memory: core.memory });
+        this.worker.postMessage({ type: 'init', module: core.module, clock: this.clock, hashMb: this.hashMb, threads, memory: core.memory, options: this.options });
       });
       this.threadsActive = threads;
       this.worker.onmessage = (e) => this.onMessage(e.data);
@@ -172,9 +174,9 @@ export class Engine {
    * let the output of the earlier search, say of the start position of a page still loading, be
    * taken for the later one's.) On a clock, pass `timeLeft`/`increment` (ms) and
    * `movetime: null`. `book`: answer a book position from the opening book at once (the
-   * engine's `OwnBook`; Play only).
+   * engine's `OwnBook`; Play only). `nodes`: stop after that many nodes (of the main thread).
    */
-  async search({ position, movetime = 86_400_000, depth, newGame = false, resume = false, timeLeft, increment, delay, delayPerTimeline, book = false, multiPV, skillLevel = 8 }) {
+  async search({ position, movetime = 86_400_000, depth, nodes, newGame = false, resume = false, timeLeft, increment, delay, delayPerTimeline, book = false, multiPV, skillLevel = 8 }) {
     const id = ++this.reqId;
     await this.start();
     if (id !== this.reqId) return id; // superseded while the engine started
@@ -194,7 +196,7 @@ export class Engine {
     this.busy = true;
     this.runningId = id;
     this.lastPosition = position;
-    this.worker.postMessage({ type: 'search', id, position, movetime, depth, newGame, resume, timeLeft, increment, delay, delayPerTimeline, book, multiPV, skillLevel });
+    this.worker.postMessage({ type: 'search', id, position, movetime, depth, nodes, newGame, resume, timeLeft, increment, delay, delayPerTimeline, book, multiPV, skillLevel });
     return id;
   }
 
