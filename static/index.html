@@ -337,6 +337,10 @@
                 <option value="128">128 MB</option><option value="256">256 MB</option><option value="512">512 MB</option>
               </select>
             </label>
+            <div class="setting" title="How deep the game review searches each position">
+              <span>Review</span>
+              <div class="seg review-levels" id="set-review-level" role="radiogroup" aria-label="Game review depth"></div>
+            </div>
             <p class="setting-note" id="set-note"></p>
           </div>
           <div class="ceval-lines" id="engine-lines"></div>
@@ -354,6 +358,22 @@
             <button class="ctrl" id="nav-next" title="Next (→)" aria-label="Next"><svg><use href="#i-next"/></svg></button>
             <button class="ctrl" id="nav-last" title="Last (End)" aria-label="Last"><svg><use href="#i-last"/></svg></button>
           </div>
+        </div>
+
+        <div class="panel review-card hidden" id="review-card" aria-label="Game review">
+          <div class="review-start" id="review-start">
+            <button class="btn primary review-go" id="review-go" type="button" title="Have Kairos review every action of the main line (R)"><svg><use href="#i-sparkle"/></svg>Game review</button>
+            <div class="seg review-levels" id="review-levels" role="radiogroup" aria-label="Review depth"></div>
+          </div>
+          <div class="review-running hidden" id="review-running">
+            <div class="review-bar"><div id="review-bar-fill"></div></div>
+            <div class="review-running-row">
+              <span class="review-running-text" id="review-running-text"></span>
+              <button class="btn sm" id="review-cancel" type="button">Cancel</button>
+            </div>
+          </div>
+          <div class="advice-summary hidden" id="review-summary"></div>
+          <div class="review-foot hidden" id="review-foot"></div>
         </div>
 
         <div class="side-links">
@@ -402,6 +422,7 @@
           <div class="og-actions hidden" id="og-actions-over">
             <button class="ctrl-text" type="button" id="og-rematch" title="Rematch"><svg><use href="#i-redo"/></svg><span>Rematch</span></button>
             <a class="ctrl-text" id="og-analysis" href="#/analysis" title="Open in the analysis board"><svg><use href="#i-search"/></svg><span>Analysis</span></a>
+            <a class="ctrl-text" id="og-review" href="#/analysis" title="Game review: Kairos judges every action"><svg><use href="#i-sparkle"/></svg><span>Review</span></a>
             <a class="ctrl-text" href="#/" title="Back to the lobby"><svg><use href="#i-plus"/></svg><span>New game</span></a>
           </div>
           <div class="og-actions hidden" id="og-actions-spectate"><span class="og-spectating"><svg><use href="#i-eye"/></svg>Spectating</span></div>
@@ -1054,7 +1075,8 @@
 
 <dialog class="modal" id="dlg-help">
   <form method="dialog" class="modal-body">
-    <h2>Keyboard and mouse</h2>
+    <!-- Focus starts on the title, so the dialog opens at its top (not scrolled to Close). -->
+    <h2 tabindex="-1" autofocus>Keyboard and mouse</h2>
     <table class="keys">
       <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Previous / next action</td></tr>
       <tr><td><kbd>Home</kbd> <kbd>End</kbd></td><td>Start / end of the line</td></tr>

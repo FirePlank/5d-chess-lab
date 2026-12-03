@@ -366,6 +366,8 @@ html[data-boot] #app { visibility: hidden; }
 .setting select { grid-column: 2 / 4; }
 .setting input[type="range"] { width: 100%; accent-color: var(--accent); }
 .setting output { text-align: right; font-weight: 600; color: var(--strong); font-variant-numeric: tabular-nums; }
+.setting .seg { grid-column: 2 / 4; margin: 0; justify-self: start; }
+.setting .seg button { padding: 4px 10px; font-size: 12.5px; }
 .setting-note { margin: 0; font-size: 12px; color: var(--muted); }
 .setting-note:empty { display: none; }
 #engine-settings-btn[aria-expanded="true"] { color: var(--accent); }
@@ -413,6 +415,62 @@ html[data-boot] #app { visibility: hidden; }
 .ctrl:disabled { color: var(--faint); cursor: default; }
 .ctrl .when-playing, .ctrl.playing .when-paused { display: none; }
 .ctrl.playing .when-playing { display: block; }
+.graph-wrap.reviewed { height: 96px; }
+.graph-wrap { position: relative; }
+.graph-tip { position: absolute; bottom: calc(100% + 4px); z-index: 5; padding: 3px 8px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--panel); box-shadow: var(--shadow); color: var(--strong); font-size: 12px; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
+.graph-tip-judgment { color: var(--c-review); font-weight: 600; }
+
+/* Game review (after lichess's computer analysis): lapses in the move list in lichess's
+   annotation colours, their comments, the summary per player and the level picker. */
+:root, html[data-theme="dark"] {
+  --c-inaccuracy: hsl(202 78% 62%);
+  --c-mistake: hsl(41 100% 45%);
+  --c-blunder: hsl(0 69% 60%);
+}
+html[data-theme="light"] {
+  --c-inaccuracy: hsl(202 78% 40%);
+  --c-mistake: hsl(41 100% 35%);
+  --c-blunder: hsl(0 68% 50%);
+}
+.review-inaccuracy, .review-comment.inaccuracy, .advice-summary__error.inaccuracy { --c-review: var(--c-inaccuracy); }
+.review-mistake, .review-comment.mistake, .advice-summary__error.mistake { --c-review: var(--c-mistake); }
+.review-blunder, .review-comment.blunder, .advice-summary__error.blunder { --c-review: var(--c-blunder); }
+.mv.review-inaccuracy, .mv.review-mistake, .mv.review-blunder { color: var(--c-review); }
+.mv.cur.review-inaccuracy, .mv.cur.review-mistake, .mv.cur.review-blunder { color: var(--c-review); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-review) 60%, transparent); }
+.review-glyph { font-weight: 700; margin-left: -2px; }
+.review-comment { border-left: 3px solid color-mix(in srgb, var(--c-review) 70%, transparent); }
+.review-comment .review-judgment { color: var(--c-review); font-weight: 600; }
+.review-best { color: var(--accent-text); cursor: pointer; font-weight: 600; border-radius: 3px; padding: 0 2px; }
+.review-best:hover { background: var(--accent-soft); color: var(--strong); }
+
+.review-card { padding: var(--s2) var(--s3); display: grid; gap: var(--s2); flex: none; }
+.review-start { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.review-go svg { width: 15px; height: 15px; }
+.review-start .seg { margin: 0 0 0 auto; }
+.review-start .seg button { padding: 5px 10px; font-size: 12.5px; }
+.review-bar { height: 4px; border-radius: 2px; background: var(--inset); overflow: hidden; }
+.review-bar div { height: 100%; width: 0; background: var(--good); transition: width .25s; }
+.review-running-row { display: flex; align-items: center; gap: var(--s2); margin-top: var(--s2); font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.review-running-row .btn { margin-left: auto; height: 26px; padding: 0 var(--s2); font-size: 12.5px; }
+.advice-summary { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
+.advice-summary__side { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.advice-summary__player { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--strong); font-size: 13px; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.advice-summary__player span { overflow: hidden; text-overflow: ellipsis; }
+.advice-summary__accuracy { display: flex; align-items: baseline; gap: 6px; color: var(--muted); font-size: 12.5px; margin-bottom: 2px; }
+.advice-summary__accuracy strong { font-size: 20px; color: var(--strong); font-variant-numeric: tabular-nums; }
+.advice-summary__error, .advice-summary__acpl { display: flex; align-items: baseline; gap: 6px; border: 0; background: none; padding: 1px 4px; margin: 0 -4px; border-radius: var(--r-sm); text-align: left; font-size: 12.5px; color: var(--text); }
+.advice-summary__error strong, .advice-summary__acpl strong { min-width: 22px; text-align: right; font-variant-numeric: tabular-nums; }
+.advice-summary__error .symbol { width: 18px; font-weight: 700; color: var(--c-review); }
+.advice-summary__error:not(:disabled) { cursor: pointer; }
+.advice-summary__error:not(:disabled):hover { background: var(--hover); color: var(--strong); }
+.advice-summary__error:not(:disabled) strong { color: var(--c-review); }
+.advice-summary__error.none { color: var(--faint); }
+.advice-summary__error.none .symbol { color: var(--faint); }
+.advice-summary__acpl { color: var(--muted); margin-top: 2px; }
+.review-foot { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); padding-top: var(--s2); }
+.review-foot .review-deeper { margin-left: auto; padding: 2px var(--s2); font-size: 12px; color: var(--accent-text); }
+.review-stale { color: var(--warn); width: 100%; }
+
 .side-links { display: flex; gap: var(--s1); flex-wrap: wrap; }
 .link-btn { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: var(--s1) var(--s2); border-radius: var(--r-sm); color: var(--muted); font-size: 13px; }
 .link-btn svg { width: 15px; height: 15px; }
@@ -544,6 +602,7 @@ table.games { width: 100%; border-collapse: collapse; font-size: 13px; }
 .modal::backdrop { background: rgba(0, 0, 0, .55); }
 .modal-body { padding: var(--s4) var(--s4) var(--s3); }
 .modal h2 { margin: 0 0 var(--s2); font-size: 17px; color: var(--strong); }
+.modal h2[tabindex]:focus { outline: none; }
 .modal p { margin: 0 0 var(--s3); font-size: 13px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s4); }
 .modal.confirm { width: min(380px, calc(100vw - 2 * var(--s3))); }

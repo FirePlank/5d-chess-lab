@@ -1,9 +1,9 @@
 // Engine worker: runs Kairos searches off the main thread.
 //
-// in:  {type:'init', module, clock?, hashMb, threads, memory}  (memory: the limits of the
-//        shared memory the module imports; with threads > 1 a pool of threads - 1 thread
-//        workers is started on it)
-//      {type:'search', id, position, movetime, depth?, newGame?, resume?, timeLeft?, increment?, delay?, delayPerTimeline?, book?}
+// in:  {type:'init', module, clock?, hashMb, threads, memory, options?}  (memory: the limits of
+//        the shared memory the module imports; with threads > 1 a pool of threads - 1 thread
+//        workers is started on it; options: [name, value] engine options)
+//      {type:'search', id, position, movetime, depth?, nodes?, newGame?, resume?, timeLeft?, increment?, delay?, delayPerTimeline?, book?}
 // out: {type:'ready', threads} | {type:'info', id, line} | {type:'done', id, bestmove}
 //      {type:'error', id?, message}
 import { instantiate, startClock, clockStopped } from './wasi.js';
@@ -50,6 +50,7 @@ self.onmessage = async (e) => {
       });
       kairos.call({ cmd: 'set_hash', mb: msg.hashMb || 64 });
       kairos.call({ cmd: 'set_option', name: 'Threads', value: threads });
+      for (const [name, value] of msg.options || []) kairos.call({ cmd: 'set_option', name, value });
       self.postMessage({ type: 'ready', threads });
     } else if (msg.type === 'search') {
       current = msg.id;
@@ -64,6 +65,7 @@ self.onmessage = async (e) => {
         position: msg.position,
         movetime: msg.movetime,
         depth: msg.depth,
+        nodes: msg.nodes,
         newGame: msg.newGame,
         resume: msg.resume,
         timeLeft: msg.timeLeft,

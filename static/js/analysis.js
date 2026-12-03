@@ -13,6 +13,8 @@ import { puzzleRecord } from './puzzles.js';
 import { getGame, saveGame, putGame, recordLine } from './history.js';
 import { $, $$, el, toast, fmtScore, fmtNodes, winChance, recordScore, parseLan, store, confirmDialog, onWindow } from './util.js';
 import * as fairplay from './fairplay.js';
+import { Review, LEVELS, LEVEL, CHUNK, reviewKey, loadReview, saveReview, nodesFor, reviewEngines } from './review.js';
+import { summarize, LAPSES, LAPSE, judgmentText } from './review-stats.js';
 
 const THROTTLE_MS = 70;
 /** "Go deeper" searches the current position to this depth. */
@@ -27,6 +29,21 @@ function closeMenu() {
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.ctx-menu')) closeMenu(); }, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 addEventListener('resize', closeMenu);
+
+/** The score of a position where the game is over (White's view), else null. */
+function overScore(v) {
+  if (v.status === 'checkmate') return { mate: v.player ? 1 : -1, recorded: true };
+  if (v.status === 'exiled-white') return { mate: -1, recorded: true };
+  if (v.status === 'exiled-black') return { mate: 1, recorded: true };
+  if (v.status === 'stalemate') return { cp: 0 };
+  return null;
+}
+
+/** Whether two actions (LANs, moves separated by spaces) are the same set of moves. */
+function sameAction(a, b) {
+  const key = (lan) => (lan || '').trim().split(/\s+/).sort().join(' ');
+  return !!a && !!b && key(a) === key(b);
+}
 
 export class Analysis {
   constructor(app) {
@@ -57,6 +74,9 @@ export class Analysis {
       this.renderEngine();
     });
     this.deeperNode = null;
+    // Game review (review.js): {key, level, lans, movers, book, results, summary, running, ...}.
+    this.review = null;
+    this.reviewLevel = LEVEL[store('reviewLevel')] ? store('reviewLevel') : 'normal';
     this.autoplay = null;
     this.lastEmit = 0;
     this.pending = null;
@@ -77,6 +97,8 @@ export class Analysis {
     this.bindUi();
     this.engine.on((m) => this.onEngine(m));
     this.bindSettings();
+    this.bindReview();
+    this.renderLevels(0);
     $('#engine-toggle').checked = this.engineOn;
     this.newGame('Standard - Turn Zero', { quiet: true });
   }
@@ -95,7 +117,7 @@ export class Analysis {
       const key = `online:${params.get('online')}:${params.get('color') || ''}`;
       if (this.loadedKey !== key) {
         this.loadedKey = key;
-        this.loadOnline(params.get('online'), params.get('color') === 'b');
+        this.loadOnline(params.get('online'), params.get('color') === 'b', params.get('review') === '1');
         return;
       }
     } else if (params.get('puzzle')) {
@@ -137,6 +159,8 @@ export class Analysis {
     }
     this.show({ follow: false });
     this.restartEngine();
+    // The game page's Review on a game already open here.
+    if (params.get('review') === '1' && !this.review) this.startReview(this.reviewLevel);
   }
 
   /** A new standard board from White's side, as the Analysis tab opens. */
@@ -152,6 +176,10 @@ export class Analysis {
   deactivate() {
     this.active = false;
     this.stopAutoplay();
+    // A review needs every core: it stops when you leave (a kept one comes back with the game).
+    this.cancelReview();
+    // The board is the other pages' now: no best-action arrow on it.
+    this.board.setOverlay({ best: [] });
     this.engine.stop();
     this.searching = null;
     // Keep a turn the user gave the board here for when Analysis is shown again.
@@ -164,7 +192,7 @@ export class Analysis {
   }
 
   /** A finished online game by its id: its record (headers and actions; the clock comments left out). */
-  async loadOnline(id, black = false) {
+  async loadOnline(id, black = false, review = false) {
     const c = sb();
     if (!c) return toast('Online games are not available right now.', { error: true });
     const { data, error } = await c.from('games').select('record').eq('id', id).maybeSingle();
@@ -175,6 +203,8 @@ export class Analysis {
       this.flipped = black;
       this.applyFlip();
       this.show({ follow: false });
+      // From the game page's Review: review it now, unless a review of it is kept here.
+      if (review && !this.review) this.startReview(this.reviewLevel);
     } catch (e) {
       toast('Could not load the game: ' + e.message, { error: true });
     }
@@ -250,6 +280,11 @@ export class Analysis {
     this.board.clearMarks();
     // Node ids start over with every game: a "go deeper" on the last one does not carry over.
     this.deeperNode = null;
+    // A review belongs to its game (a kept review of the new one is found when it is shown).
+    this.cancelReview();
+    this.review = null;
+    this.reviewLookup = null;
+    this.reviewAgain = false;
     this.gameKey++;
     this.input.attach(this.source);
     this.rootPlayer = this.rules.call({ cmd: 'view', node: 0, draft: [] }).view.player;
@@ -383,11 +418,14 @@ export class Analysis {
       toast(e.message, { error: true });
       return;
     }
+    this.findReview();
     this.renderMoves();
     this.renderNav();
     this.renderGraph();
     this.renderEngine();
     this.renderBook();
+    this.renderReview();
+    this.renderLapseArrow();
     const canPlay = !['checkmate', 'stalemate', 'exiled-white', 'exiled-black'].includes(v.status);
     $('#btn-play-position').disabled = !canPlay;
     $('#btn-play-position').title = canPlay ? 'Play on from the position shown: against the computer, a friend or online' : 'The game is already over here';
@@ -481,9 +519,11 @@ export class Analysis {
 
   moveCell(id, cls = 'mv') {
     const n = this.node(id);
-    const cell = el('div', { class: cls + (n.book ? ' book' : '') + (id === this.cur ? ' cur' : ''), dataset: { id }, title: n.lan + (n.book ? '  (book)' : '') });
+    const j = this.judgmentAt(id);
+    const cell = el('div', { class: cls + (n.book ? ' book' : '') + (j ? ` review-${j.kind}` : '') + (id === this.cur ? ' cur' : ''), dataset: { id }, title: n.lan + (n.book ? '  (book)' : '') + (j ? `  (${LAPSE[j.kind].name.toLowerCase()})` : '') });
     cell.append(moveText(n) || n.lan);
-    const s = this.cache.get(id) || this.recordedScoreAt(id);
+    if (j) cell.append(el('span', { class: 'review-glyph', text: LAPSE[j.kind].glyph }));
+    const s = this.reviewScoreAt(id) || this.cache.get(id) || this.recordedScoreAt(id);
     if (s) cell.append(el('span', { class: 'mv-eval', text: fmtScore(s) }));
     return cell;
   }
@@ -516,6 +556,8 @@ export class Analysis {
       row.append(this.moveCell(n.id));
       if (black) row = null;
       if (n.comments.length) { closeRow(); frag.append(el('div', { class: 'mv-row' }, el('div', { class: 'mv-comment', text: n.comments.join(' ') }))); }
+      const advice = this.adviceEl(n.id);
+      if (advice) { closeRow(); frag.append(el('div', { class: 'mv-row' }, advice)); }
       const parent = this.node(n.parent);
       if (parent.children.length > 1) {
         closeRow();
@@ -569,8 +611,11 @@ export class Analysis {
     const cv = $('#graph');
     const wrap = $('#graph-wrap');
     const line = this.line();
-    const hasData = line.some((id) => this.scoreAt(id));
+    // A reviewed position's score is the review's (one budget for every position), else the best known.
+    const scoreOf = (id) => this.reviewScoreAt(id) || this.scoreAt(id);
+    const hasData = line.some((id) => scoreOf(id));
     wrap.classList.toggle('hidden', line.length < 3 || !hasData);
+    wrap.classList.toggle('reviewed', !!this.review);
     if (wrap.classList.contains('hidden')) return;
     const dpr = window.devicePixelRatio || 1;
     const W = cv.clientWidth, H = cv.clientHeight;
@@ -595,7 +640,7 @@ export class Analysis {
       ctx.globalAlpha = 1;
     }
     // Area under the curve.
-    const pts = line.map((id, i) => [X(i), this.scoreAt(id)]).filter((p) => p[1]);
+    const pts = line.map((id, i) => [X(i), scoreOf(id)]).filter((p) => p[1]);
     if (pts.length) {
       ctx.beginPath();
       ctx.moveTo(pts[0][0], Y(0));
@@ -619,6 +664,15 @@ export class Analysis {
     ctx.globalAlpha = 0.35;
     ctx.beginPath(); ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); ctx.stroke();
     ctx.globalAlpha = 1;
+    // The review's lapses, as dots in their colours (lichess's chart points).
+    line.forEach((id, i) => {
+      const j = this.judgmentAt(id), s = scoreOf(id);
+      if (!j || !s) return;
+      ctx.fillStyle = css.getPropertyValue(`--c-${j.kind}`).trim();
+      ctx.beginPath();
+      ctx.arc(X(i), Y(winChance(s)), j.kind === 'inaccuracy' ? 2.5 : 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    });
     const ci = line.indexOf(this.cur);
     if (ci >= 0) {
       ctx.strokeStyle = '#e8590c';
@@ -648,7 +702,8 @@ export class Analysis {
       return;
     }
     if (this.suppressed && !this.playing()) this.suppressed = false;
-    if (!this.engineOn || this.suppressed || !this.tree) {
+    // A game review has every core: live analysis waits for it.
+    if (!this.engineOn || this.suppressed || !this.tree || this.reviewRunning()) {
       this.engine.stop();
       this.searching = null;
       this.renderEngine();
@@ -790,6 +845,7 @@ export class Analysis {
     $('#engine-eval').textContent = this.engineOn && info ? fmtScore(info) : score ? fmtScore(score) : '-';
     let stats;
     if (this.engineOn && this.suppressed) stats = 'Paused while your game against Kairos runs (E to start)';
+    else if (this.engineOn && this.reviewRunning()) stats = 'Paused during the game review';
     else if (!this.engineOn) stats = score && !info ? 'Recorded eval · analysis off (E)' : 'Off · press E to analyse';
     else if (this.view && ['checkmate', 'stalemate', 'exiled-white', 'exiled-black'].includes(this.view.status)) stats = 'Game over';
     else if (!info) stats = running ? 'Starting…' : 'Waiting';
@@ -885,6 +941,364 @@ export class Analysis {
     }
   }
 
+  // ---------------------------------------------------------------- game review
+  /**
+   * Game review (as lichess's computer analysis): every position of the main line searched to
+   * one node budget by a pool of engines (review.js), each action judged by what it cost its
+   * player (review-stats.js), shown as glyphs and comments in the move list, dots on the graph,
+   * the best action's arrow on a lapse, and a summary per player. A review belongs to the actions
+   * it covered (`lans`), wherever they are in the tree now; it is kept in this browser and comes
+   * back when the same game is opened again.
+   */
+  reviewRunning() {
+    return !!(this.review && this.review.running);
+  }
+
+  /** The main line's LANs (its actions in order). */
+  mainLans() {
+    return this.mainline().slice(1).map((id) => this.node(id).lan);
+  }
+
+  /** The start position's 5DUCI (the review's key with the actions). */
+  startPosition() {
+    if (this.startPos == null || this.startPosKey !== this.gameKey) {
+      this.startPos = this.rules.call({ cmd: 'view', node: 0, draft: [] }).view.position;
+      this.startPosKey = this.gameKey;
+    }
+    return this.startPos;
+  }
+
+  /** With no review shown, a kept review of the main line (looked up once per main line). */
+  findReview() {
+    if (this.review || !this.tree) return;
+    const lans = this.mainLans();
+    if (!lans.length) return;
+    const key = reviewKey(this.startPosition(), lans);
+    if (this.reviewLookup === key) return;
+    this.reviewLookup = key;
+    const kept = loadReview(key, lans.length + 1);
+    if (!kept) return;
+    const ml = this.mainline();
+    this.review = {
+      key, level: kept.level, nodes: kept.nodes, lans, results: kept.results, at: kept.at, kept: true,
+      movers: ml.map((id) => !!this.node(id).player), book: ml.map((id) => !!this.node(id).book),
+    };
+    this.summarizeReview();
+  }
+
+  /** Node id -> index along the reviewed actions (0 the start), for the tree as it is now. */
+  reviewIndex() {
+    const rv = this.review;
+    if (!rv) return null;
+    if (rv.indexTree === this.tree) return rv.index;
+    const index = new Map([[0, 0]]);
+    let c = 0;
+    for (let k = 0; k < rv.lans.length; k++) {
+      const next = this.node(c).children.find((x) => this.node(x).lan === rv.lans[k]);
+      if (next == null) break;
+      index.set(next, k + 1);
+      c = next;
+    }
+    rv.index = index;
+    rv.indexTree = this.tree;
+    return index;
+  }
+
+  reviewResultAt(id) {
+    const i = this.reviewIndex()?.get(id);
+    return i == null ? null : this.review.results[i];
+  }
+  reviewScoreAt(id) {
+    const r = this.reviewResultAt(id);
+    return r ? r.score : null;
+  }
+  judgmentAt(id) {
+    const i = this.reviewIndex()?.get(id);
+    return i == null || !this.review.summary ? null : this.review.summary.judgments[i];
+  }
+
+  summarizeReview() {
+    const rv = this.review;
+    const scores = rv.results.map((r) => (r ? r.score : null));
+    // An action that is the engine's own choice from the position before it.
+    rv.best = rv.results.map((r, i) => i > 0 && !!rv.results[i - 1]?.best && sameAction(rv.results[i - 1].best, rv.lans[i - 1]));
+    rv.summary = summarize(scores, rv.movers, rv.book, rv.best);
+    rv.bestSan = rv.bestSan || [];
+  }
+
+  /** Review the main line at `levelId` (a review in progress is replaced). */
+  startReview(levelId) {
+    const level = LEVEL[levelId] || LEVEL.normal;
+    const ml = this.mainline();
+    if (ml.length < 2) return;
+    if (this.playing()) return toast('The game review waits until your game against Kairos is over.', { error: true });
+    this.cancelReview();
+    const previous = this.review && !this.review.running ? this.review : null;
+    this.reviewAgain = false;
+    let positions;
+    try {
+      positions = ml.map((id) => {
+        const v = this.rules.call({ cmd: 'view', node: id, draft: [] }).view;
+        return { position: v.position, blackToMove: v.player === 1, score: overScore(v) };
+      });
+    } catch (e) {
+      return toast('Could not review this game: ' + e.message, { error: true });
+    }
+    const lans = ml.slice(1).map((id) => this.node(id).lan);
+    const rv = {
+      key: reviewKey(this.startPosition(), lans), level: level.id, lans,
+      movers: ml.map((id) => !!this.node(id).player), book: ml.map((id) => !!this.node(id).book),
+      running: true, progress: { done: 0, total: 0 }, started: performance.now(), previous,
+    };
+    const run = new Review(positions, level, {
+      onResult: (i, r) => {
+        rv.results[i] = r;
+        if (this.review !== rv) return;
+        this.summarizeReview();
+        this.reviewRendered();
+      },
+      onProgress: (p) => {
+        rv.progress = p;
+        if (this.review === rv) this.renderReviewProgress();
+      },
+    });
+    rv.run = run;
+    rv.nodes = run.nodes;
+    rv.results = run.results.slice();
+    this.review = rv;
+    this.reviewLookup = rv.key;
+    this.summarizeReview();
+    // Live analysis stops for the review (restartEngine sees it running).
+    this.restartEngine();
+    this.show({ follow: false });
+    run.run().then((results) => {
+      if (this.review !== rv || !this.active) return;
+      rv.running = false;
+      rv.ms = run.ms;
+      rv.previous = null;
+      rv.results = results;
+      saveReview(rv.key, rv.level, rv.nodes, results);
+      this.summarizeReview();
+      this.show({ follow: false });
+      this.restartEngine();
+    }).catch((e) => {
+      if (this.review === rv) {
+        this.review = rv.previous || null;
+        // Cancelled by leaving the page: the board is another page's now.
+        if (this.active) {
+          this.show({ follow: false });
+          this.restartEngine();
+        }
+      }
+      if (e.message !== 'cancelled') toast('Game review failed: ' + e.message, { error: true, ms: 6000 });
+    });
+  }
+
+  /** Stop a review in progress (the review shown before it, if any, comes back). */
+  cancelReview() {
+    const rv = this.review;
+    if (!rv || !rv.running) return;
+    rv.run.cancel();
+  }
+
+  /** Redraw what a new review result changes, at most every 150 ms. */
+  reviewRendered() {
+    if (this.reviewTimer) return;
+    this.reviewTimer = setTimeout(() => {
+      this.reviewTimer = null;
+      if (!this.active) return;
+      this.renderMoves();
+      this.renderGraph();
+      this.renderReview();
+      this.renderLapseArrow();
+    }, 150);
+  }
+
+  /**
+   * The move list's comment under a lapse, as lichess's: "(+0.3 → -1.8) Mistake. X was best.",
+   * the best action clickable (it is played as a variation, with the engine's line after it).
+   */
+  adviceEl(id) {
+    const j = this.judgmentAt(id);
+    if (!j) return null;
+    const i = this.reviewIndex().get(id);
+    const rv = this.review, before = rv.results[i - 1], after = rv.results[i];
+    const box = el('div', { class: `mv-comment review-comment ${j.kind}` });
+    if (before && after) box.append(`(${fmtScore(before.score)} → ${fmtScore(after.score)}) `);
+    box.append(el('span', { class: 'review-judgment', text: judgmentText(j) }));
+    const parent = this.node(id).parent;
+    if (before && before.best && parent != null) {
+      if (rv.bestSan[i] === undefined) {
+        try {
+          const a = this.rules.call({ cmd: 'line_san', node: parent, line: before.best + ' submit' }).actions[0];
+          rv.bestSan[i] = a ? moveText(a) : null;
+        } catch (e) { rv.bestSan[i] = null; }
+      }
+      const san = rv.bestSan[i];
+      if (san) {
+        const best = el('span', { class: 'review-best', title: "Play it, with the engine's line after it" }, san);
+        best.addEventListener('click', (e) => { e.stopPropagation(); this.playBest(parent, before); });
+        box.append(' ', best, ' was best.');
+      }
+    }
+    return box;
+  }
+
+  /** Play a reviewed position's best action (and its line, up to 6 actions) from `parent`, and show it. */
+  playBest(parent, result) {
+    try {
+      const firstOf = (pv) => pv.split('submit')[0] || '';
+      const pv = result.pv && sameAction(firstOf(result.pv), result.best) ? result.pv : result.best + ' submit';
+      const count = Math.min(6, pv.split('submit').filter((x) => x.trim()).length);
+      const r = this.rules.call({ cmd: 'play_line', node: parent, line: pv, count });
+      this.tree = r.tree;
+      const first = this.node(parent).children.find((c) => sameAction(this.node(c).lan, result.best));
+      this.goto(first ?? r.node);
+    } catch (e) {
+      toast(e.message, { error: true });
+    }
+  }
+
+  /** On a lapse, the best action from the position before it as a green arrow (lichess's). */
+  renderLapseArrow() {
+    const j = this.judgmentAt(this.cur);
+    let best = [];
+    if (j && !this.input.draft.length) {
+      const i = this.reviewIndex().get(this.cur);
+      const r = this.review.results[i - 1];
+      const c = this.review.movers[i] ? 1 : 0;
+      if (r && r.best) best = r.best.trim().split(/\s+/).map(parseLan).filter(Boolean).map((m) => ({ ...m, c }));
+    }
+    this.board.setOverlay({ best });
+  }
+
+  /** Go to `side`'s next lapse of `kind` after the position shown (round to the first). */
+  jumpToLapse(side, kind) {
+    const rv = this.review;
+    if (!rv || !rv.summary) return;
+    const idx = [...this.reviewIndex().entries()].sort((a, b) => a[1] - b[1]);
+    const hits = idx.filter(([, i]) => !!rv.movers[i] === !!side && rv.summary.judgments[i]?.kind === kind);
+    if (!hits.length) return;
+    const curI = this.reviewIndex().get(this.cur) ?? -1;
+    const next = hits.find(([, i]) => i > curI) || hits[0];
+    this.goto(next[0]);
+  }
+
+  /**
+   * The seconds a review at `level` should take here: its time for 30 positions on 7 engines
+   * (as calibrated), in proportion to this game's nodes and this machine's engines. A game with
+   * many timelines takes longer (its nodes cost more).
+   */
+  reviewEstimate(level, positions) {
+    if (!positions) return null;
+    const engines = Math.max(1, Math.min(reviewEngines(), Math.ceil(positions / CHUNK)));
+    return level.seconds * ((positions * nodesFor(level, positions)) / (30 * level.nodes)) * (7 / engines);
+  }
+
+  renderReviewProgress() {
+    const rv = this.review;
+    if (!rv || !rv.running) return;
+    const { done, total } = rv.progress;
+    $('#review-bar-fill').style.width = `${total ? (100 * done) / total : 0}%`;
+    const elapsed = (performance.now() - rv.started) / 1000;
+    const left = done >= 2 ? Math.max(0, Math.round((elapsed / done) * (total - done))) : null;
+    $('#review-running-text').textContent = `${LEVEL[rv.level].label} review · ${done} / ${total} positions` + (left != null && done < total ? ` · about ${left} s left` : '');
+  }
+
+  renderReview() {
+    const card = $('#review-card');
+    const rv = this.review;
+    const lans = this.tree ? this.mainLans() : [];
+    card.classList.toggle('hidden', !rv && !lans.length);
+    if (card.classList.contains('hidden')) return;
+    const running = !!(rv && rv.running);
+    // The review no longer covers the main line (a variation promoted, actions added or removed).
+    const stale = !!rv && !running && (lans.length !== rv.lans.length || lans.some((l, k) => l !== rv.lans[k]));
+    // The start row (button and level): before a review, when it no longer fits the main line, or
+    // after Review again.
+    const again = !!rv && !running && (stale || this.reviewAgain);
+    $('#review-start').classList.toggle('hidden', !!rv && !again);
+    $('#review-running').classList.toggle('hidden', !running);
+    $('#review-summary').classList.toggle('hidden', !rv || !rv.summary);
+    $('#review-foot').classList.toggle('hidden', !rv || running);
+    $('#review-go').lastChild.textContent = again ? 'Review again' : 'Game review';
+    this.renderLevels(lans.length + 1);
+    if (running) this.renderReviewProgress();
+    if (!rv) return;
+    this.renderSummary(rv);
+    const level = LEVEL[rv.level];
+    const parts = [`${level.label} review`, `${Math.round(rv.nodes / 1000)}k nodes per position`];
+    if (rv.ms) parts.push(`${(rv.ms / 1000).toFixed(1)} s`);
+    else if (rv.at) parts.push(new Date(rv.at).toLocaleDateString(undefined, { dateStyle: 'medium' }));
+    const foot = [el('span', { class: 'review-foot-text', text: parts.join(' · ') })];
+    if (stale) foot.unshift(el('span', { class: 'review-stale', text: 'The main line changed since this review.' }));
+    if (!again) {
+      foot.push(el('button', {
+        type: 'button', class: 'link-btn review-deeper', title: 'Review this game again, at any level',
+        onclick: () => {
+          this.reviewAgain = true;
+          // One level deeper is the likely wish.
+          const deeper = LEVELS[LEVELS.findIndex((l) => l.id === rv.level) + 1];
+          if (deeper && LEVELS.findIndex((l) => l.id === this.reviewLevel) <= LEVELS.findIndex((l) => l.id === rv.level)) this.setReviewLevel(deeper.id);
+          this.renderReview();
+        },
+      }, 'Review again'));
+    }
+    $('#review-foot').replaceChildren(...foot);
+  }
+
+  setReviewLevel(id) {
+    this.reviewLevel = id;
+    store('reviewLevel', id);
+    this.renderLevels();
+  }
+
+  /**
+   * The level pickers (Fast / Normal / Deep): beside the Game review button, and in the engine
+   * settings. Each button says what its level searches and how long it should take here.
+   */
+  renderLevels(positions = this.tree ? this.mainline().length : 0) {
+    for (const box of [$('#review-levels'), $('#set-review-level')]) box.replaceChildren(...LEVELS.map((l) => {
+      const est = this.reviewEstimate(l, positions);
+      const time = est == null ? `about ${l.seconds} s for a typical game` : `about ${est < 10 ? Math.max(1, Math.round(est)) : Math.round(est / 5) * 5} s for this game on this machine`;
+      return el('button', {
+        type: 'button', role: 'radio', 'aria-checked': String(l.id === this.reviewLevel), class: l.id === this.reviewLevel ? 'on' : '',
+        title: `${l.label}: ${Math.round(nodesFor(l, positions) / 1000)}k nodes per position, ${time}`,
+        onclick: () => this.setReviewLevel(l.id),
+      }, l.label);
+    }));
+  }
+
+  /** Per player: accuracy, lapses (each a link to the next one) and average loss (lichess's advice summary). */
+  renderSummary(rv) {
+    const box = $('#review-summary');
+    const sum = rv.summary;
+    if (!sum) return box.replaceChildren();
+    const names = [this.meta.white || 'White', this.meta.black || 'Black'];
+    box.replaceChildren(...[0, 1].map((side) => {
+      const p = sum.players[side];
+      const acc = p.accuracy == null ? '–' : `${Math.round(p.accuracy)}%`;
+      const rows = LAPSES.map((l) => {
+        const n = p[l.kind];
+        return el('button', {
+          type: 'button', class: `advice-summary__error ${l.kind}${n ? '' : ' none'}`, disabled: !n,
+          title: n ? `Go to ${names[side]}'s next ${l.name.toLowerCase()}` : null,
+          onclick: () => this.jumpToLapse(side, l.kind),
+        }, el('strong', { text: String(n) }), el('span', { class: 'symbol', text: l.glyph }), n === 1 ? l.name : l.plural);
+      });
+      return el('div', { class: 'advice-summary__side' },
+        el('div', { class: 'advice-summary__player' }, el('i', { class: `side-dot ${side ? 'black' : 'white'}` }), el('span', { text: names[side] })),
+        el('div', { class: 'advice-summary__accuracy', title: "Accuracy (lichess's formula: how much of the winning chances each action kept)" }, el('strong', { text: acc }), 'accuracy'),
+        ...rows,
+        el('div', { class: 'advice-summary__acpl', title: 'Average centipawn loss' }, el('strong', { text: p.acpl == null ? '–' : String(p.acpl) }), 'Avg. centipawn loss'));
+    }));
+  }
+
+  bindReview() {
+    $('#review-go').onclick = () => this.startReview(this.reviewLevel);
+    $('#review-cancel').onclick = () => this.cancelReview();
+  }
+
   // ---------------------------------------------------------------- engine settings
   /** Depth, threads and hash for the in-browser engine (saved; threads and hash restart it). */
   bindSettings() {
@@ -961,6 +1375,29 @@ export class Analysis {
       const i = Math.round(((e.clientX - r.left - 6) / (r.width - 12)) * (g.n - 1));
       this.goto(g.line[Math.max(0, Math.min(g.n - 1, i))]);
     });
+    // Hovering the graph names the action there, its score and the review's judgment.
+    const tip = el('div', { class: 'graph-tip hidden', role: 'tooltip' });
+    $('#graph-wrap').append(tip);
+    graph.addEventListener('mousemove', (e) => {
+      const g = this.graphGeom;
+      if (!g) return;
+      const r = graph.getBoundingClientRect();
+      const i = Math.max(0, Math.min(g.n - 1, Math.round(((e.clientX - r.left - 6) / (r.width - 12)) * (g.n - 1))));
+      const id = g.line[i], n = this.node(id);
+      const s = this.reviewScoreAt(id) || this.scoreAt(id);
+      const j = this.judgmentAt(id);
+      const parts = [];
+      if (n.parent != null) {
+        const { num, black } = this.moveNumber(n);
+        parts.push(`${num}${black ? '…' : '.'} ${moveText(n) || n.lan}`);
+      } else parts.push('Start');
+      if (s) parts.push(fmtScore(s));
+      tip.replaceChildren(parts.join(' · '), ...(j ? [' · ', el('span', { class: `review-${j.kind} graph-tip-judgment`, text: LAPSE[j.kind].name })] : []));
+      tip.classList.remove('hidden');
+      const x = g.X(i);
+      tip.style.left = `${Math.max(4, Math.min(r.width - tip.offsetWidth - 4, x - tip.offsetWidth / 2))}px`;
+    });
+    graph.addEventListener('mouseleave', () => tip.classList.add('hidden'));
 
     // Load dialog.
     const dlg = $('#dlg-load');

@@ -126,6 +126,7 @@ jobs:
           node tests/navigation.mjs
           node tests/tutorial.mjs
           node tests/pv.mjs
+          node tests/review.mjs
           node tests/openings.mjs
           node tests/records.mjs games/sprt/*.jsonl games/match/*.jsonl
 

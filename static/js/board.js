@@ -15,6 +15,8 @@ const GAP_X = 1.7;
 const GAP_Y = 2.4;
 // The user's markers (5dcol's default author colour, purple).
 const MARK_ARROW = 'rgba(155, 89, 182, 0.72)';
+/** Game review: the best action on a lapse (lichess's pale green). */
+const BEST_ARROW = 'rgba(21, 120, 27, 0.62)';
 const MARK_SQUARE = 'rgba(155, 89, 182, 0.5)';
 // The tutorial's marks (see `drawLesson`): gold, and red for a place with no board (the void).
 const LESSON = [255, 190, 30];
@@ -1035,6 +1037,7 @@ export class MultiverseView {
       this.arrow(m.from, m.to, m.c, C.arPv, width);
     }
     this.ctx.globalAlpha = 1;
+    for (const m of o.best || []) this.arrow(m.from, m.to, m.c, BEST_ARROW, width);
     for (const ch of this.shownChecks()) this.arrow(ch.from, ch.to, ch.c, C.arCheck, width * 0.85);
     // The user's arrows, and the one being dragged.
     const marks = [...this.marks.arrows.values()];
