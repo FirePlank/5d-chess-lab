@@ -388,7 +388,9 @@ html[data-boot] #app { visibility: hidden; }
 .line-move:hover { background: var(--accent-soft); color: var(--strong); }
 .line-move .num { color: var(--muted); margin-right: 2px; }
 
-.moves-panel { flex: 1 1 0; min-height: 220px; display: flex; flex-direction: column; overflow: hidden; }
+/* The move list keeps at least about half the window's height: what doesn't fit beside it (engine
+   lines, the review card) makes the sidebar scroll rather than squeezing the list. */
+.moves-panel { flex: 1 1 0; min-height: max(240px, 55vh); display: flex; flex-direction: column; overflow: hidden; }
 .moves { flex: 1; overflow-y: auto; outline: none; font-size: 13.5px; min-height: 0; }
 .mv-row { display: grid; grid-template-columns: 40px 1fr 1fr; }
 .mv-num { display: flex; align-items: flex-start; justify-content: center; padding-top: 5px; background: var(--inset); color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; border-right: 1px solid var(--border); }
