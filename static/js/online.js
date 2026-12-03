@@ -1117,6 +1117,9 @@ export class OnlineGame {
       $('#og-analysis').classList.toggle('hidden', !lans.length);
       // Short and shareable: the game's id, and /b for a game we played as Black.
       $('#og-analysis').href = `#/analysis/${this.id}${this.role === 2 ? '/b' : ''}`;
+      // Game review: the same, reviewed at once (lichess's "Request a computer analysis").
+      $('#og-review').classList.toggle('hidden', !lans.length);
+      $('#og-review').href = `#/analysis/${this.id}${this.role === 2 ? '/b' : ''}?review=1`;
     }
     this.renderOpponent();
     if (!this.role || !this.live()) $('#og-self').classList.add('hidden');

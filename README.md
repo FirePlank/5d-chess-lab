@@ -47,6 +47,15 @@ an unofficial fan project, not affiliated with Thunkspace.
   actions marked, recorded evaluations as a graph, and the opening book's theory moves. Kairos
   analyses as you go (depth, score, several lines); moves made on the board build variations
   you can promote, reorder, comment and save.
+- **Game review** (Analysis, and Review on a finished online game; after lichess's computer
+  analysis): Kairos searches every position of the main line to a node budget (Fast, Normal or
+  Deep: about 5 s, 15 s and a minute for a typical game on 8 cores), on all your cores at once,
+  and judges each action by the winning chances it gave away, as lichess does: inaccuracies,
+  mistakes and blunders marked in the move list with the best action (click to play its line),
+  as dots on the evaluation graph and as an arrow on the board, and per player the accuracy and
+  average centipawn loss, each count a link to the next such action. A review comes out the same
+  on every machine and is kept in your browser for the next time the game is opened
+  ([docs/GAME_REVIEW.md](docs/GAME_REVIEW.md)).
 - **Play**: play Kairos on any built-in variant or a position from analysis or the editor, as either side,
   with a clock (increment and per-timeline delay) or a fixed think time.
 - **Openings**: recognized opening names above the move list in Analysis and Play, retained
