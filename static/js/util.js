@@ -84,9 +84,10 @@ export function confirmDialog(title, { text = '', ok = 'OK', danger = false } = 
 export const REPORT_SCALE = 4800;
 export const WDL_K = 1 / 4350;
 
-/** Engine score (White's view): "+2.3", "-0.4", "0.0"; mates "#3" / "#-2". */
+/** Engine score (White's view): "+2.3", "-0.4", "0.0"; mates "#3" / "#-2"; a bound "≥+1.2". */
 export function fmtScore(s) {
   if (!s) return '-';
+  if (s.bound) return (s.bound === 'lower' ? '≥' : '≤') + fmtScore({ ...s, bound: null });
   // Recorded mates (SPRT writes ±20000) carry no distance.
   if (s.mate != null && s.recorded) return s.mate > 0 ? '+#' : '-#';
   if (s.mate != null) return s.mate > 0 ? `#${s.mate}` : `#-${-s.mate}`;

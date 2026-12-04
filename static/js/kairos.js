@@ -88,7 +88,11 @@ export class Rules {
   }
 }
 
-/** Score (cp/mate on the reported scale, and wdl when sent) from a 5DUCI info line, for White. */
+/**
+ * Score (cp/mate on the reported scale, and wdl when sent) from a 5DUCI info line, for White.
+ * `bound` ('lower' / 'upper', White's view) marks a line sent before its depth finished: a new
+ * best action whose score the rest of the depth may still raise (the engine's "lowerbound").
+ */
 export function parseInfo(line, blackToMove) {
   const t = line.trim().split(/\s+/);
   const info = {};
@@ -103,6 +107,8 @@ export function parseInfo(line, blackToMove) {
       const w = [Number(t[i + 1]), Number(t[i + 2]), Number(t[i + 3])];
       i += 3;
       if (w.every(Number.isFinite)) info.wdl = blackToMove ? [w[2], w[1], w[0]] : w;
+    } else if (k === 'lowerbound' || k === 'upperbound') {
+      info.bound = (k === 'lowerbound') !== blackToMove ? 'lower' : 'upper';
     } else if (k === 'pv') { info.pv = t.slice(i + 1).join(' '); break; }
   }
   return info;

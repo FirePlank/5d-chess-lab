@@ -95,7 +95,8 @@ function searchOnce(engine, req, blackToMove, cancel) {
       if (id == null || m.id !== id) return;
       if (m.type === 'info') {
         const info = parseInfo(m.line, blackToMove);
-        if (info.depth != null && (info.cp != null || info.mate != null)) last = info;
+        // (A bound is an unfinished depth's: the review keeps finished depths' scores.)
+        if (info.depth != null && (info.cp != null || info.mate != null) && !info.bound) last = info;
       } else if (m.type === 'done') {
         if (!m.bestmove) return done(reject, new Error('no action'));
         const score = last ? (last.mate != null ? { mate: last.mate } : { cp: last.cp }) : null;
