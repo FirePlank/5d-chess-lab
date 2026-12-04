@@ -211,8 +211,11 @@ export class LocalPlay {
     if (!g || g.over || this.searchId == null || m.id !== this.searchId) return;
     if (m.type === 'info') {
       const info = parseInfo(m.line, false);
-      if (info.cp != null) this.searchFor.lastScore = info.cp;
-      else if (info.mate != null) this.searchFor.lastScore = info.mate > 0 ? 20000 : -20000;
+      // The score of the last finished depth (a bound is an unfinished depth's, see parseInfo).
+      if (!info.bound) {
+        if (info.cp != null) this.searchFor.lastScore = info.cp;
+        else if (info.mate != null) this.searchFor.lastScore = info.mate > 0 ? 20000 : -20000;
+      }
       g.info = info;
       const now = performance.now();
       if (now - this.lastEmit > 100) {
