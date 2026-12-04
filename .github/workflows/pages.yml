@@ -91,6 +91,13 @@ jobs:
         if: steps.engine.outputs.skip != 'true'
         run: cargo wasm
 
+      - name: Build the browser engine for browsers without wasm SIMD
+        if: steps.engine.outputs.skip != 'true'
+        # .cargo/config.toml's flags for this target without simd128 (RUSTFLAGS replaces them).
+        env:
+          RUSTFLAGS: -C link-arg=-zstack-size=33554432 -C link-arg=--max-memory=4294967296
+        run: cargo wasm --target-dir target/nosimd
+
       - name: Build the online-play server's rules core
         if: steps.engine.outputs.skip != 'true'
         run: cargo wasm-server
