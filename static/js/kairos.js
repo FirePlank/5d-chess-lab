@@ -1,6 +1,7 @@
 // The Kairos core in the browser: a synchronous rules/game-tree instance on the main thread
 // and an engine controller around a worker. There is one build (kairos.wasm, from `cargo wasm`,
-// wasm32-wasip1-threads): it always runs on shared memory, and the engine also runs its Lazy SMP
+// wasm32-wasip1-threads, with wasm SIMD; kairos-nosimd.wasm without it for browsers that lack
+// it): it always runs on shared memory, and the engine also runs its Lazy SMP
 // helper threads in Web Workers when the page is cross-origin isolated (the kairos-web server
 // sends COOP/COEP), which is what lets workers share that memory. Otherwise it uses one thread.
 import { gameElsewhere, enginePaused } from './fairplay.js';
@@ -8,12 +9,28 @@ import { instantiate, importedMemory, makeClock, stopClock } from './wasi.js';
 
 let modulePromise = null;
 
-/** Compile kairos.wasm once: {module, memory} (the limits of the shared memory it imports). */
+/**
+ * Whether this browser runs wasm SIMD: a module whose one function uses i8x16.splat and
+ * i8x16.popcnt validates (the wasm-feature-detect test).
+ */
+const simdSupported = (() => {
+  try {
+    return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
+  } catch {
+    return false;
+  }
+})();
+
+/**
+ * Compile kairos.wasm once: {module, memory} (the limits of the shared memory it imports). It is
+ * built with wasm SIMD; browsers without it (Safari before 16.4) get kairos-nosimd.wasm.
+ */
 export function loadModule() {
   if (!modulePromise) {
     modulePromise = (async () => {
-      const resp = await fetch('kairos.wasm');
-      if (!resp.ok) throw new Error(`kairos.wasm: HTTP ${resp.status} (build it with: cargo wasm)`);
+      const file = simdSupported ? 'kairos.wasm' : 'kairos-nosimd.wasm';
+      const resp = await fetch(file);
+      if (!resp.ok) throw new Error(`${file}: HTTP ${resp.status} (build it with: cargo wasm)`);
       const bytes = await resp.arrayBuffer();
       return { module: await WebAssembly.compile(bytes), memory: importedMemory(bytes) };
     })();
