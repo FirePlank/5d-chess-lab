@@ -569,6 +569,11 @@ export class Analysis {
     // are variations.
     for (const v of this.node(ml[ml.length - 1]).children) frag.append(el('div', { class: 'mv-row' }, this.variationEl(v)));
     box.replaceChildren(frag);
+    // Follow the current action only when it changes: a re-render for new engine scores must not
+    // pull back a list the user scrolled.
+    if (this.scrolledTo === this.cur && this.scrolledTree === this.tree) return;
+    this.scrolledTo = this.cur;
+    this.scrolledTree = this.tree;
     const cur = box.querySelector('.cur');
     if (cur) {
       const r = cur.getBoundingClientRect(), b = box.getBoundingClientRect();
@@ -877,10 +882,11 @@ export class Analysis {
       }).slice(0, this.lines)
       : [];
     if (shown.length) {
-      const key = this.cur + '|' + shown.map((l) => l.pv).join('|');
+      const key = this.cur + '|' + this.lines + '|' + shown.map((l) => l.pv).join('|');
       if (this.pvKey !== key) {
         this.pvKey = key;
         const base = this.node(this.cur);
+        const pad = Array.from({ length: Math.max(0, this.lines - shown.length) }, () => this.placeholderLine());
         lines.replaceChildren(...shown.map((line, rank) => {
           let acts = [];
           try { acts = this.rules.call({ cmd: 'line_san', node: this.cur, line: line.pv }).actions; } catch (e) { acts = []; }
@@ -902,7 +908,7 @@ export class Analysis {
             toggle.title = now ? 'Show less of this line' : 'Show the whole line';
           });
           return row;
-        }));
+        }), ...pad);
         // A collapsed line that fits on its row needs no toggle (an open one keeps it).
         requestAnimationFrame(() => {
           for (const row of lines.querySelectorAll('.engine-line.collapsed')) {
@@ -920,10 +926,19 @@ export class Analysis {
         lines.querySelectorAll('.line-eval').forEach((ev, i) => { if (shown[i]) ev.textContent = fmtScore(shown[i]); });
       }
     } else {
-      lines.replaceChildren();
-      this.pvKey = null;
-      this.board.setOverlay({ pv: [] });
+      // While the engine runs, every requested line keeps an empty row until its result comes in.
+      const reserve = this.engineOn && !this.suppressed && !this.reviewRunning() ? this.lines : 0;
+      const key = `placeholder|${reserve}`;
+      if (this.pvKey !== key) {
+        this.pvKey = key;
+        lines.replaceChildren(...Array.from({ length: reserve }, () => this.placeholderLine()));
+        this.board.setOverlay({ pv: [] });
+      }
     }
+  }
+
+  placeholderLine() {
+    return el('div', { class: 'engine-line placeholder', 'aria-hidden': 'true' }, el('span', { class: 'line-eval', text: ' ' }));
   }
 
   /** The depth to search the current position to. */
@@ -1208,6 +1223,7 @@ export class Analysis {
   renderReview() {
     const card = $('#review-card');
     const rv = this.review;
+    $('#side-analysis').classList.toggle('reviewed', !!rv);
     const lans = this.tree ? this.mainLans() : [];
     card.classList.toggle('hidden', !rv && !lans.length);
     if (card.classList.contains('hidden')) return;
