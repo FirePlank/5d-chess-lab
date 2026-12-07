@@ -63,8 +63,9 @@ html {
 }
 html[data-board="blue"] { --sq-light: #dee3e6; --sq-dark: #8ca2ad; }
 html[data-board="green"] { --sq-light: #eeeed2; --sq-dark: #769656; }
-/* Classic: the 5D Chess app's look (board-classic.js), in its dark scene on this dark stage. */
-html[data-board="classic"] { --sq-light: #e8c69a; --sq-dark: #be9767; --mv-bg: #36363c; --mv-inactive: .8; }
+/* Classic: the 5D Chess app's look (board-classic.js), light as the app's or in its dark scene. */
+html[data-board="classic"] { --sq-light: #fad4a4; --sq-dark: #d3a973; --mv-bg: #c8c8c3; --mv-inactive: .8; }
+html[data-board="classic"][data-classic="dark"] { --sq-light: #e8c69a; --sq-dark: #be9767; --mv-bg: #36363c; }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
