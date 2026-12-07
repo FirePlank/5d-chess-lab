@@ -10,7 +10,8 @@ import { tcLabel } from './tc.js';
 import { $, el, toast } from './util.js';
 
 const THEMES = [['system', 'Device theme'], ['light', 'Light'], ['dark', 'Dark']];
-const BOARDS = [['brown', 'Brown'], ['blue', 'Blue'], ['green', 'Green']];
+// Classic: the 5D Chess app's look for the boards and the game page (board-classic.js).
+const BOARDS = [['brown', 'Brown'], ['blue', 'Blue'], ['green', 'Green'], ['classic', 'Classic']];
 /** How often the signed-in player's incoming challenges are fetched while the page is visible. */
 const CHALLENGE_POLL_MS = 12000;
 
