@@ -68,6 +68,10 @@ html[data-theme="dark"] {
   --mv-outline: rgba(255, 255, 255, .10);
   --mv-present: rgba(54, 146, 231, .06);
   --mv-present-edge: rgba(80, 160, 235, .75);
+  --mv-present-w: rgba(236, 236, 230, .13);
+  --mv-present-w-edge: rgba(236, 236, 230, .8);
+  --mv-present-b: #0a0908;
+  --mv-present-b-edge: #4a4744;
   --mv-branch: rgba(186, 186, 186, .28);
   --mv-inactive: .45;
 }
@@ -109,6 +113,10 @@ html[data-theme="light"] {
   --mv-outline: rgba(28, 25, 23, .14);
   --mv-present: rgba(26, 111, 194, .08);
   --mv-present-edge: rgba(26, 111, 194, .7);
+  --mv-present-w: rgba(255, 255, 255, .8);
+  --mv-present-w-edge: #ffffff;
+  --mv-present-b: rgba(43, 40, 38, .22);
+  --mv-present-b-edge: #2b2826;
   --mv-branch: rgba(60, 56, 52, .25);
   --mv-inactive: .5;
 }
