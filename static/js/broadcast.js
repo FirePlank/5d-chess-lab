@@ -56,6 +56,9 @@ function connect() {
   const url = overlayUrl(room);
   $('#overlay-url').value = url;
   $('#open-overlay').href = url;
+  // The Analysis board opened from here casts to this room at once (also on another computer:
+  // copy the link).
+  $('#open-analysis').href = `./#/analysis?cast=${encodeURIComponent(room)}`;
   $('#preview-frame').src = url + '&preview=1';
   sendAll();
 }

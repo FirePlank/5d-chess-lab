@@ -51,8 +51,8 @@
         <label class="check"><input type="checkbox" id="auto-result" checked> Show the result when the game ends</label>
       </div>
       <div class="src-pane" id="src-analysis">
-        <p class="help">Enter the moves yourself on the Analysis board: open it in <b>this browser</b>, turn the engine on and click <b>Cast</b> on the engine panel. Everything you show there (variations too) goes to the stream. Set <i>Lines</i> to 3 in the engine settings for three top moves.</p>
-        <div class="row"><a class="btn primary" href="./#/analysis" target="_blank" rel="noopener">Open the Analysis board</a></div>
+        <p class="help">Enter the moves yourself on the Analysis board. Open it with the button below: it starts casting to this room at once (the <b>Cast</b> button on its engine panel turns red; click it to stop). On another computer, copy the button's link. Turn the engine on (E) and set <i>Lines</i> to 3 in the engine settings for three top moves. Everything you show there, variations too, goes to the stream.</p>
+        <div class="row"><a class="btn primary" id="open-analysis" href="./#/analysis" target="_blank" rel="noopener">Open the Analysis board</a></div>
         <div class="status" id="analysis-status">No Analysis board is casting to this room yet.</div>
       </div>
       <div class="engine-line" id="engine-line"></div>
