@@ -147,7 +147,10 @@ export class MultiverseView {
     this.colors = {
       bg: v('--mv-bg'), lane: v('--mv-lane'), text: v('--mv-text'), textStrong: v('--mv-text-strong'),
       frameW: v('--mv-frame-w'), frameB: v('--mv-frame-b'), outline: v('--mv-outline'), present: v('--mv-present'),
-      branch: v('--mv-branch'), presentEdge: v('--mv-present-edge'), inactive: parseFloat(v('--mv-inactive')) || 0.5,
+      branch: v('--mv-branch'), presentEdge: v('--mv-present-edge'),
+      // The present band, in the colour of the side to move (fill, edge); pages that don't set
+      // these (the stream overlay) get the accent column.
+      presentW: v('--mv-present-w'), presentWEdge: v('--mv-present-w-edge'), presentB: v('--mv-present-b'), presentBEdge: v('--mv-present-b-edge'), inactive: parseFloat(v('--mv-inactive')) || 0.5,
       light: v('--sq-light'), dark: v('--sq-dark'), last: v('--hl-last'), select: v('--hl-select'), target: v('--hl-target'),
       draft: v('--hl-draft'), check: v('--hl-check'), arMove: v('--ar-move'), arCheck: v('--ar-check'), arPv: v('--ar-pv'),
       arDraft: v('--ar-draft'), peek: v('--hl-peek'), peekSelect: v('--hl-peek-select'), accent: v('--accent'), font: getComputedStyle(document.body).fontFamily,
@@ -761,8 +764,53 @@ export class MultiverseView {
         if (y > vy1 || y + this.py < vy0) continue;
         ctx.fillRect(laneX0, y, laneX1 - laneX0, this.py);
       }
-      // The present: a faint column over the active timelines.
-      if (!v.noPresent) {
+      // The present: a band down the whole view through the present's boards, in the colour of
+      // the side to move (as the 5D Chess app's), so that it reads apart from the accent rims
+      // of the boards to play; each side's mark at its ends, with an arrow while that side can
+      // still branch off an active timeline.
+      if (!v.noPresent && C.presentW) {
+        const white = v.player === 0;
+        const w = this.bw * 0.8, x = this.boardX(presentV) + (this.bw - w) / 2;
+        ctx.fillStyle = white ? C.presentW : C.presentB;
+        ctx.fillRect(x, vy0, w, vy1 - vy0);
+        ctx.fillStyle = white ? C.presentWEdge : C.presentBEdge;
+        const ew = Math.max(0.12, 3 * px1);
+        ctx.fillRect(x, vy0, ew, vy1 - vy0);
+        ctx.fillRect(x + w - ew, vy0, ew, vy1 - vy0);
+        const ya = this.boardY(lMin), yb = this.boardY(lMax);
+        const top = Math.min(ya, yb), bottom = Math.max(ya, yb) + this.bh;
+        const cx = x + w / 2, r = Math.min(1.1, this.bw * 0.14);
+        const [wl, bl] = [v.lines[1], -v.lines[0]];
+        const mark = (cy, dir, side) => {
+          const can = side === 0 ? wl <= bl : bl <= wl;
+          ctx.beginPath();
+          ctx.arc(cx, cy, can ? r : r * 0.65, 0, Math.PI * 2);
+          ctx.fillStyle = side === 0 ? '#f2f2ee' : '#1d1c1b';
+          ctx.fill();
+          ctx.lineWidth = Math.max(0.08, 2 * px1);
+          ctx.strokeStyle = side === 0 ? 'rgba(0,0,0,.35)' : 'rgba(255,255,255,.35)';
+          ctx.stroke();
+          if (!can) return;
+          // An arrow pointing the way that side's new timelines grow.
+          const a = r * 0.55;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy + dir * a);
+          ctx.lineTo(cx - a * 0.8, cy - dir * a * 0.1);
+          ctx.lineTo(cx - a * 0.3, cy - dir * a * 0.1);
+          ctx.lineTo(cx - a * 0.3, cy - dir * a);
+          ctx.lineTo(cx + a * 0.3, cy - dir * a);
+          ctx.lineTo(cx + a * 0.3, cy - dir * a * 0.1);
+          ctx.lineTo(cx + a * 0.8, cy - dir * a * 0.1);
+          ctx.closePath();
+          ctx.fillStyle = side === 0 ? '#1d1c1b' : '#f2f2ee';
+          ctx.fill();
+        };
+        // Black's timelines grow up the view (down when flipped), White's the other way.
+        const up = this.flipped ? 1 : -1;
+        mark(this.flipped ? bottom + GAP_Y / 2 + r : top - GAP_Y / 2 - r, up, 1);
+        mark(this.flipped ? top - GAP_Y / 2 - r : bottom + GAP_Y / 2 + r, -up, 0);
+      } else if (!v.noPresent) {
+        // The present: a faint column over the active timelines.
         const ya = this.boardY(aMin), yb = this.boardY(aMax);
         const lo = Math.min(ya, yb) - GAP_Y / 2, hi = Math.max(ya, yb) + this.bh + GAP_Y / 2;
         const px0 = this.boardX(presentV) - GAP_X / 2;
