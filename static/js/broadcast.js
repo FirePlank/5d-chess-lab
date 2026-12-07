@@ -1,0 +1,524 @@
+// The broadcast control panel (broadcast.html): the producer's side of a stream. It holds the
+// scene, the players, the texts and the toggles and sends them to every overlay in its room
+// (cast.js), shows a live preview of the overlay, runs the clocks for games played elsewhere,
+// and can follow an online game of 5D Chess Lab itself: it rebuilds the game from the database,
+// runs Kairos on every new position (three lines) and sends the board, the engine and the clocks.
+import {
+  CastLink, castRoom, newRoom, validRoom, overlayUrl, SCENES, defaultCastState, mergeState, positionPacket, enginePacket,
+} from './cast.js';
+import { Rules, Engine, parseInfo, defaultEngineSettings } from './kairos.js';
+import { sb, live, syncClock, serverNow } from './net.js';
+import { $, $$, el, toast, store, fmtScore, fmtClock } from './util.js';
+
+// ---------------------------------------------------------------- room and state
+let room = castRoom();
+{
+  const q = new URLSearchParams(location.search).get('room');
+  if (validRoom(q) && q !== room) {
+    room = q;
+    store('castRoom', room);
+  }
+}
+let state = mergeState(defaultCastState(), store('castState'));
+// The first version's default accent (purple) gives way to the current one.
+if (state.event.accent === '#7c5cff') state.event.accent = defaultCastState().event.accent;
+let link = null;
+
+function get(path) {
+  return path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), state);
+}
+function set(path, value) {
+  const keys = path.split('.');
+  let o = state;
+  for (const k of keys.slice(0, -1)) o = o[k];
+  o[keys[keys.length - 1]] = value;
+  changed();
+}
+
+let sendTimer = 0;
+function changed() {
+  store('castState', state);
+  renderControls();
+  if (!sendTimer) sendTimer = setTimeout(() => { sendTimer = 0; sendState(); }, 40);
+}
+function sendState() { if (link) link.send('state', state); }
+
+function connect() {
+  if (link) link.close();
+  $('#room-dot').classList.remove('on');
+  link = new CastLink(room, 'producer', onMessage);
+  link.onSync = () => {
+    $('#room-dot').classList.add('on');
+    $('#room-dot').title = 'Connected: overlays on any machine get your changes';
+    sendAll();
+  };
+  $('#room-code').textContent = room;
+  const url = overlayUrl(room);
+  $('#overlay-url').value = url;
+  $('#open-overlay').href = url;
+  $('#preview-frame').src = url + '&preview=1';
+  sendAll();
+}
+
+/** Everything an overlay that just opened needs. */
+function sendAll() {
+  sendState();
+  sendClock();
+  if (follow.posPacket) link.send('position', follow.posPacket);
+  if (follow.engPacket) link.send('engine', follow.engPacket);
+}
+
+function onMessage(m) {
+  if (m.type === 'hello') sendAll();
+  else if (m.type === 'position' && m.data && m.data.src === 'analysis') {
+    analysis.pos = m.data;
+    analysis.at = Date.now();
+    renderSourceStatus();
+  } else if (m.type === 'engine' && m.data && m.data.src === 'analysis') {
+    analysis.eng = m.data;
+    renderEngineLine();
+  }
+}
+
+// ---------------------------------------------------------------- controls
+function renderScenes() {
+  const box = $('#scenes');
+  box.replaceChildren(...SCENES.map(([key, label], i) => el('button', {
+    class: 'scene-btn', type: 'button', dataset: { scene: key }, onclick: () => set('scene', key),
+  }, el('span', { text: label }), el('span', { class: 'k', text: String(i + 1) }))));
+}
+
+const PLAYER_FIELDS = [
+  ['name', 'Name', ''],
+  ['title', 'Title', 'GM, IM, …'],
+  ['rating', 'Rating', '2100'],
+  ['country', 'Country code', 'fi, us, …'],
+  ['score', 'Match score', '2.5'],
+  ['avatar', 'Photo URL', 'https://…'],
+];
+function renderPlayerForms() {
+  for (const side of ['white', 'black']) {
+    const fs = $(`#pf-${side}`);
+    const legend = fs.querySelector('legend');
+    const fields = PLAYER_FIELDS.map(([k, label, ph]) => el('label', {}, label, el('input', { dataset: { k: `${side}.${k}` }, placeholder: ph, spellcheck: 'false' })));
+    fs.replaceChildren(legend, fields[0], el('div', { class: 'pair' }, fields[1], fields[2]), el('div', { class: 'pair' }, fields[3], fields[4]), fields[5]);
+  }
+}
+
+function bindInputs() {
+  for (const input of $$('[data-k]')) {
+    const k = input.dataset.k;
+    const ev = input.type === 'checkbox' || input.tagName === 'SELECT' || input.type === 'color' ? 'change' : 'input';
+    input.addEventListener(ev, () => set(k, input.type === 'checkbox' ? input.checked : input.value));
+    if (input.type === 'color') input.addEventListener('input', () => set(k, input.value));
+  }
+}
+
+/** Show the state in the controls (not the field being typed in). */
+function renderControls() {
+  for (const input of $$('[data-k]')) {
+    if (input === document.activeElement && input.type !== 'checkbox') continue;
+    const v = get(input.dataset.k);
+    if (input.type === 'checkbox') input.checked = !!v;
+    else if (input.value !== String(v ?? '')) input.value = v ?? '';
+  }
+  for (const b of $$('.scene-btn')) b.classList.toggle('on', b.dataset.scene === state.scene);
+  segOn('#source-seg', state.source);
+  segOn('#lines-seg', String(state.show.lines));
+  segOn('#cam-seg', state.camera.mode);
+  segOn('#outcome-seg', state.result.outcome);
+  $('#src-online').classList.toggle('hidden', state.source !== 'online');
+  $('#src-analysis').classList.toggle('hidden', state.source !== 'analysis');
+  const rt = $('#result-toggle');
+  rt.textContent = state.result.show ? 'Hide result' : 'Show result';
+  rt.classList.toggle('live', state.result.show);
+  document.documentElement.style.setProperty('--accent', state.event.accent || '#3692e7');
+  renderEngineLine();
+}
+
+function segOn(sel, v) {
+  for (const b of $$(`${sel} button`)) b.classList.toggle('on', b.dataset.v === v);
+}
+function bindSeg(sel, fn) {
+  for (const b of $$(`${sel} button`)) b.addEventListener('click', () => fn(b.dataset.v));
+}
+
+function bindControls() {
+  bindSeg('#source-seg', (v) => { set('source', v); sendClock(); });
+  bindSeg('#lines-seg', (v) => set('show.lines', +v));
+  bindSeg('#cam-seg', (v) => set('camera.mode', v));
+  bindSeg('#outcome-seg', (v) => set('result.outcome', v));
+  for (const b of $$('[data-cam]')) {
+    b.addEventListener('click', () => {
+      state.camera.action = b.dataset.cam;
+      state.camera.nonce = (state.camera.nonce | 0) + 1;
+      changed();
+    });
+  }
+  $('#result-toggle').onclick = () => set('result.show', !state.result.show);
+  $('#result-score').onclick = () => {
+    const add = { '1-0': [1, 0], '0-1': [0, 1], '1/2': [0.5, 0.5] }[state.result.outcome];
+    const num = (s) => { const v = parseFloat(String(s || '0').replace('½', '.5').replace(',', '.')); return Number.isFinite(v) ? v : 0; };
+    const fmt = (v) => String(Math.round(v * 2) / 2);
+    state.white.score = fmt(num(state.white.score) + add[0]);
+    state.black.score = fmt(num(state.black.score) + add[1]);
+    changed();
+    toast(`Match score ${state.white.score} – ${state.black.score}`);
+  };
+  $('#swap').onclick = () => {
+    [state.white, state.black] = [state.black, state.white];
+    changed();
+  };
+  $('#copy-url').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($('#overlay-url').value);
+      toast('Overlay URL copied: paste it into an OBS Browser source (1920 × 1080)');
+    } catch (e) {
+      $('#overlay-url').select();
+      toast('Press Ctrl+C to copy the URL');
+    }
+  };
+  $('#room-menu').onclick = () => {
+    const v = prompt('Join another room: paste its code (for a second producer on another computer).\nLeave empty for a brand-new room.\n\nChanging the room changes the overlay URL: update OBS afterwards.', '');
+    if (v === null) return;
+    const code = v.trim();
+    if (code && !validRoom(code)) return toast('A room code is 6 to 32 letters and digits', { error: true });
+    room = code || newRoom();
+    store('castRoom', room);
+    connect();
+  };
+  const countdown = (key, inputSel) => () => set(`${key}.until`, Date.now() + Math.max(0, +$(inputSel).value || 0) * 60000);
+  $('#cd-start').onclick = countdown('starting', '#cd-start-min');
+  $('#cd-brb').onclick = countdown('brb', '#cd-brb-min');
+  $('#cd-start-clear').onclick = () => set('starting.until', 0);
+  $('#cd-brb-clear').onclick = () => set('brb.until', 0);
+  // Keys: 1-5 scenes, E the engine.
+  document.addEventListener('keydown', (e) => {
+    if (e.target.closest('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
+    const n = Number(e.key);
+    if (n >= 1 && n <= SCENES.length) { set('scene', SCENES[n - 1][0]); e.preventDefault(); }
+    else if (e.key === 'e' || e.key === 'E') { set('show.engine', !state.show.engine); e.preventDefault(); }
+  });
+}
+
+// ---------------------------------------------------------------- the Analysis board's cast
+const analysis = { pos: null, eng: null, at: 0 };
+
+function renderSourceStatus() {
+  const s = $('#analysis-status');
+  const p = analysis.pos;
+  if (!p) return;
+  const t = new Date(analysis.at).toLocaleTimeString();
+  s.className = 'status ok';
+  s.textContent = `Receiving the Analysis board · move ${p.next ? p.next.num : p.turn},${p.toMove === 'w' ? 'White' : 'Black'} to move` + (p.last ? ` · last ${p.last.text}` : '') + ` · ${t}`;
+}
+
+function renderEngineLine() {
+  const e = state.source === 'online' ? follow.engPacket : analysis.eng;
+  const box = $('#engine-line');
+  if (!e || !e.score) { box.textContent = ''; return; }
+  box.replaceChildren('Kairos ', el('b', { text: fmtScore(e.score) }), ` · depth ${e.depth}`,
+    e.lines[0] ? ` · best ${e.lines[0].moves[0] || ''}` : '', state.show.engine ? '' : ' · hidden on stream');
+}
+
+// ---------------------------------------------------------------- following an online game
+const TERMINATION = {
+  checkmate: 'by checkmate', time: 'on time', resignation: 'by resignation', disconnect: 'by abandonment',
+  abandonment: 'by abandonment', stalemate: 'by stalemate', agreement: 'by agreement', exiled: 'by exile',
+};
+
+const follow = {
+  id: null, rules: null, engine: null, row: null, finished: false,
+  start: null, lans: [], tree: null, node: 0, view: null,
+  posPacket: null, engPacket: null, searchId: null, pvSet: null, off: null, resultShown: false, sendTimer: 0,
+};
+
+function parseGameId(text) {
+  const t = (text || '').trim();
+  const m = /#\/(?:game|analysis)\/([A-Za-z0-9_-]+)/.exec(t) || /^([A-Za-z0-9_-]{4,64})$/.exec(t);
+  return m ? m[1] : null;
+}
+
+function followStatus(text, cls = '') {
+  const s = $('#follow-status');
+  s.className = 'status' + (cls ? ' ' + cls : '');
+  s.textContent = text;
+}
+
+async function startFollow() {
+  const id = parseGameId($('#follow-id').value);
+  if (!id) return toast('Paste a game link (…#/game/<id>) or its id', { error: true });
+  stopFollow();
+  follow.id = id;
+  store('castFollow', $('#follow-id').value.trim());
+  $('#follow-btn').textContent = 'Stop';
+  followStatus('Connecting…');
+  try {
+    if (!follow.rules) follow.rules = await Rules.create();
+    if (!follow.engine) {
+      const def = defaultEngineSettings();
+      follow.engine = new Engine({ threads: def.threads, hashMb: 128 });
+      follow.engine.on(onEngine);
+    }
+  } catch (e) {
+    followStatus('The engine could not start: ' + e.message, 'err');
+    return;
+  }
+  if (follow.id !== id) return;
+  syncClock();
+  const c = sb();
+  if (!c) return followStatus('Could not reach 5D Chess Lab’s server.', 'err');
+  const { data } = await c.from('live_games').select('*').eq('id', id).maybeSingle();
+  if (follow.id !== id) return;
+  if (data) {
+    applyRow(data);
+    follow.off = live(`castgame-${id}-${room}`, {
+      table: 'live_games', filter: `id=eq.${id}`,
+      onChange: (p) => { if (follow.id === id) (p.eventType === 'DELETE' ? loadRecord(id) : applyRow(p.new)); },
+      onSync: () => refetch(id),
+    });
+  } else {
+    await loadRecord(id);
+  }
+}
+
+async function refetch(id) {
+  const { data } = await sb().from('live_games').select('*').eq('id', id).maybeSingle();
+  if (follow.id !== id) return;
+  if (data) {
+    if (follow.row && ((follow.row.result && !data.result) || data.ply < follow.row.ply)) return;
+    applyRow(data);
+  } else loadRecord(id);
+}
+
+/** The finished game's record (the live row goes once both players leave). */
+async function loadRecord(id) {
+  const { data } = await sb().from('games').select('*').eq('id', id).maybeSingle();
+  if (follow.id !== id) return;
+  if (!data) return followStatus('No game with that id.', 'err');
+  follow.finished = true;
+  applyRow({ ...data, color_ticking: null });
+}
+
+function stopFollow() {
+  if (follow.off) follow.off();
+  follow.off = null;
+  follow.id = null;
+  follow.row = null;
+  follow.finished = false;
+  follow.start = null;
+  follow.lans = [];
+  follow.resultShown = false;
+  if (follow.engine) follow.engine.stop();
+  follow.searchId = null;
+  $('#follow-btn').textContent = 'Follow';
+  followStatus('Not following a game.');
+}
+
+function applyRow(row) {
+  const prevRow = follow.row;
+  follow.row = row;
+  const rules = follow.rules;
+  const lans = (row.moves || []).map((m) => m.lan);
+  const prefix = follow.start === row.position && follow.lans.length <= lans.length && follow.lans.every((m, i) => m === lans[i]);
+  let moved = false;
+  try {
+    if (!prefix || !follow.tree) {
+      const r = rules.call({ cmd: 'new', position: row.position });
+      follow.tree = r.tree;
+      follow.start = row.position;
+      follow.lans = [];
+      follow.node = 0;
+      moved = true;
+    }
+    for (let i = follow.lans.length; i < lans.length; i++) {
+      const p = rules.call({ cmd: 'play', node: follow.node, lan: lans[i] });
+      follow.tree = p.tree;
+      follow.node = p.node;
+      follow.lans.push(lans[i]);
+      moved = true;
+    }
+  } catch (e) {
+    followStatus('Could not read the game: ' + e.message, 'err');
+    return;
+  }
+  // Names and ratings.
+  if ($('#auto-names').checked) {
+    const name = (side) => {
+      if (row.engine_color === side) return `Kairos${row.engine_level && row.engine_level < 8 ? ` L${row.engine_level}` : ''}`;
+      return (side === 1 ? row.white_name : row.black_name) || (side === 1 ? 'White' : 'Black');
+    };
+    const rating = (side) => { const r = side === 1 ? row.white_rating : row.black_rating; return r == null ? '' : String(Math.trunc(r)); };
+    let dirty = false;
+    for (const [side, key] of [[1, 'white'], [2, 'black']]) {
+      const n = name(side), r = rating(side);
+      if (state[key].name !== n) { state[key].name = n; dirty = true; }
+      if (r && state[key].rating !== r) { state[key].rating = r; dirty = true; }
+    }
+    if (dirty) changed();
+  }
+  if (moved) {
+    let variant = null;
+    try { variant = rules.call({ cmd: 'variant', position: row.position }).variant; } catch (e) { /* custom */ }
+    if (variant === 'Standard - Turn Zero') variant = 'Turn Zero';
+    follow.posPacket = positionPacket(rules, follow.tree, follow.node, { src: 'online', variant, recent: 16 });
+    follow.view = follow.posPacket.view;
+    link.send('position', follow.posPacket);
+    startSearch();
+  }
+  // The result.
+  if (row.result && row.result !== '*' && (!prevRow || !prevRow.result || !follow.resultShown)) {
+    if ($('#auto-result').checked && !follow.resultShown && (prevRow || !follow.finished)) {
+      state.result.outcome = row.result === '1/2-1/2' ? '1/2' : row.result;
+      state.result.reason = TERMINATION[row.termination] || row.termination || '';
+      state.result.show = true;
+      changed();
+    }
+    follow.resultShown = true;
+  }
+  sendClock();
+  const p = follow.posPacket;
+  const over = row.result ? ` · finished ${row.result.replace('1/2-1/2', '½–½')}` : ' · live';
+  followStatus(`Following ${follow.id}${over} · move ${p && p.next ? p.next.num : 1},${p && p.toMove === 'b' ? 'Black' : 'White'} to move`, 'ok');
+}
+
+function startSearch() {
+  const v = follow.view;
+  follow.pvSet = null;
+  follow.engPacket = null;
+  if (!v || ['checkmate', 'stalemate', 'exiled-white', 'exiled-black'].includes(v.status)) {
+    follow.engine.stop();
+    follow.searchId = null;
+    follow.engPacket = { src: 'online', key: v ? v.position : null, depth: 0, score: null, lines: [], arrows: [] };
+    link.send('engine', follow.engPacket);
+    renderEngineLine();
+    return;
+  }
+  follow.engine.search({ position: v.position, depth: 64, movetime: 86_400_000, multiPV: 3 }).catch((e) => followStatus('Engine: ' + e.message, 'err'));
+  follow.searchId = follow.engine.reqId;
+}
+
+function onEngine(m) {
+  if (m.id == null || m.id !== follow.searchId) return;
+  if (m.type === 'error') { followStatus('Engine: ' + m.message, 'err'); return; }
+  if (m.type !== 'info') return;
+  const blackToMove = !!follow.view.player;
+  const info = parseInfo(m.line, blackToMove);
+  if (info.depth == null || (info.cp == null && info.mate == null) || !info.pv) return;
+  const k = info.multipv || 1;
+  if (k === 1) {
+    if (follow.pvSet) publishEngine(follow.pvSet);
+    follow.pvSet = { ...info, lines: [info] };
+  } else if (follow.pvSet && follow.pvSet.depth === info.depth && k <= 3) {
+    follow.pvSet.lines[k - 1] = info;
+  }
+  if (follow.pvSet && follow.pvSet.lines.filter(Boolean).length >= 3) publishEngine(follow.pvSet);
+  else if (!follow.engPacket) publishEngine(follow.pvSet);
+}
+
+function publishEngine(set) {
+  if (!set || !follow.view) return;
+  follow.engPacket = enginePacket(follow.rules, follow.node, set, { src: 'online', key: follow.view.position, player: follow.view.player });
+  if (!follow.sendTimer) {
+    follow.sendTimer = setTimeout(() => {
+      follow.sendTimer = 0;
+      if (follow.engPacket) link.send('engine', follow.engPacket);
+      renderEngineLine();
+    }, 300);
+  }
+}
+
+/** A side's time on the online game's clock now: {ms, delayLeft}. */
+function onlineTime(side) {
+  const r = follow.row;
+  let ms = side === 1 ? r.white_ms : r.black_ms;
+  let delayLeft = 0;
+  if (ms == null) return { ms: null, delayLeft };
+  if (r.color_ticking === side && !r.result && r.turn_started_at) {
+    const elapsed = serverNow() - Date.parse(r.turn_started_at);
+    delayLeft = Math.max(0, (r.turn_delay_ms || 0) - elapsed);
+    ms -= Math.max(0, elapsed - (r.turn_delay_ms || 0));
+  }
+  return { ms: Math.max(0, ms), delayLeft };
+}
+
+// ---------------------------------------------------------------- clocks
+// The manual clocks (games played elsewhere): each side's time when it last stopped, and the
+// side running since `at`.
+const mc = { w: 600000, b: 600000, running: null, at: 0, ...(store('castClock') || {}), running: null };
+
+function mcNow(side) {
+  const ms = mc[side];
+  return mc.running === side ? Math.max(0, ms - (performance.now() - mc.at)) : ms;
+}
+function mcCommit() {
+  if (mc.running) mc[mc.running] = mcNow(mc.running);
+  mc.at = performance.now();
+}
+function mcRun(side) {
+  mcCommit();
+  mc.running = side;
+  store('castClock', { w: mc.w, b: mc.b });
+  sendClock();
+}
+function parseTime(s) {
+  const parts = String(s).trim().split(':').map(Number);
+  if (!parts.length || parts.some((x) => !Number.isFinite(x))) return null;
+  let sec = 0;
+  for (const p of parts) sec = sec * 60 + p;
+  if (parts.length === 1) sec *= 60; // a bare number is minutes
+  return Math.round(sec * 1000);
+}
+
+function sendClock() {
+  if (!link) return;
+  let data;
+  if (state.source === 'online' && follow.row) {
+    const r = follow.row;
+    if (r.white_ms == null && r.black_ms == null) data = null;
+    else {
+      const w = onlineTime(1), b = onlineTime(2);
+      const running = r.result ? null : r.color_ticking === 1 ? 'w' : r.color_ticking === 2 ? 'b' : null;
+      data = { w: w.ms, b: b.ms, running, delayLeft: running === 'w' ? w.delayLeft : running === 'b' ? b.delayLeft : 0 };
+    }
+  } else if (state.source === 'analysis') {
+    data = { w: mcNow('w'), b: mcNow('b'), running: mc.running, delayLeft: 0 };
+  } else data = null;
+  link.send('clock', data);
+}
+
+function bindClock() {
+  $('#mc-set').onclick = () => {
+    const w = parseTime($('#mc-w').value), b = parseTime($('#mc-b').value);
+    if (w == null || b == null) return toast('Times like 10:00 or 1:30:00', { error: true });
+    mc.w = w; mc.b = b; mc.at = performance.now();
+    store('castClock', { w, b });
+    sendClock();
+  };
+  $('#mc-white').onclick = () => mcRun('w');
+  $('#mc-black').onclick = () => mcRun('b');
+  $('#mc-pause').onclick = () => mcRun(null);
+  $('#mc-w').value = fmtClock(mc.w);
+  $('#mc-b').value = fmtClock(mc.b);
+  setInterval(() => {
+    const st = $('#mc-status');
+    st.textContent = state.source === 'online' && follow.row
+      ? 'Showing the online game’s clocks.'
+      : `White ${fmtClock(mcNow('w'))} · Black ${fmtClock(mcNow('b'))}` + (mc.running ? ` · ${mc.running === 'w' ? 'White' : 'Black'}’s clock runs` : ' · paused');
+    $('#manual-clock').querySelectorAll('button, input').forEach((x) => { x.disabled = state.source === 'online' && !!follow.row; });
+  }, 250);
+  // Overlays run the clocks themselves between updates; a fresh reading every few seconds keeps them true.
+  setInterval(sendClock, 3000);
+}
+
+// ---------------------------------------------------------------- start
+renderScenes();
+renderPlayerForms();
+bindInputs();
+bindControls();
+bindClock();
+$('#follow-btn').onclick = () => (follow.id ? stopFollow() : startFollow());
+$('#follow-id').addEventListener('keydown', (e) => { if (e.key === 'Enter') startFollow(); });
+$('#follow-id').value = store('castFollow') || '';
+renderControls();
+connect();

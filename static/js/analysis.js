@@ -13,6 +13,7 @@ import { puzzleRecord } from './puzzles.js';
 import { getGame, saveGame, putGame, recordLine } from './history.js';
 import { $, $$, el, toast, fmtScore, fmtNodes, winChance, recordScore, parseLan, store, confirmDialog, onWindow } from './util.js';
 import * as fairplay from './fairplay.js';
+import { CastLink, validRoom, positionPacket, enginePacket } from './cast.js';
 import { Review, LEVELS, LEVEL, CHUNK, reviewKey, loadReview, saveReview, nodesFor, reviewEngines } from './review.js';
 import { summarize, LAPSES, LAPSE, judgmentText } from './review-stats.js';
 
@@ -97,6 +98,7 @@ export class Analysis {
     this.bindUi();
     this.engine.on((m) => this.onEngine(m));
     this.bindSettings();
+    this.bindCast();
     this.bindReview();
     this.renderLevels(0);
     $('#engine-toggle').checked = this.engineOn;
@@ -460,6 +462,7 @@ export class Analysis {
 
   onView(v, draft) {
     this.view = v;
+    this.castSoon();
     // Fair play: the analysis board on a game that is live in another tab says so, and the server
     // hears what it shows, for a live rated game of this account or browser (fairplay.js).
     fairplay.analysing(v);
@@ -838,6 +841,7 @@ export class Analysis {
   }
 
   renderEngine() {
+    this.castSoon();
     const card = $('#engine-card');
     $('#engine-toggle').checked = this.engineOn && !this.suppressed;
     const n = this.engine.ready ? this.engine.threadsActive : threadsSupported ? this.engine.threads : 1;
@@ -1317,6 +1321,75 @@ export class Analysis {
 
   // ---------------------------------------------------------------- engine settings
   /** Depth, threads and hash for the in-browser engine (saved; threads and hash restart it). */
+  // ---------------------------------------------------------------- casting to a stream
+  // The Cast button sends this board (the shown position, its last actions and the engine's
+  // lines) to a stream overlay's room (cast.js; the room is the broadcast control panel's, from
+  // this browser's storage, or one pasted in).
+  bindCast() {
+    this.cast = null;
+    $('#engine-cast').onclick = () => this.setCast(!this.cast);
+    addEventListener('storage', (e) => {
+      // The control panel in another tab moved to another room: follow it.
+      if (e.key === 'kairos.castRoom' && this.cast) this.setCast(true);
+    });
+  }
+
+  setCast(on) {
+    if (this.cast) this.cast.close();
+    this.cast = null;
+    this.castPosKey = this.castEngKey = null;
+    if (on) {
+      let room = store('castRoom');
+      if (!validRoom(room)) {
+        const v = prompt('Cast to which room? Paste the room code from the broadcast control panel (broadcast.html).', '');
+        room = v == null ? null : v.trim();
+        if (room != null && !validRoom(room)) toast('That is not a room code', { error: true });
+        if (!validRoom(room)) return this.renderCast();
+        store('castRoom', room);
+      }
+      this.cast = new CastLink(room, 'source', (m) => { if (m.type === 'hello') this.castSend(true); });
+      this.cast.onSync = () => this.castSend(true);
+      toast(`Casting this board to the stream (room ${room})`);
+      if (!this.engineOn) toast('Turn the engine on (E) to send its evaluation too');
+      this.castSend(true);
+    }
+    this.renderCast();
+  }
+
+  renderCast() {
+    const b = $('#engine-cast');
+    b.classList.toggle('casting', !!this.cast);
+    b.setAttribute('aria-pressed', String(!!this.cast));
+    b.title = this.cast ? 'Casting to the stream overlay: click to stop' : 'Cast to the stream overlay (Broadcast)';
+  }
+
+  castSoon() {
+    if (!this.cast || this.castTimer) return;
+    this.castTimer = setTimeout(() => { this.castTimer = 0; this.castSend(false); }, 250);
+  }
+
+  castSend(force) {
+    const c = this.cast;
+    if (!c || !this.tree || !this.rules) return;
+    try {
+      const key = `${this.cur}:${this.tree.nodes.length}`;
+      if (force || key !== this.castPosKey) {
+        this.castPosKey = key;
+        this.castPos = positionPacket(this.rules, this.tree, this.cur, { src: 'analysis', variant: (this.meta && this.meta.variant) || null, recent: 16 });
+        c.send('position', this.castPos);
+      }
+      const info = this.engineOn && !this.suppressed ? this.cache.get(this.cur) : null;
+      const ek = key + '|' + (info ? `${info.depth}|${fmtScore(info)}|${(info.lines || [info]).map((l) => l && l.pv).join('|')}` : '-');
+      if (force || ek !== this.castEngKey) {
+        this.castEngKey = ek;
+        const v = this.castPos.view;
+        c.send('engine', enginePacket(this.rules, this.cur, info, { src: 'analysis', key: v.position, player: v.player, max: 3 }));
+      }
+    } catch (e) {
+      console.warn('cast', e);
+    }
+  }
+
   bindSettings() {
     const btn = $('#engine-settings-btn'), panel = $('#engine-settings');
     const threads = $('#set-threads'), hash = $('#set-hash'), depth = $('#set-depth'), lines = $('#set-lines');

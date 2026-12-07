@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-board="brown">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5D Chess Lab · Stream overlay</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/overlay.css">
+<script src="vendor/supabase-2.118.0.js"></script>
+<script type="module" src="js/overlay.js"></script>
+</head>
+<body>
+<!-- A 1920x1080 stage, scaled to the window (OBS: a Browser source of 1920 x 1080). -->
+<div id="stage" class="stage">
+  <canvas id="bg-canvas" class="bg-canvas" aria-hidden="true"></canvas>
+
+  <!-- ============================================================ Game -->
+  <section class="scene" id="scene-game" data-scene="game">
+    <div class="game-bg" id="game-bg"></div>
+
+    <header class="topbar">
+      <div class="tb-left">
+        <div class="tb-label">Move <span id="g-turn">1</span> · <span id="g-tomove">White</span> to move</div>
+        <div class="tb-last"><span class="tb-last-k">Last</span> <span id="g-last">–</span></div>
+      </div>
+      <div class="tb-center">
+        <div class="tb-logo" id="g-logo"><span class="logo-5d">5D</span></div>
+        <div class="tb-titles">
+          <div class="tb-title" id="g-title">5D Chess Tournament</div>
+          <div class="tb-sub" id="g-sub"></div>
+        </div>
+      </div>
+      <div class="tb-right">
+        <div class="tb-round" id="g-round"></div>
+        <div class="tb-variant" id="g-variant"></div>
+      </div>
+    </header>
+
+    <aside class="players">
+      <div class="pcard" id="pc-top"></div>
+      <div class="clocks" id="clocks">
+        <div class="clock" id="clock-top"><span class="clock-t">--:--</span><span class="clock-d"></span></div>
+        <div class="clock" id="clock-bottom"><span class="clock-t">--:--</span><span class="clock-d"></span></div>
+      </div>
+      <div class="pcard" id="pc-bottom"></div>
+    </aside>
+
+    <div class="evalbar" id="evalbar">
+      <div class="eb-black" id="eb-black"></div>
+      <div class="eb-mid"></div>
+      <div class="eb-label eb-top" id="eb-top"></div>
+      <div class="eb-label eb-bottom" id="eb-bottom"></div>
+    </div>
+
+    <div class="board-frame" id="board-frame">
+      <canvas id="board" class="board-canvas"></canvas>
+      <div class="board-empty" id="board-empty">
+        <div class="be-title">Waiting for the game</div>
+        <div class="be-sub">Follow an online game or cast the Analysis board from the control panel.</div>
+      </div>
+      <div class="board-status hidden" id="board-status"></div>
+      <div class="result-banner" id="result-banner">
+        <div class="rb-score" id="rb-score">1–0</div>
+        <div class="rb-text">
+          <div class="rb-head" id="rb-head">White wins</div>
+          <div class="rb-reason" id="rb-reason"></div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="side">
+      <div class="cam" id="cam-1"><div class="cam-hole"></div><div class="cam-plate"><span class="cam-name"></span><span class="cam-handle"></span></div></div>
+      <div class="cam" id="cam-2"><div class="cam-hole"></div><div class="cam-plate"><span class="cam-name"></span><span class="cam-handle"></span></div></div>
+      <div class="info" id="info">
+        <div class="info-head">
+          <span>Actions</span>
+          <span class="info-stats" id="info-stats"></span>
+        </div>
+        <ol class="moves" id="moves"></ol>
+      </div>
+    </aside>
+
+    <footer class="bottombar">
+      <div class="engine-badge" id="engine-badge">
+        <div class="eng-score" id="eng-score">0.0</div>
+        <div class="eng-meta"><div class="eng-name">Kairos</div><div class="eng-depth" id="eng-depth">depth –</div></div>
+      </div>
+      <div class="top-moves" id="top-moves">
+        <div class="tm-head" id="tm-head">Top engine moves for White</div>
+        <div class="tm-list" id="tm-list"></div>
+      </div>
+      <div class="ticker" id="ticker"><div class="ticker-in" id="ticker-in"></div></div>
+    </footer>
+  </section>
+
+  <!-- ============================================================ Starting soon -->
+  <section class="scene full" id="scene-starting" data-scene="starting">
+    <div class="full-inner">
+      <div class="brand"><div class="brand-logo"><span class="logo-5d">5D</span></div><div class="brand-text"><div class="brand-title js-title"></div><div class="brand-sub js-sub"></div></div></div>
+      <div class="headline" id="s-headline">Starting soon</div>
+      <div class="countdown" id="s-countdown"></div>
+      <div class="matchup-strip">
+        <div class="ms-side ms-white"><div class="ms-name js-wname"></div><div class="ms-rating js-wrating"></div></div>
+        <div class="ms-vs">vs</div>
+        <div class="ms-side ms-black"><div class="ms-name js-bname"></div><div class="ms-rating js-brating"></div></div>
+      </div>
+      <div class="casters js-casters"></div>
+    </div>
+    <div class="full-ticker js-fticker"></div>
+  </section>
+
+  <!-- ============================================================ Matchup -->
+  <section class="scene full" id="scene-matchup" data-scene="matchup">
+    <div class="mu-head"><div class="brand-title js-title"></div><div class="brand-sub js-sub"></div><div class="mu-round js-round"></div></div>
+    <div class="mu-row">
+      <div class="mu-card mu-white" id="mu-white"></div>
+      <div class="mu-mid">
+        <div class="mu-vs">VS</div>
+        <div class="mu-score" id="mu-score"></div>
+        <div class="mu-score-k">Match score</div>
+      </div>
+      <div class="mu-card mu-black" id="mu-black"></div>
+    </div>
+    <div class="full-ticker js-fticker"></div>
+  </section>
+
+  <!-- ============================================================ Break -->
+  <section class="scene full" id="scene-break" data-scene="break">
+    <div class="full-inner">
+      <div class="brand"><div class="brand-logo"><span class="logo-5d">5D</span></div><div class="brand-text"><div class="brand-title js-title"></div><div class="brand-sub js-sub"></div></div></div>
+      <div class="headline" id="b-headline">Be right back</div>
+      <div class="subline" id="b-sub"></div>
+      <div class="countdown small" id="b-countdown"></div>
+      <div class="break-game" id="b-game"></div>
+    </div>
+    <div class="full-ticker js-fticker"></div>
+  </section>
+
+  <!-- ============================================================ Ending -->
+  <section class="scene full" id="scene-ending" data-scene="ending">
+    <div class="full-inner">
+      <div class="brand"><div class="brand-logo"><span class="logo-5d">5D</span></div><div class="brand-text"><div class="brand-title js-title"></div><div class="brand-sub js-sub"></div></div></div>
+      <div class="headline" id="e-headline">Thanks for watching</div>
+      <div class="subline" id="e-sub"></div>
+      <div class="matchup-strip big">
+        <div class="ms-side ms-white"><div class="ms-name js-wname"></div><div class="ms-score js-wscore"></div></div>
+        <div class="ms-vs">–</div>
+        <div class="ms-side ms-black"><div class="ms-name js-bname"></div><div class="ms-score js-bscore"></div></div>
+      </div>
+      <div class="casters js-casters"></div>
+    </div>
+    <div class="full-ticker js-fticker"></div>
+  </section>
+
+  <div class="conn hidden" id="conn">No room: open this page from the control panel's overlay link</div>
+</div>
+</body>
+</html>
