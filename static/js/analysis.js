@@ -111,6 +111,7 @@ export class Analysis {
     // While you play Kairos, analysis here would take CPU from the engine: off unless asked.
     this.suppressed = this.engineOn && this.playing();
     this.input.attach(this.source);
+    this.castFromLink(params);
     this.board.setOverlay({ readonly: false });
     this.applyFlip();
     if (params.get('online')) {
@@ -1325,13 +1326,28 @@ export class Analysis {
   // The Cast button sends this board (the shown position, its last actions and the engine's
   // lines) to a stream overlay's room (cast.js; the room is the broadcast control panel's, from
   // this browser's storage, or one pasted in).
+  // The button shows only in a browser that has a room: one where the control panel was opened,
+  // or one that came from the panel's "Open the Analysis board" link (#/analysis?cast=<room>,
+  // which also works on another computer).
   bindCast() {
     this.cast = null;
     $('#engine-cast').onclick = () => this.setCast(!this.cast);
     addEventListener('storage', (e) => {
+      if (e.key !== 'kairos.castRoom') return;
       // The control panel in another tab moved to another room: follow it.
-      if (e.key === 'kairos.castRoom' && this.cast) this.setCast(true);
+      if (this.cast) this.setCast(true);
+      else this.renderCast();
     });
+    this.renderCast();
+  }
+
+  /** `#/analysis?cast=<room>` (the control panel's link): remember the room and start casting. */
+  castFromLink(params) {
+    const room = params.get('cast');
+    if (!validRoom(room)) return;
+    store('castRoom', room);
+    history.replaceState(null, '', '#/analysis');
+    if (!this.cast || this.cast.room !== room) this.setCast(true);
   }
 
   setCast(on) {
@@ -1339,14 +1355,8 @@ export class Analysis {
     this.cast = null;
     this.castPosKey = this.castEngKey = null;
     if (on) {
-      let room = store('castRoom');
-      if (!validRoom(room)) {
-        const v = prompt('Cast to which room? Paste the room code from the broadcast control panel (broadcast.html).', '');
-        room = v == null ? null : v.trim();
-        if (room != null && !validRoom(room)) toast('That is not a room code', { error: true });
-        if (!validRoom(room)) return this.renderCast();
-        store('castRoom', room);
-      }
+      const room = store('castRoom');
+      if (!validRoom(room)) return this.renderCast();
       this.cast = new CastLink(room, 'source', (m) => { if (m.type === 'hello') this.castSend(true); });
       this.cast.onSync = () => this.castSend(true);
       toast(`Casting this board to the stream (room ${room})`);
@@ -1358,6 +1368,7 @@ export class Analysis {
 
   renderCast() {
     const b = $('#engine-cast');
+    b.classList.toggle('hidden', !this.cast && !validRoom(store('castRoom')));
     b.classList.toggle('casting', !!this.cast);
     b.setAttribute('aria-pressed', String(!!this.cast));
     b.title = this.cast ? 'Casting to the stream overlay: click to stop' : 'Cast to the stream overlay (Broadcast)';
