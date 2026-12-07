@@ -212,6 +212,7 @@ html[data-theme="light"] .only-dark, html[data-theme="dark"] .only-light { displ
 .icon-btn:hover { color: var(--strong); background: var(--hover); }
 .icon-btn.sm { width: 28px; height: 28px; }
 .icon-btn.sm svg { width: 16px; height: 16px; }
+.icon-btn.casting, .icon-btn.casting:hover { color: #fff; background: #d33; }
 
 /* ------------------------------------------------------------ controls */
 .btn {

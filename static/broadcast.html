@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5D Chess Lab · Broadcast control</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<script src="coi-serviceworker.js"></script>
+<link rel="stylesheet" href="css/broadcast.css">
+<script src="vendor/supabase-2.118.0.js"></script>
+<script type="module" src="js/broadcast.js"></script>
+</head>
+<body>
+<header class="bc-top">
+  <a class="bc-logo" href="./#/"><span class="logo-5d">5D</span> Chess Lab <span class="bc-k">Broadcast</span></a>
+  <div class="bc-room">
+    <span class="bc-dot" id="room-dot" title="Connection"></span>
+    <span class="muted">Room</span> <code id="room-code"></code>
+    <input class="url" id="overlay-url" readonly aria-label="Overlay address for OBS">
+    <button id="copy-url" class="btn primary">Copy overlay URL</button>
+    <a id="open-overlay" class="btn" target="_blank" rel="noopener">Open</a>
+    <button id="room-menu" class="btn ghost" title="Change room">⋯</button>
+  </div>
+</header>
+
+<main class="bc-main">
+  <section class="col-left">
+    <div class="card preview-card">
+      <div class="preview" id="preview"><iframe id="preview-frame" title="Overlay preview"></iframe></div>
+    </div>
+
+    <div class="card">
+      <h2>Scene <span class="hint">keys 1–5</span></h2>
+      <div class="scenes" id="scenes"></div>
+    </div>
+
+    <div class="card">
+      <h2>Board source</h2>
+      <div class="seg" id="source-seg">
+        <button data-v="online">Online game</button>
+        <button data-v="analysis">Analysis board</button>
+      </div>
+      <div class="src-pane" id="src-online">
+        <div class="row">
+          <input id="follow-id" placeholder="Game link or ID from 5D Chess Lab (…#/game/abc123)" spellcheck="false">
+          <button id="follow-btn" class="btn primary">Follow</button>
+        </div>
+        <div class="status" id="follow-status">Not following a game.</div>
+        <label class="check"><input type="checkbox" id="auto-names" checked> Take names and ratings from the game</label>
+        <label class="check"><input type="checkbox" id="auto-result" checked> Show the result when the game ends</label>
+      </div>
+      <div class="src-pane" id="src-analysis">
+        <p class="help">Enter the moves yourself on the Analysis board: open it in <b>this browser</b>, turn the engine on and click <b>Cast</b> on the engine panel. Everything you show there (variations too) goes to the stream. Set <i>Lines</i> to 3 in the engine settings for three top moves.</p>
+        <div class="row"><a class="btn primary" href="./#/analysis" target="_blank" rel="noopener">Open the Analysis board</a></div>
+        <div class="status" id="analysis-status">No Analysis board is casting to this room yet.</div>
+      </div>
+      <div class="engine-line" id="engine-line"></div>
+    </div>
+
+    <div class="card">
+      <h2>Clocks</h2>
+      <label class="check"><input type="checkbox" data-k="show.clocks"> Show clocks</label>
+      <div id="manual-clock">
+        <p class="help">The online game's clocks are used when you follow one. For other games, run the clocks here.</p>
+        <div class="grid3">
+          <label>White <input id="mc-w" value="10:00" spellcheck="false"></label>
+          <label>Black <input id="mc-b" value="10:00" spellcheck="false"></label>
+          <button id="mc-set" class="btn">Set</button>
+        </div>
+        <div class="row wrap">
+          <button id="mc-white" class="btn">▶ White's clock</button>
+          <button id="mc-black" class="btn">▶ Black's clock</button>
+          <button id="mc-pause" class="btn">❚❚ Pause</button>
+        </div>
+        <div class="status" id="mc-status"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="col-right">
+    <div class="card">
+      <h2>Engine</h2>
+      <div class="toggles">
+        <label class="check"><input type="checkbox" data-k="show.engine"> Evaluation and top moves</label>
+        <label class="check"><input type="checkbox" data-k="show.evalBar"> Eval bar</label>
+        <label class="check"><input type="checkbox" data-k="show.arrows"> Arrows on the board</label>
+      </div>
+      <div class="row">
+        <span class="lbl">Top moves</span>
+        <div class="seg small" id="lines-seg"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div>
+        <span class="hint">E hides/shows the engine</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Camera</h2>
+      <div class="row">
+        <span class="lbl">After each move</span>
+        <div class="seg small" id="cam-seg"><button data-v="present">Present</button><button data-v="follow">Follow</button><button data-v="fit">Show all</button></div>
+      </div>
+      <div class="row wrap">
+        <button class="btn" data-cam="fit">Show all now</button>
+        <button class="btn" data-cam="present">Go to present</button>
+        <button class="btn" data-cam="zoom-in">Zoom +</button>
+        <button class="btn" data-cam="zoom-out">Zoom −</button>
+        <label class="check"><input type="checkbox" data-k="camera.flip"> Black at the bottom</label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Result</h2>
+      <div class="row wrap">
+        <div class="seg small" id="outcome-seg"><button data-v="1-0">1–0</button><button data-v="1/2">½–½</button><button data-v="0-1">0–1</button></div>
+        <input data-k="result.reason" placeholder="by checkmate" class="grow">
+      </div>
+      <div class="row wrap">
+        <button id="result-toggle" class="btn primary">Show result</button>
+        <button id="result-score" class="btn">Add to match score</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Players <button class="btn ghost sm" id="swap">⇄ Swap colours</button></h2>
+      <div class="players-grid">
+        <fieldset id="pf-white"><legend><span class="pside w"></span>White</legend></fieldset>
+        <fieldset id="pf-black"><legend><span class="pside b"></span>Black</legend></fieldset>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Event</h2>
+      <div class="form">
+        <label>Title <input data-k="event.title"></label>
+        <label>Subtitle <input data-k="event.sub" placeholder="Swiss · 5+3 per timeline"></label>
+        <label>Round <input data-k="event.round" placeholder="Round 3 · Game 2"></label>
+        <label>Logo image URL <input data-k="event.logo" placeholder="https://…/logo.png"></label>
+        <div class="grid2">
+          <label>Accent colour <input type="color" data-k="event.accent"></label>
+          <label>Board <select data-k="event.board"><option value="brown">Brown</option><option value="blue">Blue</option><option value="green">Green</option></select></label>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Casters</h2>
+      <div class="form">
+        <div class="grid2"><label>Caster 1 <input data-k="casters.0.name"></label><label>Handle <input data-k="casters.0.handle" placeholder="@twitch"></label></div>
+        <div class="grid2"><label>Caster 2 <input data-k="casters.1.name"></label><label>Handle <input data-k="casters.1.handle"></label></div>
+        <label class="check"><input type="checkbox" data-k="show.cams"> Camera frames in the game scene</label>
+        <label class="check"><input type="checkbox" data-k="show.camHoles"> Transparent camera frames <span class="hint">(put your webcam sources under the overlay in OBS)</span></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Texts</h2>
+      <div class="form">
+        <label>Ticker <input data-k="ticker" placeholder="Follow the tournament at …"></label>
+        <label class="check"><input type="checkbox" data-k="show.ticker"> Show the ticker</label>
+        <label>Starting soon headline <input data-k="starting.headline"></label>
+        <div class="row"><span class="lbl">Countdown</span><input id="cd-start-min" type="number" min="0" max="600" value="10" class="num"> min <button class="btn" id="cd-start">Start</button><button class="btn ghost" id="cd-start-clear">Clear</button></div>
+        <label>Break headline <input data-k="brb.headline"></label>
+        <label>Break text <input data-k="brb.sub" placeholder="Next game in a few minutes"></label>
+        <div class="row"><span class="lbl">Countdown</span><input id="cd-brb-min" type="number" min="0" max="600" value="5" class="num"> min <button class="btn" id="cd-brb">Start</button><button class="btn ghost" id="cd-brb-clear">Clear</button></div>
+        <label>Ending headline <input data-k="ending.headline"></label>
+        <label>Ending text <input data-k="ending.sub" placeholder="See you next round"></label>
+      </div>
+    </div>
+  </section>
+</main>
+<div id="toasts" class="toasts"></div>
+</body>
+</html>
