@@ -135,8 +135,9 @@ export class MultiverseView {
     const cs = getComputedStyle(document.documentElement);
     // The Classic board style (board-classic.js) draws the boards as the 5D Chess app does.
     const board = document.documentElement.dataset.board;
-    const classic = board === 'classic' || board === 'classic-dark';
-    setClassicDark(board === 'classic-dark');
+    const classic = board === 'classic';
+    // It follows the site's theme: the app's light scene, or a dark one.
+    setClassicDark(document.documentElement.dataset.theme === 'dark');
     if (classic !== !!this.classic) {
       this.classic = classic;
       this.classicChecks = new Set();

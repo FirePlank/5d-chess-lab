@@ -95,7 +95,7 @@ function applyTheme() {
 }
 lightQuery.addEventListener('change', () => applyTheme());
 
-/** Board style: brown, blue or green (lichess's themes), or classic / classic-dark (the 5D Chess app's look). */
+/** Board style: brown, blue or green (lichess's themes), or classic (the 5D Chess app's look, light or dark with the theme). */
 function setBoard(name) {
   document.documentElement.dataset.board = name;
   store('boardTheme', name);

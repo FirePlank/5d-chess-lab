@@ -62,7 +62,7 @@ const LIGHT = {
   font: '"Times New Roman", Georgia, "Palatino Linotype", "Liberation Serif", serif',
 };
 
-// Classic dark: the same scene at night, for the dark site theme's players. Darker tiles and
+// Classic in the dark site theme: the same scene at night. Darker tiles and
 // shadows, the boards a shade dimmer, the present band and rims kept in each side's colour.
 const DARK = {
   ...LIGHT,
@@ -90,11 +90,11 @@ const DARK = {
   purpleDark: rgb(104, 72, 122),
 };
 
-/** The palette drawn with: the app's (light), or Classic dark. */
+/** The palette drawn with: the app's (light), or the dark one in the dark site theme. */
 export let CLASSIC = LIGHT;
 let C = CLASSIC;
 
-/** Switch between Classic (light) and Classic dark. */
+/** Switch between the light (the app's) and the dark palette. */
 export function setClassicDark(dark) {
   CLASSIC = C = dark ? DARK : LIGHT;
 }
