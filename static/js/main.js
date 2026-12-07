@@ -95,7 +95,7 @@ function applyTheme() {
 }
 lightQuery.addEventListener('change', () => applyTheme());
 
-/** Board square colours: brown, blue or green (lichess's themes). */
+/** Board style: brown, blue or green (lichess's themes), or classic (the 5D Chess app's look). */
 function setBoard(name) {
   document.documentElement.dataset.board = name;
   store('boardTheme', name);
