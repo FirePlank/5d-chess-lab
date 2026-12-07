@@ -40,8 +40,8 @@ That is all: one OBS scene with one browser source. The *scenes* (Starting soon,
 inside the overlay, so you never have to touch OBS while live.
 
 Optional: put the panel inside OBS with *Docks → Custom Browser Docks* (name "5D control",
-URL `…/broadcast.html`). Note that a dock is a separate browser, so open the Analysis board in a
-normal browser and cast with the room code (see below).
+URL `…/broadcast.html?room=<your room code>`, so it joins the same room). A dock is a separate
+browser: open the Analysis board in your normal browser from the panel's link (see below).
 
 ## The board: where the moves come from
 
@@ -51,13 +51,14 @@ Pick one under **Board source**:
   and click **Follow**. Moves, clocks, names and ratings come in by themselves. Kairos analyses every
   position (three lines) in the panel's browser tab, so keep that tab open. With *Show the result
   when the game ends*, the result banner comes up by itself.
-- **Analysis board**: the game is played anywhere else (the Steam game, over the board…). Open
-  the Analysis board **in the same browser** as the panel, turn the engine on (E), set *Lines* to
-  3 in engine settings, and click the **Cast** button (the screen-with-waves icon on the engine
-  panel; it turns red while casting). Enter each move as it is played. Anything you show there
-  goes on stream, variations included. To get back to the game, return to the main line. Clocks:
-  run them from the panel's **Clocks** card (▶ White / ▶ Black after each move).
-  On another computer, Cast asks for the room code instead.
+- **Analysis board**: the game is played anywhere else (the Steam game, over the board…). Click
+  **Open the Analysis board** in the panel: it opens already casting to your room (the **Cast**
+  button on the engine panel, the screen-with-waves icon, is red; click it to stop or start
+  again). Turn the engine on (E) and set *Lines* to 3 in engine settings. Enter each move as it is
+  played. Anything you show there goes on stream, variations included; to get back to the game,
+  return to the main line. Clocks: run them from the panel's **Clocks** card (▶ White / ▶ Black
+  after each move). On another computer, open the same link there (right-click → copy link).
+  The Cast button only appears in browsers that have a room, so normal users never see it.
 
 ## During the stream
 
