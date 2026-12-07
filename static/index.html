@@ -17,7 +17,7 @@
     if (t === 'system') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
     if (t !== 'light' && t !== 'dark') t = 'dark';
     document.documentElement.dataset.theme = t;
-    document.documentElement.dataset.board = ['brown', 'blue', 'green', 'classic'].includes(b) ? b : 'brown';
+    document.documentElement.dataset.board = ['brown', 'blue', 'green', 'classic', 'classic-dark'].includes(b) ? b : 'brown';
     // The app area stays hidden until the page the address names is shown (below <main>).
     document.documentElement.dataset.boot = '';
     // The home page's "New?" prompt, once dismissed (see home.js's newPlayerPrompt).

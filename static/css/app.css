@@ -118,8 +118,9 @@ html { --sq-light: #f0d9b5; --sq-dark: #b58863; }
 html[data-board="blue"] { --sq-light: #dee3e6; --sq-dark: #8ca2ad; }
 html[data-board="green"] { --sq-light: #ffffdd; --sq-dark: #86a666; }
 /* Classic: the 5D Chess app's board (board-classic.js draws it; see "Classic" below). */
-html[data-board="classic"] { --sq-light: #fad4a4; --sq-dark: #d3a973; --mv-bg: #c8c8c3; --mv-inactive: .8;
+html[data-board^="classic"] { --sq-light: #fad4a4; --sq-dark: #d3a973; --mv-bg: #c8c8c3; --mv-inactive: .8;
   --hl-last: rgba(237, 222, 124, .85); --hl-select: #95aa6a; --hl-target: #859c60; }
+html[data-board="classic-dark"] { --sq-light: #e8c69a; --sq-dark: #be9767; --mv-bg: #36363c; }
 html {
   --hl-last: rgba(155, 199, 0, .41);
   --hl-select: rgba(20, 85, 30, .5);
@@ -1464,7 +1465,8 @@ a.pname[href]:hover { text-decoration: underline; }
 .dasher-swatch.board-brown { --sw-light: #f0d9b5; --sw-dark: #b58863; }
 .dasher-swatch.board-blue { --sw-light: #dee3e6; --sw-dark: #8ca2ad; }
 .dasher-swatch.board-green { --sw-light: #ffffdd; --sw-dark: #86a666; }
-.dasher-swatch.board-classic { --sw-light: #fad4a4; --sw-dark: #d3a973; box-shadow: -2px 2px 0 #383838; }
+.dasher-swatch.board-classic, .dasher-swatch.board-classic-dark { --sw-light: #fad4a4; --sw-dark: #d3a973; box-shadow: -2px 2px 0 #383838; }
+.dasher-swatch.board-classic-dark { --sw-light: #e8c69a; --sw-dark: #be9767; box-shadow: -2px 2px 0 #0e0e10, 0 0 0 2px #36363c; }
 .dasher-slider { display: flex; flex-direction: column; gap: 6px; padding: 6px 14px 12px; font-size: 12.5px; color: var(--muted); }
 .dasher-slider.off { opacity: .5; }
 .dasher-volume { width: 100%; accent-color: var(--accent); }
@@ -1742,41 +1744,48 @@ circle.pl-dot { fill: var(--panel); stroke: var(--accent); stroke-width: 1.6; bo
    The board as the 5D Chess With Multiverse Time Travel app draws it (board-classic.js, after
    5dcol, MIT), and the controls on it in the app's style: round buttons and big pills with a
    white rim, a hard shadow and serif type. The side panel and the rest of the site keep their look. */
-html[data-board="classic"] .board-area {
+html[data-board^="classic"] .board-area {
   --classic-font: "Times New Roman", Georgia, "Palatino Linotype", "Liberation Serif", serif;
   --classic-fill: #e1e2d8; --classic-rim: #f4f5ed; --classic-text: #272727; --classic-hard: #383838;
 }
 /* The view tools: round buttons down the board's edge. */
-html[data-board="classic"] .board-tools { background: none; box-shadow: none; overflow: visible; gap: 8px; right: 12px; top: 12px; }
-html[data-board="classic"] .tool {
+html[data-board^="classic"] .board-tools { background: none; box-shadow: none; overflow: visible; gap: 8px; right: 12px; top: 12px; }
+html[data-board^="classic"] .tool {
   width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--classic-rim); background: var(--classic-fill);
   color: var(--classic-text); box-shadow: 3px 3px 0 var(--classic-hard);
 }
-html[data-board="classic"] .tool:hover { background: #ecede5; color: #111; }
-html[data-board="classic"] .tool.on { background: #9971a9; border-color: #845d9c; color: #f9faf6; }
+html[data-board^="classic"] .tool:hover { background: #ecede5; color: #111; }
+html[data-board^="classic"] .tool.on { background: #9971a9; border-color: #845d9c; color: #f9faf6; }
 /* The action being built: the app's big "Undo Move" / "Submit Moves" pills along the top. */
-html[data-board="classic"] .draft-bar {
+html[data-board^="classic"] .draft-bar {
   top: 14px; bottom: auto; background: none; border: 0; box-shadow: none; padding: 0; gap: 8px 14px;
   justify-content: center; font-family: var(--classic-font);
 }
-html[data-board="classic"] .draft-moves { display: none; }
-html[data-board="classic"] .draft-actions { margin: 0 auto; gap: 14px; }
-html[data-board="classic"] .draft-bar .btn {
+html[data-board^="classic"] .draft-moves { display: none; }
+html[data-board^="classic"] .draft-actions { margin: 0 auto; gap: 14px; }
+html[data-board^="classic"] .draft-bar .btn {
   height: 52px; min-width: 170px; padding: 0 26px; border-radius: 26px; border: 3px solid var(--classic-rim);
   background: var(--classic-fill); color: var(--classic-text); font: 400 27px var(--classic-font); box-shadow: 5px 5px 0 var(--classic-hard);
 }
-html[data-board="classic"] .draft-bar .btn:hover:not(:disabled) { background: #ecede5; }
-html[data-board="classic"] .draft-bar .btn:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: 2px 2px 0 var(--classic-hard); }
-html[data-board="classic"] .draft-bar .btn.primary { background: #dcce60; border-color: #c8b63d; }
-html[data-board="classic"] .draft-bar .btn.primary:hover:not(:disabled) { background: #e6d86e; }
-html[data-board="classic"] .draft-hint {
+html[data-board^="classic"] .draft-bar .btn:hover:not(:disabled) { background: #ecede5; }
+html[data-board^="classic"] .draft-bar .btn:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: 2px 2px 0 var(--classic-hard); }
+html[data-board^="classic"] .draft-bar .btn.primary { background: #dcce60; border-color: #c8b63d; }
+html[data-board^="classic"] .draft-bar .btn.primary:hover:not(:disabled) { background: #e6d86e; }
+html[data-board^="classic"] .draft-hint {
   flex-basis: 100%; text-align: center; font-size: 17px; color: var(--classic-text);
   text-shadow: 0 0 3px var(--classic-rim), 0 0 6px var(--classic-rim);
 }
-html[data-board="classic"] .draft-hint.bad { color: #b8543d; }
-html[data-board="classic"] .board-area .toast {
+html[data-board^="classic"] .draft-hint.bad { color: #b8543d; }
+html[data-board^="classic"] .board-area .toast {
   border-radius: 16px; border: 2px solid var(--classic-rim); background: var(--classic-fill); color: var(--classic-text);
   box-shadow: 3px 3px 0 var(--classic-hard); font: 15px var(--classic-font);
 }
-html[data-board="classic"] .board-area .toast.err { color: #b8543d; }
-html[data-board="classic"] .coord-chip { background: var(--classic-fill); color: var(--classic-text); border-radius: 10px; font-family: var(--classic-font); }
+html[data-board^="classic"] .board-area .toast.err { color: #b8543d; }
+html[data-board^="classic"] .coord-chip { background: var(--classic-fill); color: var(--classic-text); border-radius: 10px; font-family: var(--classic-font); }
+/* Classic dark: the same controls in the dark scene's greys. */
+html[data-board="classic-dark"] .board-area {
+  --classic-fill: #3c3c44; --classic-rim: #5a5a64; --classic-text: #e6e6df; --classic-hard: #0e0e10;
+}
+html[data-board="classic-dark"] .tool:hover, html[data-board="classic-dark"] .draft-bar .btn:hover:not(:disabled) { background: #474750; color: #fff; }
+html[data-board="classic-dark"] .draft-bar .btn.primary { color: #272727; }
+html[data-board="classic-dark"] .draft-hint { text-shadow: 0 0 3px #0e0e10, 0 0 6px #0e0e10; }

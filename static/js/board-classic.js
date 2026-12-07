@@ -29,7 +29,7 @@
 
 const rgb = (r, g, b) => `rgb(${r}, ${g}, ${b})`;
 
-export const CLASSIC = {
+const LIGHT = {
   shadow: rgb(56, 56, 56),
   light: rgb(250, 212, 164),
   dark: rgb(211, 169, 115),
@@ -62,7 +62,42 @@ export const CLASSIC = {
   font: '"Times New Roman", Georgia, "Palatino Linotype", "Liberation Serif", serif',
 };
 
-const C = CLASSIC;
+// Classic dark: the same scene at night, for the dark site theme's players. Darker tiles and
+// shadows, the boards a shade dimmer, the present band and rims kept in each side's colour.
+const DARK = {
+  ...LIGHT,
+  shadow: rgb(14, 14, 16),
+  light: rgb(232, 198, 154),
+  dark: rgb(190, 151, 103),
+  selLight: rgb(140, 160, 100),
+  selDark: rgb(122, 145, 88),
+  move2dLight: rgb(224, 208, 112),
+  move2dDark: rgb(204, 190, 88),
+  move5dLight: rgb(150, 145, 220),
+  move5dDark: rgb(130, 126, 208),
+  tileW: rgb(54, 54, 60),
+  tileB: rgb(47, 47, 53),
+  tileEndW: rgb(48, 54, 66),
+  tileEndB: rgb(43, 49, 60),
+  tileDrawW: rgb(58, 54, 49),
+  tileDrawB: rgb(52, 48, 44),
+  borderW: rgb(226, 227, 220),
+  borderB: rgb(18, 18, 20),
+  dimW: rgb(176, 177, 168),
+  dimB: rgb(30, 30, 35),
+  lineInactiveW: rgb(200, 201, 193),
+  purple: rgb(136, 98, 153),
+  purpleDark: rgb(104, 72, 122),
+};
+
+/** The palette drawn with: the app's (light), or Classic dark. */
+export let CLASSIC = LIGHT;
+let C = CLASSIC;
+
+/** Switch between Classic (light) and Classic dark. */
+export function setClassicDark(dark) {
+  CLASSIC = C = dark ? DARK : LIGHT;
+}
 
 /** One 5dcol pixel (1/16 of a square of an 8x8 board) in world units. */
 export function u(mv) { return Math.min(mv.bw, mv.bh) / 128; }
