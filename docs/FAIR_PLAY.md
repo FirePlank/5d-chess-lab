@@ -67,7 +67,8 @@ hashes each position from the actions (the rules core's boards, not anything a p
 the database keeps each player's browser fingerprint. The analysis board, on any device, signed
 in or not, reports the hash of what it shows with its browser's fingerprint (`fairplay_seen`;
 when the server says there is no live game of this account or browser, it stays quiet for a
-minute). The database keeps a match when the position is the live game's current one, from
+minute). The broadcast control panel's Follow mode (broadcast.html, which runs Kairos on a live
+game for a stream) reports the same way, so an `analysis-match` can come from either. The database keeps a match when the position is the live game's current one, from
 action 6 on, for the player whose account the board is signed in with (`via: account`) or whose
 browser fingerprint it has (`via: browser`). A spectator is someone else's account, and almost
 always another fingerprint; but two identical machines can share one, so a match is evidence,
