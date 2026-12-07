@@ -6,7 +6,7 @@
 // vertical band. Flipping mirrors the rows and turns every board around.
 
 import { prefs } from './prefs.js';
-import { CLASSIC, classicArrow, classicGap, checkBoards, drawClassicBackground, drawClassicBoard, drawClassicCoords, drawClassicLabels, sq } from './board-classic.js';
+import { CLASSIC, setClassicDark, classicArrow, classicGap, checkBoards, drawClassicBackground, drawClassicBoard, drawClassicCoords, drawClassicLabels, sq } from './board-classic.js';
 
 const PIECE_FILES = {
   k: 'king', q: 'queen', b: 'bishop', n: 'knight', r: 'rook', p: 'pawn',
@@ -134,7 +134,9 @@ export class MultiverseView {
   readColors() {
     const cs = getComputedStyle(document.documentElement);
     // The Classic board style (board-classic.js) draws the boards as the 5D Chess app does.
-    const classic = document.documentElement.dataset.board === 'classic';
+    const board = document.documentElement.dataset.board;
+    const classic = board === 'classic' || board === 'classic-dark';
+    setClassicDark(board === 'classic-dark');
     if (classic !== !!this.classic) {
       this.classic = classic;
       this.classicChecks = new Set();
