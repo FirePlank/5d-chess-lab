@@ -7,7 +7,8 @@ import {
   CastLink, castRoom, newRoom, validRoom, overlayUrl, SCENES, defaultCastState, mergeState, positionPacket, enginePacket,
 } from './cast.js';
 import { Rules, Engine, parseInfo, defaultEngineSettings } from './kairos.js';
-import { sb, live, syncClock, serverNow } from './net.js';
+import { sb, live, syncClock, serverNow, query } from './net.js';
+import * as fairplay from './fairplay.js';
 import { $, $$, el, toast, store, fmtScore, fmtClock } from './util.js';
 
 // ---------------------------------------------------------------- room and state
@@ -366,6 +367,15 @@ function applyRow(row) {
     if (variant === 'Standard - Turn Zero') variant = 'Turn Zero';
     follow.posPacket = positionPacket(rules, follow.tree, follow.node, { src: 'online', variant, recent: 16 });
     follow.view = follow.posPacket.view;
+    // Fair play, exactly as on the Analysis board: running the engine on a live game here is
+    // reported (its position hash and this browser's fingerprint). The server keeps a match only
+    // for a player of that game (their account or their browser), so a caster following someone
+    // else's game is never matched, and a player following their own game is. The engine also
+    // refuses while this browser plays an online game in another tab (kairos.js).
+    if (!row.result) {
+      fairplay.analysing(follow.view);
+      fairplay.reportAnalysis(follow.view, (key, fp) => query('fairplay_seen', { p_key: key, p_fp: fp }));
+    }
     link.send('position', follow.posPacket);
     startSearch();
   }
