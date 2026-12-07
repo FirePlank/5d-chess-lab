@@ -6,6 +6,7 @@
 // vertical band. Flipping mirrors the rows and turns every board around.
 
 import { prefs } from './prefs.js';
+import { CLASSIC, classicArrow, classicGap, checkBoards, drawClassicBackground, drawClassicBoard, drawClassicCoords, drawClassicLabels, sq } from './board-classic.js';
 
 const PIECE_FILES = {
   k: 'king', q: 'queen', b: 'bishop', n: 'knight', r: 'rook', p: 'pawn',
@@ -132,6 +133,14 @@ export class MultiverseView {
 
   readColors() {
     const cs = getComputedStyle(document.documentElement);
+    // The Classic board style (board-classic.js) draws the boards as the 5D Chess app does.
+    const classic = document.documentElement.dataset.board === 'classic';
+    if (classic !== !!this.classic) {
+      this.classic = classic;
+      this.classicChecks = new Set();
+      // Boards sit further apart: keep the same part of the multiverse in view.
+      if (this.view && this.w > 0) this.fit(false, true);
+    }
     const v = (n) => cs.getPropertyValue(n).trim();
     this.colors = {
       bg: v('--mv-bg'), lane: v('--mv-lane'), text: v('--mv-text'), textStrong: v('--mv-text-strong'),
@@ -161,8 +170,9 @@ export class MultiverseView {
   // ---------------------------------------------------------------- geometry
   get bw() { return this.view ? this.view.size[0] : 8; }
   get bh() { return this.view ? this.view.size[1] : 8; }
-  get px() { return this.bw + GAP_X; }
-  get py() { return this.bh + GAP_Y; }
+  // The Classic style spaces boards as the app does: a quarter board apart both ways.
+  get px() { return this.bw + (this.classic ? classicGap(this) : GAP_X); }
+  get py() { return this.bh + (this.classic ? classicGap(this) : GAP_Y); }
   row(l) { return this.flipped ? -l : l; }
   boardX(v) { return v * this.px; }
   boardY(l) { return this.row(l) * this.py; }
@@ -718,60 +728,7 @@ export class MultiverseView {
     const lastV = Math.max(...v.timelines.map((t) => 2 * t.end[0] + t.end[1]), presentV);
     const px1 = 1 / s; // one screen pixel in world units
 
-    // Timeline lanes: every other line faintly shaded, like table rows.
-    const laneX0 = this.boardX(firstV) - GAP_X / 2, laneX1 = this.boardX(lastV + 1) - GAP_X / 2;
-    ctx.fillStyle = C.lane;
-    for (let l = lMin; l <= lMax; l++) {
-      if ((l & 1) === 0) continue;
-      const y = this.boardY(l) - GAP_Y / 2;
-      if (y > vy1 || y + this.py < vy0) continue;
-      ctx.fillRect(laneX0, y, laneX1 - laneX0, this.py);
-    }
-    // The present: a faint column over the active timelines.
-    if (!v.noPresent) {
-      const ya = this.boardY(aMin), yb = this.boardY(aMax);
-      const lo = Math.min(ya, yb) - GAP_Y / 2, hi = Math.max(ya, yb) + this.bh + GAP_Y / 2;
-      const px0 = this.boardX(presentV) - GAP_X / 2;
-      ctx.fillStyle = C.present;
-      ctx.fillRect(px0, lo, this.px, hi - lo);
-      // Its edges, so the present reads as a line through the active timelines.
-      ctx.fillStyle = C.presentEdge;
-      const ew = Math.max(0.06, 2 * px1);
-      ctx.fillRect(px0, lo, ew, hi - lo);
-      ctx.fillRect(px0 + this.px - ew, lo, ew, hi - lo);
-    }
-    // Branch connectors and timeline continuity, behind the boards.
-    ctx.strokeStyle = C.branch;
-    ctx.lineWidth = Math.max(0.06, 1.25 * px1);
-    ctx.beginPath();
-    for (const [l, from, t, c] of v.branches || []) {
-      const v1 = 2 * t + c;
-      const x0 = this.boardX(v1 - 1) + this.bw, y0 = this.boardY(from) + this.bh / 2;
-      const x1 = this.boardX(v1), y1 = this.boardY(l) + this.bh / 2;
-      ctx.moveTo(x0, y0);
-      ctx.bezierCurveTo(x0 + GAP_X * 0.8, y0, x1 - GAP_X * 0.8, y1, x1, y1);
-    }
-    for (const tl of v.timelines) {
-      const y = this.boardY(tl.l) + this.bh / 2;
-      if (y < vy0 - this.py || y > vy1 + this.py) continue;
-      const a = Math.max(2 * tl.start[0] + tl.start[1], vMin), b = Math.min(2 * tl.end[0] + tl.end[1], vMax);
-      if (b <= a) continue;
-      // Broken where a board is missing (a timeline with gaps, in the editor).
-      for (let s0 = a; s0 < b; s0++) {
-        if (!this.boards.has(`${tl.l},${s0}`)) continue;
-        let s1 = s0;
-        while (s1 < b && this.boards.has(`${tl.l},${s1 + 1}`)) s1++;
-        if (s1 > s0) {
-          ctx.moveTo(this.boardX(s0) + this.bw, y);
-          ctx.lineTo(this.boardX(s1), y);
-        }
-        s0 = s1;
-      }
-    }
-    ctx.stroke();
-
-    // Boards, then square highlights, then pieces (so highlights sit under them, as on
-    // lichess), then move dots and arrows on top.
+    // The boards drawn: on screen, sliding out, and the phantom boards of checks shown.
     const visible = [];
     for (const b of this.boards.values()) {
       if (b.v < vMin || b.v > vMax) continue;
@@ -788,17 +745,83 @@ export class MultiverseView {
     for (const b of this.phantom) {
       if (b.v >= vMin && b.v <= vMax && shownLines.has(b.l)) visible.push([b, 0.35, null, true]);
     }
-    for (const [b, alpha, tl, phantom, off] of visible) this.drawBoard(b, alpha, s, tl, phantom, off);
+    let tiles = null;
+    if (this.classic) {
+      this.classicChecks = checkBoards(this);
+      tiles = drawClassicBackground(this, ctx, visible, [vx0, vy0, vx1, vy1]);
+    } else {
+      // Timeline lanes: every other line faintly shaded, like table rows.
+      const laneX0 = this.boardX(firstV) - GAP_X / 2, laneX1 = this.boardX(lastV + 1) - GAP_X / 2;
+      ctx.fillStyle = C.lane;
+      for (let l = lMin; l <= lMax; l++) {
+        if ((l & 1) === 0) continue;
+        const y = this.boardY(l) - GAP_Y / 2;
+        if (y > vy1 || y + this.py < vy0) continue;
+        ctx.fillRect(laneX0, y, laneX1 - laneX0, this.py);
+      }
+      // The present: a faint column over the active timelines.
+      if (!v.noPresent) {
+        const ya = this.boardY(aMin), yb = this.boardY(aMax);
+        const lo = Math.min(ya, yb) - GAP_Y / 2, hi = Math.max(ya, yb) + this.bh + GAP_Y / 2;
+        const px0 = this.boardX(presentV) - GAP_X / 2;
+        ctx.fillStyle = C.present;
+        ctx.fillRect(px0, lo, this.px, hi - lo);
+        // Its edges, so the present reads as a line through the active timelines.
+        ctx.fillStyle = C.presentEdge;
+        const ew = Math.max(0.06, 2 * px1);
+        ctx.fillRect(px0, lo, ew, hi - lo);
+        ctx.fillRect(px0 + this.px - ew, lo, ew, hi - lo);
+      }
+      // Branch connectors and timeline continuity, behind the boards.
+      ctx.strokeStyle = C.branch;
+      ctx.lineWidth = Math.max(0.06, 1.25 * px1);
+      ctx.beginPath();
+      for (const [l, from, t, c] of v.branches || []) {
+        const v1 = 2 * t + c;
+        const x0 = this.boardX(v1 - 1) + this.bw, y0 = this.boardY(from) + this.bh / 2;
+        const x1 = this.boardX(v1), y1 = this.boardY(l) + this.bh / 2;
+        ctx.moveTo(x0, y0);
+        ctx.bezierCurveTo(x0 + GAP_X * 0.8, y0, x1 - GAP_X * 0.8, y1, x1, y1);
+      }
+      for (const tl of v.timelines) {
+        const y = this.boardY(tl.l) + this.bh / 2;
+        if (y < vy0 - this.py || y > vy1 + this.py) continue;
+        const a = Math.max(2 * tl.start[0] + tl.start[1], vMin), b = Math.min(2 * tl.end[0] + tl.end[1], vMax);
+        if (b <= a) continue;
+        // Broken where a board is missing (a timeline with gaps, in the editor).
+        for (let s0 = a; s0 < b; s0++) {
+          if (!this.boards.has(`${tl.l},${s0}`)) continue;
+          let s1 = s0;
+          while (s1 < b && this.boards.has(`${tl.l},${s1 + 1}`)) s1++;
+          if (s1 > s0) {
+            ctx.moveTo(this.boardX(s0) + this.bw, y);
+            ctx.lineTo(this.boardX(s1), y);
+          }
+          s0 = s1;
+        }
+      }
+      ctx.stroke();
+
+    }
+
+    // Boards, then square highlights, then pieces (so highlights sit under them, as on
+    // lichess), then move dots and arrows on top.
+    for (const [b, alpha, tl, phantom, off] of visible) {
+      if (this.classic) drawClassicBoard(this, b, alpha, s, tl, phantom, off);
+      else this.drawBoard(b, alpha, s, tl, phantom, off);
+    }
     this.drawHighlights();
+    if (this.classic) for (const [b, alpha, , phantom, off] of visible) if (!phantom) drawClassicCoords(this, b, alpha, s, off);
     if (this.overlay.lesson) this.drawLesson(s, false);
     for (const [b, alpha, , , off] of visible) this.drawPieces(b, alpha, s, off);
     this.drawTargets();
     this.drawArrows(s);
     if (this.overlay.lesson) this.drawLesson(s, true);
     if (this.editor) this.editor.drawWorld(ctx, s);
+    if (tiles) drawClassicLabels(this, ctx, tiles);
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.drawLabels(vMin, vMax, lMin, lMax);
+    if (!this.classic) this.drawLabels(vMin, vMax, lMin, lMax);
     this.drawCheckBadges();
     if (this.editor) this.editor.drawScreen(ctx);
   }
@@ -846,6 +869,8 @@ export class MultiverseView {
     const { ctx, bw, bh } = this;
     const x0 = this.boardX(b.v), y0 = off == null ? this.boardTop(b.l, b.v) : this.boardY(b.l) + off;
     ctx.globalAlpha = alpha;
+    // Classic pieces fill their squares, as the app's.
+    const inset = this.classic ? 0 : 0.03;
     if (s >= 4) {
       for (let y = 0; y < bh; y++) {
         for (let x = 0; x < bw; x++) {
@@ -854,7 +879,7 @@ export class MultiverseView {
           const col = this.flipped ? bw - 1 - x : x;
           const r = this.flipped ? y : bh - 1 - y;
           const img = pieces.get(pc.p, s * this.dpr);
-          if (img) ctx.drawImage(img, x0 + col + 0.03, y0 + r + 0.03, 0.94, 0.94);
+          if (img) ctx.drawImage(img, x0 + col + inset, y0 + r + inset, 1 - 2 * inset, 1 - 2 * inset);
         }
       }
     } else if (s >= 1.5) {
@@ -878,31 +903,41 @@ export class MultiverseView {
   }
 
   drawHighlights() {
-    const { ctx, colors: C, view: v, overlay: o } = this;
+    const { ctx, colors: C, view: v, overlay: o, classic } = this;
     const fill = (l, vv, x, y, color) => {
       if (!this.boards.has(`${l},${vv}`)) return;
       const [x0, y0] = this.squareRect(l, vv, x, y);
       const a = this.anims.size ? this.anims.get(`${l},${vv}`) : null;
-      ctx.globalAlpha = a ? a.alpha : 1;
-      ctx.fillStyle = color;
+      const tl = this.timelines.get(l);
+      // Classic colours are opaque square colours: faded with the board they are on.
+      ctx.globalAlpha = (a ? a.alpha : 1) * (classic && tl && !tl.active ? C.inactive : 1);
+      ctx.fillStyle = Array.isArray(color) ? sq(x, y, color[0], color[1]) : color;
       ctx.fillRect(x0, y0, 1, 1);
       ctx.globalAlpha = 1;
     };
+    // Classic: the app's square colours (a light/dark pair) in place of lichess's tints.
+    const K = CLASSIC;
+    const sel = classic ? [K.selLight, K.selDark] : null;
     // The last action: origin and destination, on the boards before and after it.
     for (const m of v.last || []) {
       const c = m.c;
       const [fl, ft, fx, fy] = m.from, [tl, tt, tx, ty] = m.to;
-      fill(fl, 2 * ft + c, fx, fy, C.last);
-      fill(fl, 2 * ft + c + 1, fx, fy, C.last);
-      fill(tl, 2 * tt + c, tx, ty, C.last);
+      const travel = fl !== tl || ft !== tt;
+      const last = !classic ? C.last : travel ? [K.move5dLight, K.move5dDark] : [K.move2dLight, K.move2dDark];
+      // Classic marks the boards the action made, as the app: not the ones it left.
+      if (!classic) fill(fl, 2 * ft + c, fx, fy, last);
+      fill(fl, 2 * ft + c + 1, fx, fy, last);
+      if (!classic) fill(tl, 2 * tt + c, tx, ty, last);
       let arrive = tl;
       const br = (v.branches || []).find((b) => b[1] === tl && 2 * b[2] + b[3] === 2 * tt + c + 1);
-      if (br && (fl !== tl || ft !== tt)) arrive = br[0];
-      fill(arrive, 2 * tt + c + 1, tx, ty, C.last);
+      if (br && travel) arrive = br[0];
+      fill(arrive, 2 * tt + c + 1, tx, ty, last);
     }
     for (const m of v.draft || []) {
-      fill(m.from[0], 2 * m.from[1] + v.player, m.from[2], m.from[3], C.draft);
-      fill(m.to[0], 2 * m.to[1] + v.player, m.to[2], m.to[3], C.draft);
+      const travel = m.from[0] !== m.to[0] || m.from[1] !== m.to[1];
+      const draft = !classic ? C.draft : travel ? [K.move5dLight, K.move5dDark] : [K.move2dLight, K.move2dDark];
+      fill(m.from[0], 2 * m.from[1] + v.player, m.from[2], m.from[3], draft);
+      fill(m.to[0], 2 * m.to[1] + v.player, m.to[2], m.to[3], draft);
     }
     // The user's marked squares (purple, as 5dcol's markers).
     for (const [, m] of this.marks.squares) {
@@ -918,8 +953,9 @@ export class MultiverseView {
       ctx.lineWidth = 0.08;
       ctx.strokeRect(x0 + 0.04, y0 + 0.04, 0.92, 0.92);
     }
-    // A royal in check: a red glow under the piece, as on lichess.
-    for (const ch of this.shownChecks()) {
+    // A royal in check: a red glow under the piece, as on lichess. (Classic shows checks by
+    // their arrows and red frames alone, as the app.)
+    for (const ch of classic ? [] : this.shownChecks()) {
       const [tl, tt, tx, ty] = ch.to;
       const vv = 2 * tt + ch.c;
       if (!this.boards.has(`${tl},${vv}`) && !this.phantom.some((b) => b.l === tl && b.v === vv)) continue;
@@ -931,8 +967,13 @@ export class MultiverseView {
       ctx.fillStyle = g;
       ctx.fillRect(cx - 0.5, cy - 0.5, 1, 1);
     }
-    if (o.hover && !o.readonly && this.isInteresting(o.hover)) fill(o.hover.l, o.hover.v, o.hover.x, o.hover.y, 'rgba(255,255,255,.18)');
-    if (o.selected) fill(o.selected.l, 2 * o.selected.t + o.selected.c, o.selected.x, o.selected.y, o.peek ? C.peekSelect : C.select);
+    if (o.hover && !o.readonly && this.isInteresting(o.hover)) fill(o.hover.l, o.hover.v, o.hover.x, o.hover.y, sel || 'rgba(255,255,255,.18)');
+    if (o.selected) fill(o.selected.l, 2 * o.selected.t + o.selected.c, o.selected.x, o.selected.y, o.peek ? C.peekSelect : sel || C.select);
+    // Classic: where the selected piece can go, as green squares under the pieces (the app's).
+    if (classic) {
+      const tc = o.targetColor ?? v.player;
+      for (const t of o.targets) fill(t[0], 2 * t[1] + tc, t[2], t[3], o.peek ? C.peek : sel);
+    }
     // A puzzle hint: a green ring on the square to move from (as lichess's).
     for (const h of o.hint || []) {
       const vv = 2 * h.t + h.c;
@@ -998,6 +1039,7 @@ export class MultiverseView {
   /** Where the selected piece can go: dots on empty squares, corners on captures. */
   drawTargets() {
     const { ctx, colors: C, view: v, overlay: o } = this;
+    if (this.classic) return; // drawn as squares, in drawHighlights
     const tc = o.targetColor ?? v.player;
     for (const t of o.targets) {
       const vv = 2 * t[1] + tc;
@@ -1029,6 +1071,10 @@ export class MultiverseView {
   drawArrows(s) {
     const { colors: C, view: v, overlay: o } = this;
     const width = Math.max(0.09, Math.min(0.16, 2.6 / s));
+    if (this.classic) {
+      this.drawClassicArrows(s, width);
+      return;
+    }
     for (const m of v.last || []) this.arrow(m.from, m.to, m.c, C.arMove, width);
     for (const m of v.draft || []) this.arrow(m.from, m.to, v.player, C.arDraft, width);
     // Engine lines: the best one on top, weaker ones fainter beneath it.
@@ -1047,6 +1093,42 @@ export class MultiverseView {
       const [x0, y0] = this.squareCenter(m.from.l, m.from.v, m.from.x, m.from.y);
       const [x1, y1] = this.squareCenter(m.to.l, m.to.v, m.to.x, m.to.y);
       this.arrowAt(x0, y0, x1, y1, m.from.l === m.to.l && m.from.v === m.to.v, MARK_ARROW, width * 1.15);
+    }
+  }
+
+  /**
+   * Classic arrows, as the app's: travels in lavender edged in the mover's colour (moves on one
+   * board show by their squares alone), checks in red; engine lines and the user's own arrows
+   * keep their colours, in the app's shape.
+   */
+  drawClassicArrows(s, width) {
+    const { colors: C, view: v, overlay: o } = this;
+    const K = CLASSIC;
+    const edge = (c) => (c ? K.borderB : K.borderW);
+    // Far out, arrows widen so that they stay visible.
+    const grow = Math.max(1, (width / 0.3125) * 0.9);
+    const travel = (m) => m.from[0] !== m.to[0] || m.from[1] !== m.to[1];
+    const draw = (from, to, c, fill, stroke) => {
+      const [x0, y0] = this.squareCenter(from[0], 2 * from[1] + c, from[2], from[3]);
+      const [x1, y1] = this.squareCenter(to[0], 2 * to[1] + c, to[2], to[3]);
+      classicArrow(this, x0, y0, x1, y1, from[0] === to[0] && from[1] === to[1], fill, stroke, c, grow);
+    };
+    for (const m of v.last || []) if (travel(m)) draw(m.from, m.to, m.c, K.arrow5d, edge(m.c));
+    for (const m of v.draft || []) if (travel(m)) draw(m.from, m.to, v.player, K.arrow5d, edge(v.player));
+    for (const m of [...(o.pv || [])].reverse()) {
+      this.ctx.globalAlpha = m.alpha ?? 1;
+      draw(m.from, m.to, m.c, C.arPv, null);
+    }
+    this.ctx.globalAlpha = 1;
+    for (const m of o.best || []) draw(m.from, m.to, m.c, BEST_ARROW, null);
+    for (const ch of this.shownChecks()) draw(ch.from, ch.to, ch.c, K.arrowCheck, edge(ch.c));
+    const marks = [...this.marks.arrows.values()];
+    if (this.markDrag && this.markDrag.to) marks.push(this.markDrag);
+    for (const m of marks) {
+      if (!this.boards.has(`${m.from.l},${m.from.v}`) || !this.boards.has(`${m.to.l},${m.to.v}`)) continue;
+      const [x0, y0] = this.squareCenter(m.from.l, m.from.v, m.from.x, m.from.y);
+      const [x1, y1] = this.squareCenter(m.to.l, m.to.v, m.to.x, m.to.y);
+      classicArrow(this, x0, y0, x1, y1, m.from.l === m.to.l && m.from.v === m.to.v, MARK_ARROW, null, m.from.v & 1, grow);
     }
   }
 
