@@ -75,8 +75,14 @@ function applyState() {
   const s = state;
   const root = document.documentElement;
   root.style.setProperty('--accent', s.event.accent || '#3692e7');
-  if (root.dataset.board !== s.event.board) {
-    root.dataset.board = s.event.board || 'brown';
+  // The stream has no theme of its own: "classic" is the 5D Chess app's original light look
+  // and "classic-dark" its dark scene (data-classic tells board.js which).
+  const b = s.event.board || 'brown';
+  const [boardName, classic] = b === 'classic-dark' ? ['classic', 'dark'] : [b, b === 'classic' ? 'light' : ''];
+  if (root.dataset.board !== boardName || (root.dataset.classic || '') !== classic) {
+    root.dataset.board = boardName;
+    if (classic) root.dataset.classic = classic;
+    else delete root.dataset.classic;
     board.readColors();
   }
   // Scenes.
