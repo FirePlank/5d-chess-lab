@@ -5,7 +5,7 @@
 // game live, sends actions, and follows the server: a player who leaves (the opponent may claim
 // the game after 10 s if they closed the page, else after 30 s to 5 min by the time control, never
 // in an untimed game; shown by the opponent's name, not in the chat), draw offers, the
-// rematch handshake, and chat (private games).
+// rematch handshake, and the players' and spectators' chats.
 import { Rules } from './kairos.js';
 import { sounds } from './sound.js';
 import { moveText } from './notation.js';
@@ -17,7 +17,7 @@ import { account, ratingText, profileHref, refreshAccount } from './account.js';
 import * as fairplay from './fairplay.js';
 import { reportCrash } from './crash.js';
 import * as movesign from './movesign.js';
-import { $, el, toast, onWindow } from './util.js';
+import { $, el, toast, onWindow, store, confirmDialog } from './util.js';
 
 /** An action block that appears ignores clicks this long (one meant for the block it replaced). */
 const GRACE_MS = 667;
@@ -34,6 +34,8 @@ const OVER_POLL_MS = 1500;
 const OVER_POLLS = 10;
 
 /** Notices no longer shown in the chat. */
+/** The quick messages (lichess's), all a guest's public game allows. */
+const CHAT_PRESETS = ['Hello', 'Good luck', 'Have fun!', 'You too!', 'Good game', 'Well played', 'Thank you', "I've got to go", 'Bye!'];
 const QUIET_NOTICES = new Set(['disconnect-voluntary', 'disconnect-involuntary', 'reconnected']);
 const NOTICES = {
   'draw-offered': ['You offered a draw.', 'Opponent offered a draw.'],
@@ -109,6 +111,12 @@ export class OnlineGame {
     $('#og-rematch').onclick = (e) => this.graced(e) || this.rematch();
     $('#og-chat-form').onsubmit = (e) => { e.preventDefault(); this.say(); };
     $('#og-chat-input').oninput = () => $('#og-chat-error').classList.add('hidden');
+    $('#og-chat-tab-players').onclick = () => { this.chatRoom = 'players'; this.renderChat(); };
+    $('#og-chat-tab-spectators').onclick = () => { this.chatRoom = 'spectators'; this.renderChat(); };
+    $('#og-chat-on').onchange = (e) => { store('chatOn', e.target.checked); this.renderChat(); };
+    $('#og-chat-presets').replaceChildren(...CHAT_PRESETS.map((t) =>
+      el('button', { type: 'button', text: t, onclick: () => this.say(t) })));
+    account.onChange(() => { if (this.active && this.row) this.renderChat(); });
     $('#challenge-copy').onclick = () => this.copyLink();
     $('#challenge-cancel').onclick = () => this.cancelChallenge();
     $('#challenge-accept').onclick = () => this.acceptChallenge();
@@ -165,7 +173,7 @@ export class OnlineGame {
     this.close();
     Object.assign(this, {
       row: null, role: null, finished: null, tree: null, cur: 0, lans: [], start: null, pending: null,
-      chat: [], chatSince: 0, searchFor: null, flagFor: null, lowtimePlayed: false, superseded: false,
+      chat: [], chatSince: 0, specChat: [], specSince: 0, chatRoom: null, shownRoom: null, searchFor: null, flagFor: null, lowtimePlayed: false, superseded: false,
       detached: false, spectators: 0, me: null, prevRow: null, revealAt: 0,
       // Broadcast actions (movesign.js): our signing key (not `key`, the page's keyboard handler,
       // which a field of that name would hide), the channel's sender, the opponent's action shown
@@ -390,6 +398,7 @@ export class OnlineGame {
       }).catch(() => {});
     }
     if (this.role) this.loadChat();
+    this.loadSpecChat();
     this.showGame();
   }
 
@@ -550,6 +559,8 @@ export class OnlineGame {
       return;
     }
     if (this.role && row.chat_count > this.chatSince) this.loadChat();
+    // The spectators' chat: the players read it once the game is over.
+    if ((!this.role || row.result) && row.spec_chat_count > this.specSince) this.loadSpecChat();
     if (row.result) this.stopEngine();
     this.fairplayTrack();
     this.render();
@@ -842,6 +853,10 @@ export class OnlineGame {
   }
 
   // ---------------------------------------------------------------- chat
+  // Two rooms, as lichess: the players' chat (free in a private game or between two accounts,
+  // the quick messages when a guest plays a public game; none against Kairos), and the
+  // spectators' chat (signed-in watchers write; the players read it after the game). A line of
+  // someone else's can be reported; the chat can be turned off.
   async loadChat() {
     if (this.chatLoading) return;
     this.chatLoading = true;
@@ -854,13 +869,49 @@ export class OnlineGame {
     }
   }
 
-  async say() {
-    const input = $('#og-chat-input');
-    const text = input.value.trim();
-    if (!text) return;
+  async loadSpecChat() {
+    if (this.specLoading) return;
+    this.specLoading = true;
     try {
-      await rpc('game_say', { p_id: this.id, p_text: text });
-      input.value = '';
+      const lines = await rpc('game_spec_chat', { p_id: this.id, p_since: this.specSince });
+      for (const c of lines) if (c.idx >= this.specSince) { this.specChat.push(c); this.specSince = c.idx + 1; }
+      this.renderChat();
+    } catch (e) { /* the next change retries */ } finally {
+      this.specLoading = false;
+    }
+  }
+
+  /** The rooms this page shows: 'players' and/or 'spectators'. */
+  chatRooms() {
+    const r = this.row;
+    if (!r) return [];
+    const rooms = [];
+    if (this.role && !r.engine_color) rooms.push('players');
+    // Watchers always; the players after the game, once the watchers said something.
+    if (!this.role || (r.result && this.specChat.length)) rooms.push('spectators');
+    return rooms;
+  }
+
+  /** The room shown: the one picked, if this page has it. */
+  room() {
+    const rooms = this.chatRooms();
+    return rooms.includes(this.chatRoom) ? this.chatRoom : rooms[0];
+  }
+
+  /** Whether the players can write freely (else the quick messages only). */
+  chatFree() {
+    const r = this.row;
+    return !!(r && (r.private || (r.white_user && r.black_user)));
+  }
+
+  async say(preset) {
+    const input = $('#og-chat-input');
+    const text = preset || input.value.trim();
+    if (!text) return;
+    const room = this.room();
+    try {
+      await rpc(room === 'spectators' ? 'game_spec_say' : 'game_say', { p_id: this.id, p_text: text });
+      if (!preset) input.value = '';
     } catch (e) {
       $('#og-chat-error').textContent = e.message;
       $('#og-chat-error').classList.remove('hidden');
@@ -869,19 +920,87 @@ export class OnlineGame {
     }
   }
 
+  async reportLine(room, idx, text) {
+    const ok = await confirmDialog('Report this message?', { text: `“${text}” An admin will read it with the rest of this game's chat.`, ok: 'Report', danger: true });
+    if (!ok) return;
+    try {
+      await rpc('chat_report', { p_room: room, p_id: this.id, p_idx: idx });
+      toast('Reported. Thank you.');
+    } catch (e) { toast(e.message, { error: true }); }
+  }
+
+  flag(room, c) {
+    const b = el('button', { type: 'button', class: 'chat-flag', title: 'Report this message',
+      onclick: () => this.reportLine(room, c.idx, c.message) });
+    b.setAttribute('aria-label', 'Report this message');
+    b.innerHTML = '<svg aria-hidden="true"><use href="#i-flag"/></svg>';
+    return b;
+  }
+
   renderChat() {
+    const panel = $('#og-chat');
+    const rooms = this.chatRooms();
+    panel.classList.toggle('hidden', !rooms.length);
+    if (!rooms.length) return;
+    const room = this.room();
+    const on = store('chatOn') !== false;
+    $('#og-chat-on').checked = on;
+    panel.classList.toggle('off', !on);
+    for (const name of ['players', 'spectators']) {
+      const t = $(`#og-chat-tab-${name}`);
+      t.classList.toggle('hidden', !rooms.includes(name));
+      t.classList.toggle('active', name === room);
+      t.setAttribute('aria-selected', String(name === room));
+    }
+    const r = this.row;
+    const input = $('#og-chat-input');
+    let presets = false;
+    if (room === 'players') {
+      const free = this.chatFree();
+      presets = !free && !this.detached;
+      input.disabled = !free || this.detached;
+      input.placeholder = free ? 'Please be nice!' : 'Quick messages only: a guest is playing.';
+    } else if (this.role) {
+      input.disabled = true;
+      input.placeholder = 'Only spectators write here.';
+    } else if (!account.profile) {
+      input.disabled = true;
+      input.placeholder = 'Sign in to chat.';
+    } else {
+      input.disabled = false;
+      input.placeholder = 'Please be nice!';
+    }
+    $('#og-chat-presets').classList.toggle('hidden', !presets);
     const box = $('#og-chat-log');
-    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 8;
-    // Going away and coming back show by the opponent's name, not in the chat (as lichess); games
-    // from before the change still hold such lines.
-    box.replaceChildren(...this.chat.filter((c) => !QUIET_NOTICES.has(c.notice)).map((c) => {
-      const mine = c.player === this.role;
-      if (c.notice) {
-        const words = NOTICES[c.notice];
-        return el('div', { class: 'chat-notice', text: words ? words[mine ? 0 : 1] : c.notice });
-      }
-      return el('div', { class: 'chat-line' }, el('b', { text: mine ? 'You: ' : 'Opponent: ' }), c.message);
-    }));
+    const switched = room !== this.shownRoom;
+    if (switched) $('#og-chat-error').classList.add('hidden');
+    this.shownRoom = room;
+    const atBottom = switched || box.scrollHeight - box.scrollTop - box.clientHeight < 8;
+    if (!on) return;
+    const me = account.profile && account.profile.user_id;
+    let lines;
+    if (room === 'players') {
+      // Going away and coming back show by the opponent's name, not in the chat (as lichess); games
+      // from before the change still hold such lines.
+      lines = this.chat.filter((c) => !QUIET_NOTICES.has(c.notice)).map((c) => {
+        const mine = c.player === this.role;
+        if (c.notice) {
+          const words = NOTICES[c.notice];
+          return el('div', { class: 'chat-notice', text: words ? words[mine ? 0 : 1] : c.notice });
+        }
+        return el('div', { class: 'chat-line' }, el('b', { text: mine ? 'You: ' : 'Opponent: ' }), c.message,
+          mine ? null : this.flag('players', c));
+      });
+    } else {
+      lines = this.specChat.map((c) => {
+        const mine = me && c.user_id === me;
+        return el('div', { class: 'chat-line' },
+          c.user_id ? el('a', { class: 'chat-name', href: profileHref(c.user_id), text: c.name || 'Someone' }) : el('b', { text: c.name || 'Someone' }),
+          ': ', c.message, mine ? null : this.flag('spectators', c));
+      });
+      if (!lines.length) lines = [el('div', { class: 'chat-empty', text: r.result ? 'No messages.' : 'No messages yet.' })];
+    }
+    box.replaceChildren(...lines);
     if (atBottom) box.scrollTop = box.scrollHeight;
   }
 
@@ -1129,14 +1248,7 @@ export class OnlineGame {
     this.renderOpponent();
     if (!this.role || !this.live()) $('#og-self').classList.add('hidden');
     else if ($('#og-self').classList.contains('lost')) $('#og-self').classList.remove('hidden');
-    // Chat: the players of a game between people (writing only in a private game).
-    const chatShown = !!(r && this.role && !r.engine_color);
-    $('#og-chat').classList.toggle('hidden', !chatShown);
-    if (chatShown) {
-      const input = $('#og-chat-input');
-      input.disabled = !r.private || this.detached;
-      input.placeholder = r.private ? 'Please be nice!' : 'Chat is open in private games.';
-    }
+    this.renderChat();
     this.renderMeta();
     this.board.setOverlay({ readonly: !this.myTurn(), pv: [] });
     this.renderMoves();
