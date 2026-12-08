@@ -1359,6 +1359,7 @@ export class Analysis {
       if (!validRoom(room)) return this.renderCast();
       this.cast = new CastLink(room, 'source', (m) => { if (m.type === 'hello') this.castSend(true); });
       this.cast.onSync = () => this.castSend(true);
+      this.bindCastCamera();
       toast(`Casting this board to the stream (room ${room})`);
       if (!this.engineOn) toast('Turn the engine on (E) to send its evaluation too');
       this.castSend(true);
@@ -1374,6 +1375,39 @@ export class Analysis {
     b.title = this.cast ? 'Casting to the stream overlay: click to stop' : 'Cast to the stream overlay (Broadcast)';
   }
 
+  /**
+   * The camera, for the stream's Free camera: sent as it changes (the overlay uses it only in
+   * Free mode). Moving the board by hand (a drag or the wheel) marks it `user`, which puts the
+   * stream's camera in Free mode (the control panel does that).
+   */
+  bindCastCamera() {
+    if (this.castCamBound) return;
+    this.castCamBound = true;
+    const canvas = this.board.canvas;
+    let down = null;
+    canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
+    canvas.addEventListener('pointermove', (e) => {
+      if (down && e.buttons && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) { down = null; this.castCamUser = true; }
+    });
+    addEventListener('pointerup', () => { down = null; });
+    canvas.addEventListener('wheel', () => { this.castCamUser = true; }, { passive: true });
+    let at = 0, last = null;
+    const tick = (now) => {
+      requestAnimationFrame(tick);
+      const b = this.board;
+      if (!this.cast || !b.w || !b.view || !location.hash.startsWith('#/analysis') || now - at < 80) return;
+      const c = { x: b.cam.x, y: b.cam.y, s: b.cam.s, w: b.w, h: b.h, flipped: b.flipped };
+      const same = last && Math.abs(last.x - c.x) < 1e-3 && Math.abs(last.y - c.y) < 1e-3 && Math.abs(last.s / c.s - 1) < 1e-3 && last.w === c.w && last.h === c.h;
+      if (same && !this.castCamUser) return;
+      at = now;
+      last = c;
+      this.castCam = c;
+      this.cast.send('camera', { ...c, src: 'analysis', user: !!this.castCamUser });
+      this.castCamUser = false;
+    };
+    requestAnimationFrame(tick);
+  }
+
   castSoon() {
     if (!this.cast || this.castTimer) return;
     this.castTimer = setTimeout(() => { this.castTimer = 0; this.castSend(false); }, 250);
@@ -1386,9 +1420,10 @@ export class Analysis {
       const key = `${this.cur}:${this.tree.nodes.length}`;
       if (force || key !== this.castPosKey) {
         this.castPosKey = key;
-        this.castPos = positionPacket(this.rules, this.tree, this.cur, { src: 'analysis', variant: (this.meta && this.meta.variant) || null, recent: 16 });
+        this.castPos = this.castPacket();
         c.send('position', this.castPos);
       }
+      if (force && this.castCam) c.send('camera', { ...this.castCam, src: 'analysis', user: false });
       const info = this.engineOn && !this.suppressed ? this.cache.get(this.cur) : null;
       const ek = key + '|' + (info ? `${info.depth}|${fmtScore(info)}|${(info.lines || [info]).map((l) => l && l.pv).join('|')}` : '-');
       if (force || ek !== this.castEngKey) {
@@ -1401,6 +1436,24 @@ export class Analysis {
     } catch (e) {
       console.warn('cast', e);
     }
+  }
+
+  /**
+   * The cast's position packet. The game is the main line's end: any other position (a side
+   * line, or an earlier move of the game) is `analysis`, which the stream shows greyed with an
+   * Analysis badge, and the actions off the main line are marked `var`.
+   */
+  castPacket() {
+    const p = positionPacket(this.rules, this.tree, this.cur, { src: 'analysis', variant: (this.meta && this.meta.variant) || null, recent: 16 });
+    const ml = this.mainline();
+    if (this.cur === ml[ml.length - 1]) return p;
+    let off = 0;
+    for (let c = this.cur; c != null && !this.isMainLine(c); c = this.node(c).parent) off++;
+    const n = Math.min(off, p.recent.length);
+    const recent = p.recent.map((a, i) => (i >= p.recent.length - n ? { ...a, var: true } : a));
+    // The game itself, for the stream's Live card.
+    const end = positionPacket(this.rules, this.tree, ml[ml.length - 1], { src: 'analysis', recent: 1 });
+    return { ...p, recent, analysis: true, live: { key: end.key, view: end.view, last: end.last } };
   }
 
   bindSettings() {

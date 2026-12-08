@@ -81,7 +81,9 @@ function onMessage(m) {
     analysis.pos = m.data;
     analysis.at = Date.now();
     renderSourceStatus();
-    if (state.source === 'analysis') feedStudio();
+  } else if (m.type === 'camera' && m.data && m.data.src === 'analysis') {
+    // The Analysis board moved by hand: the stream's camera follows it (Free).
+    if (m.data.user && state.source === 'analysis' && state.camera.mode !== 'free') set('camera.mode', 'free');
   } else if (m.type === 'engine' && m.data && m.data.src === 'analysis') {
     analysis.eng = m.data;
     renderEngineLine();
@@ -138,6 +140,11 @@ function renderControls() {
   segOn('#outcome-seg', state.result.outcome);
   $('#src-online').classList.toggle('hidden', state.source !== 'online');
   $('#src-analysis').classList.toggle('hidden', state.source !== 'analysis');
+  // The studio board is for an online game; the Analysis board is its own studio.
+  $('#studio-card').classList.toggle('hidden', state.source !== 'online');
+  // In Free mode the camera is the board the caster moves: on the Analysis board, these
+  // buttons have nothing to move here.
+  for (const b of $$('[data-cam]')) b.disabled = state.camera.mode === 'free' && state.source === 'analysis';
   const rt = $('#result-toggle');
   rt.textContent = state.result.show ? 'Hide result' : 'Show result';
   rt.classList.toggle('live', state.result.show);
@@ -578,7 +585,7 @@ function applyBoardLook() {
 
 /** The active source's game, to the studio board. */
 function feedStudio() {
-  if (studio) studio.setLive(state.source === 'online' ? follow.posPacket : analysis.pos);
+  if (studio) studio.setLive(state.source === 'online' ? follow.posPacket : null);
 }
 
 function startStudio() {
