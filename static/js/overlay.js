@@ -318,9 +318,13 @@ function renderPosition() {
 }
 
 // ---------------------------------------------------------------- engine
+const OVER = ['checkmate', 'stalemate', 'exiled-white', 'exiled-black'];
+
 function renderEngine() {
   const e = engineInfo();
   const p = position();
+  // No lines yet: the game is over, the source turned its engine off, or Kairos is thinking.
+  const idle = p && OVER.includes(p.status) ? 'Game over' : e && e.off ? 'Engine off' : 'Kairos is thinking…';
   const on = state.show.engine;
   const score = e && e.score && (e.score.cp != null || e.score.mate != null) ? e.score : null;
   // Eval bar (White's share from the bottom; flipped boards put Black at the bottom).
@@ -334,19 +338,19 @@ function renderEngine() {
   $('#eb-bottom').textContent = score && (wb !== flip) ? label : '';
   // Badge.
   const sc = $('#eng-score');
-  sc.textContent = score ? fmtScore(score) : '0.0';
+  sc.textContent = score ? fmtScore(score) : e && e.off ? '–' : '0.0';
   sc.classList.toggle('black', !!score && !wb);
-  $('#eng-depth').textContent = e && e.depth ? `depth ${e.depth}` + (e.nps ? ` · ${fmtNps(e.nps)}/s` : '') : p && p.status ? 'game over' : 'thinking…';
+  $('#eng-depth').textContent = e && e.depth ? `depth ${e.depth}` + (e.nps ? ` · ${fmtNps(e.nps)}/s` : '') : idle.replace('Kairos is ', '').toLowerCase();
   // Top moves.
   $('#tm-head').textContent = `Top engine moves for ${p && p.toMove === 'b' ? 'Black' : 'White'}`;
   const list = $('#tm-list');
   const n = Math.max(1, Math.min(3, state.show.lines | 0 || 3));
   const lines = e ? e.lines.slice(0, n) : [];
-  const key = JSON.stringify([n, lines.map((l) => [l.moves.slice(0, 4), fmtScore(l.score)])]);
+  const key = JSON.stringify([n, idle, lines.map((l) => [l.moves.slice(0, 4), fmtScore(l.score)])]);
   if (list.dataset.key !== key) {
     list.dataset.key = key;
     if (!lines.length) {
-      list.replaceChildren(el('div', { class: 'tm-empty', text: p && p.status ? 'Game over' : 'Kairos is thinking…' }));
+      list.replaceChildren(el('div', { class: 'tm-empty', text: idle }));
     } else {
       list.replaceChildren(...lines.map((l, i) => el('div', { class: 'tm' + (i === 0 ? ' best' : '') },
         el('div', { class: 'tm-row' },

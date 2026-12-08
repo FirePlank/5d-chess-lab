@@ -1394,7 +1394,9 @@ export class Analysis {
       if (force || ek !== this.castEngKey) {
         this.castEngKey = ek;
         const v = this.castPos.view;
-        c.send('engine', enginePacket(this.rules, this.cur, info, { src: 'analysis', key: v.position, player: v.player, max: 3 }));
+        // `off`: the engine is turned off here (the overlay says so instead of waiting for it).
+        const off = !(this.engineOn && !this.suppressed);
+        c.send('engine', { ...enginePacket(this.rules, this.cur, info, { src: 'analysis', key: v.position, player: v.player, max: 3 }), off });
       }
     } catch (e) {
       console.warn('cast', e);
