@@ -437,8 +437,12 @@
           <div class="og-watchers hidden" id="og-watchers" title="Spectators"><svg><use href="#i-eye"/></svg><span id="og-watchers-n"></span></div>
         </div>
         <div class="panel og-chat hidden" id="og-chat">
-          <div class="og-chat-head">Chat</div>
+          <div class="og-chat-head">
+            <div class="og-chat-tabs" role="tablist"><button type="button" class="og-chat-tab active" role="tab" id="og-chat-tab-players">Chat</button><button type="button" class="og-chat-tab" role="tab" id="og-chat-tab-spectators">Spectators</button></div>
+            <label class="switch" title="Chat on or off"><input type="checkbox" id="og-chat-on" checked aria-label="Chat on"><span></span></label>
+          </div>
           <div class="chat-log" id="og-chat-log"></div>
+          <div class="chat-presets hidden" id="og-chat-presets"></div>
           <form class="chat-form" id="og-chat-form"><input class="input" id="og-chat-input" maxlength="140" autocomplete="off" placeholder="Please be nice!"></form>
           <p class="chat-error hidden" id="og-chat-error"></p>
         </div>
@@ -815,6 +819,21 @@
             </table>
           </div>
           <p class="muted pl-empty hidden" id="ad-list-empty">No cases.</p>
+        </section>
+        <h2 class="ad-title ad-sub">Chat reports</h2>
+        <p class="muted ad-lead">Lines players reported from a game's chat. Hiding takes the line out of the chat; muting also stops its author chatting for a while.</p>
+        <section class="panel">
+          <div class="seg pl-tabs" id="ad-chat-tabs" role="tablist">
+            <button type="button" data-status="open" class="on" role="tab">Open</button>
+            <button type="button" data-status="all" role="tab">All</button>
+          </div>
+          <div class="table-wrap">
+            <table class="games pl-table ad-chat-table">
+              <thead><tr><th>Reported</th><th>Author</th><th>Message</th><th>Game</th><th class="num">Reports</th><th>Decision</th></tr></thead>
+              <tbody id="ad-chat-body"></tbody>
+            </table>
+          </div>
+          <p class="muted pl-empty hidden" id="ad-chat-empty">No reports.</p>
         </section>
       </div>
       <div id="ad-case" class="hidden">
