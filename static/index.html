@@ -479,10 +479,12 @@
             <div class="tut-options hidden" id="tut-options"></div>
             <div class="tut-feedback hidden" id="tut-feedback"></div>
             <div class="tut-actions">
-              <button type="button" class="ctrl-text hidden" id="tut-hint" title="Show the piece to move, then the move (costs a star)"><svg aria-hidden="true"><use href="#i-search"/></svg>Hint</button>
+              <button type="button" class="ctrl-text hidden" id="tut-again" title="Take the wrong move back (Backspace)"><svg aria-hidden="true"><use href="#i-undo"/></svg>Try again</button>
+              <button type="button" class="ctrl-text hidden" id="tut-hint" title="A clue, then the piece to move, then the move (costs a star)"><svg aria-hidden="true"><use href="#i-search"/></svg>Hint</button>
               <button type="button" class="ctrl-text hidden" id="tut-retry" title="Start this step again"><svg aria-hidden="true"><use href="#i-undo"/></svg>Restart step</button>
             </div>
             <button type="button" class="btn primary block hidden" id="tut-next">Continue</button>
+            <label class="tut-auto"><input type="checkbox" id="tut-auto-hints"> Automatic hints after mistakes</label>
           </div>
           <div class="tut-done hidden" id="tut-done"></div>
         </div>
