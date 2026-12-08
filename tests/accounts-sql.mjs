@@ -253,6 +253,30 @@ assert.equal(await call('account_game', {}), null, 'a finished game is nobody’
 assert.equal((await call('game_open', { p_token: A2, p_tab: 'tabA2', p_id: g9 })).role, null, 'a finished game is not taken over');
 await as(null);
 await flood();
+// The same against Kairos: only the person's seat moves (Kairos's side has no browser), and the
+// browser that holds it plays both sides' actions.
+const k9 = (await call('engine_game_create', {
+  p_token: A, p_tab: 'tabA1', p_variant: 'Standard - Turn Zero', p_position: 'startpos', p_setup: setup,
+  p_start_to_move: 1, p_start_active: 1, p_base_ms: 300000, p_inc_ms: 0, p_delay_ms: 0, p_tl_delay_ms: 0,
+  p_color: 2, p_level: 4, p_version: 'abc1234', p_book: true,
+})).id;
+await as(U1);
+assert.deepEqual(await call('account_game', {}), { id: k9, role: 2 }, 'a game against Kairos is found too');
+o = await call('game_open', { p_token: A2, p_tab: 'tabA2', p_id: k9 });
+assert.equal(o.role, 2, 'and played from the other browser');
+g = await game(k9);
+assert.equal(g.black, await pidOf(A2));
+assert.equal(g.white, null, 'Kairos keeps its side');
+assert.equal(g.engine_color, 1);
+assert.equal((await call('ping', { p_token: A, p_tab: 'tabA1', p_page: 'game', p_ref: k9 })).superseded, true,
+  'the first browser stops searching for Kairos');
+assert.equal((await move(A, 'tabA1', k9, 0, 2)).error, 'not a player', 'its Kairos action is refused');
+assert.equal((await move(A2, 'tabA2', k9, 0, 2)).ok, true, 'Kairos’s action from the new browser');
+assert.equal((await move(A2, 'tabA2', k9, 1, 1)).ok, true, 'and the person’s');
+await call('game_abort', { p_token: A2, p_id: k9 });
+assert.equal(await call('account_game', {}), null);
+await as(null);
+await flood();
 
 // ---------------------------------------------------------------- signing out
 await call('account_unlink', { p_token: A2 });
