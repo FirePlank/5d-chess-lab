@@ -176,11 +176,13 @@ working by player id. Two providers need setting up once, in the Supabase dashbo
   (Web application; consent screen first): the callback URL under "Authorized redirect URIs",
   then the Client ID and Client Secret into Supabase's Google provider.
 - **Lichess** needs no setup: Supabase Auth has no Lichess provider, so the page runs the OAuth
-  PKCE flow with lichess.org itself (no registered app, no scopes; back to `lichess.html`) and
-  the `lichess` edge function exchanges the code, reads the account, gives the token back and
-  signs the page in to the account's Supabase user (made on the first sign-in, with the Lichess
-  id in its app metadata) through a one-time magic-link token. The Email provider must stay
-  enabled for that token to work (no email is ever sent).
+  PKCE flow with lichess.org itself (no registered app, the `email:read` scope; back to
+  `lichess.html`) and the `lichess` edge function exchanges the code, reads the account and its
+  email, gives the token back and signs the page in to the account's Supabase user (the one with
+  that Lichess id in its app metadata, else the one with that email, else a new one) through a
+  one-time magic-link token. Supabase links Discord and Google by email the same way, so one
+  email is one account. The Email provider must stay enabled for that token to work (no email
+  is ever sent).
 - **URL configuration** (Authentication → URL Configuration): Site URL
   `https://fireplank.github.io/5d-chess-lab/`, and that URL in Redirect URLs (plus
   `http://localhost:8091/` to sign in from a local server).

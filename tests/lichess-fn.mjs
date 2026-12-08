@@ -5,11 +5,12 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
-const { handle, lichessEmail, CLIENT_ID } = await import('../supabase/functions/lichess/index.ts');
+const { handle, CLIENT_ID } = await import('../supabase/functions/lichess/index.ts');
 
 // ---------------------------------------------------------------- the edge function
 const calls = [];
 let account = { id: 'Ben_5D', username: 'Ben_5D' };
+let mail = { email: 'Ben@Example.com' };
 let tokenOk = true;
 const http = async (url, opts = {}) => {
   calls.push([opts.method || 'GET', url, opts.body ? String(opts.body) : null, opts.headers && opts.headers.Authorization]);
@@ -17,46 +18,62 @@ const http = async (url, opts = {}) => {
   if (url === 'https://lichess.org/api/token' && opts.method === 'POST') return tokenOk ? json({ access_token: 'lio_x' }) : json({ error: 'invalid_grant' }, 400);
   if (url === 'https://lichess.org/api/token' && opts.method === 'DELETE') return new Response(null, { status: 204 });
   if (url === 'https://lichess.org/api/account') return json(account);
+  if (url === 'https://lichess.org/api/account/email') return json(mail);
   throw new Error('unexpected ' + url);
 };
-const users = new Map(); // lichess id -> {id, email}
-const made = [];
+const users = []; // {id, email, lichess}
+const made = [], linked = [];
 const auth = {
-  async findUser(id) { return users.get(id) || null; },
-  async createUser(email, id, username) { const u = { id: 'u-' + id, email }; users.set(id, u); made.push([email, id, username]); return u; },
+  async findUser(id) { return users.find((u) => u.lichess === id) || null; },
+  async findByEmail(email) { return users.find((u) => u.email === email) || null; },
+  async addLichess(userId, id) { users.find((u) => u.id === userId).lichess = id; linked.push([userId, id]); },
+  async createUser(email, id, username) { const u = { id: 'u-' + id, email, lichess: id }; users.push(u); made.push([email, id, username]); return u; },
   async signInToken(email) { return 'hash:' + email; },
 };
 const body = { code: 'c0de', verifier: 'v'.repeat(43), redirect_uri: 'https://fireplank.github.io/5d-chess-lab/lichess.html' };
 
-let r = await handle(body, auth, 'secret', http);
-const email = await lichessEmail('ben_5d', 'secret');
-assert.match(email, /^lichess\.ben_5d\.[0-9a-f]{16}@users\.lichess\.invalid$/);
-assert.notEqual(email, await lichessEmail('ben_5d', 'other'), 'the address needs the secret');
-assert.deepEqual(r, { token_hash: 'hash:' + email, username: 'Ben_5D' }, 'first sign-in: a user is made, a sign-in token returned');
-assert.deepEqual(made, [[email, 'ben_5d', 'Ben_5D']]);
+let r = await handle(body, auth, http);
+assert.deepEqual(r, { token_hash: 'hash:ben@example.com', username: 'Ben_5D' }, 'first sign-in: a user is made with the Lichess email');
+assert.deepEqual(made, [['ben@example.com', 'ben_5d', 'Ben_5D']]);
 const tokenCall = new URLSearchParams(calls[0][2]);
 assert.deepEqual(Object.fromEntries(tokenCall), { grant_type: 'authorization_code', code: 'c0de', code_verifier: body.verifier,
   redirect_uri: body.redirect_uri, client_id: CLIENT_ID }, 'the code is exchanged with the verifier');
 assert.deepEqual(calls.slice(1).map((c) => [c[0], c[1], c[3]]), [
   ['GET', 'https://lichess.org/api/account', 'Bearer lio_x'],
+  ['GET', 'https://lichess.org/api/account/email', 'Bearer lio_x'],
   ['DELETE', 'https://lichess.org/api/token', 'Bearer lio_x'],
-], 'the account is read and the token given back');
-r = await handle(body, auth, 'secret', http);
-assert.equal(made.length, 1, 'the next sign-in finds the same user');
-assert.equal(r.token_hash, 'hash:' + email);
+], 'the account and its email are read and the token given back');
+mail = { email: 'new@example.com' };
+r = await handle(body, auth, http);
+assert.equal(made.length, 1, 'the next sign-in finds the same user (even with another email at Lichess)');
+assert.equal(r.token_hash, 'hash:ben@example.com');
+// Signed in with Discord or Google before with the same email: the same account.
+users.push({ id: 'u-google', email: 'cy@example.com' });
+account = { id: 'Cy', username: 'Cy' };
+mail = { email: 'cy@example.com' };
+r = await handle(body, auth, http);
+assert.equal(r.token_hash, 'hash:cy@example.com', 'the account with that email');
+assert.deepEqual(linked, [['u-google', 'cy']], 'marked as the Lichess account\'s');
+assert.equal(made.length, 1);
 
 const fails = async (p, re) => { await assert.rejects(p, re); };
-await fails(handle({ ...body, verifier: 'short' }, auth, 'secret', http), /Bad sign-in request/);
-await fails(handle({ ...body, code: 7 }, auth, 'secret', http), /Bad sign-in request/);
+account = { id: 'Dee', username: 'Dee' };
+mail = {};
+await fails(handle(body, auth, http), /no email address/);
+mail = { email: 'not an email' };
+await fails(handle(body, auth, http), /no email address/);
+mail = { email: 'dee@example.com' };
+await fails(handle({ ...body, verifier: 'short' }, auth, http), /Bad sign-in request/);
+await fails(handle({ ...body, code: 7 }, auth, http), /Bad sign-in request/);
 tokenOk = false;
 calls.length = 0;
-await fails(handle(body, auth, 'secret', http), /did not accept/);
+await fails(handle(body, auth, http), /did not accept/);
 assert.equal(calls.length, 1, 'no token: nothing else');
 tokenOk = true;
 account = { id: 'cheat', username: 'Cheat', tosViolation: true };
-await fails(handle(body, auth, 'secret', http), /cannot sign in/);
+await fails(handle(body, auth, http), /cannot sign in/);
 account = { error: 'nope' };
-await fails(handle(body, auth, 'secret', http), /Could not read/);
+await fails(handle(body, auth, http), /Could not read/);
 
 // ---------------------------------------------------------------- the database
 const require = createRequire(new URL('../.tools/node_modules/', import.meta.url));
@@ -75,6 +92,11 @@ await q(`insert into auth.users (id, email, raw_user_meta_data, raw_app_meta_dat
   ($1, 'a@x.invalid', '{"full_name": "Ben_5D"}', '{"lichess_id": "ben_5d"}')`, [L1]);
 assert.deepEqual((await one('select public.lichess_user($1) as r', ['Ben_5D'])).r, { id: L1, email: 'a@x.invalid' }, 'found by Lichess id');
 assert.equal((await one('select public.lichess_user($1) as r', ['nobody'])).r, null);
+await q(`insert into auth.users (id, email) values ('66666666-6666-6666-6666-666666666666', 'Cy@Example.com')`);
+assert.deepEqual((await one('select public.email_user($1) as r', ['cy@example.com'])).r,
+  { id: '66666666-6666-6666-6666-666666666666', email: 'Cy@Example.com' }, 'found by email, case ignored');
+await q(`select public.lichess_link('66666666-6666-6666-6666-666666666666', 'Cy')`);
+assert.equal((await one('select public.lichess_user($1) as r', ['cy'])).r.id, '66666666-6666-6666-6666-666666666666', 'then by its Lichess id');
 await as(L1);
 let me = (await one('select public.account_link(p_token => $1) as r', ['tokenLichessLichessLichessLichess1'])).r;
 assert.equal(me.name, 'Ben_5D', 'the profile takes the Lichess username');
@@ -93,5 +115,9 @@ assert.equal((await one('select banned from public.profiles where user_id = $1',
 // Nobody can read the lookup but the service role.
 const grants = await q(`select grantee from information_schema.routine_privileges where routine_name = 'lichess_user'`);
 assert.deepEqual(grants.map((g) => g.grantee).filter((g) => ['anon', 'authenticated', 'PUBLIC'].includes(g)), []);
+for (const fn of ['email_user', 'lichess_link']) {
+  const g = await q(`select grantee from information_schema.routine_privileges where routine_name = $1`, [fn]);
+  assert.deepEqual(g.map((x) => x.grantee).filter((x) => ['anon', 'authenticated', 'PUBLIC'].includes(x)), [], fn + ': the service role only');
+}
 
-console.log('lichess-fn: the code exchange, the account, the token given back, users made once, refusals, the lookup and bans passed');
+console.log('lichess-fn: the code exchange, the account and its email, the token given back, users made once or found by email, refusals, the lookups and bans passed');
