@@ -141,8 +141,17 @@ await call('game_open', { p_token: B, p_tab: 'tabB1', p_id: id });
 g = await game(id);
 assert.equal(g.black_claim_at, null);
 let chat = await call('game_chat', { p_token: A, p_id: id, p_since: 0 });
-assert.deepEqual(chat.map((c) => c.notice), ['draw-offered', 'draw-declined', 'draw-offered', 'disconnect-voluntary', 'reconnected']);
-// B's pings stop: after the stale time and the cushion the involuntary window opens (60 s).
+assert.deepEqual(chat.map((c) => c.notice), ['draw-offered', 'draw-declined', 'draw-offered'], 'leaving and coming back stay out of the chat');
+// The claim timeout follows the time control (lichess's): 30 s bullet, 1 min blitz, 2 min rapid,
+// 5 min classical; none untimed.
+const timeout = async (tc) => (await one(`select extract(epoch from private.disconnect_timeout(g))::int as s
+  from (select (jsonb_populate_record(null::public.live_games, $1::jsonb)).*) g`, [JSON.stringify(tc)])).s;
+assert.equal(await timeout({ base_ms: 60000, inc_ms: 0, delay_ms: 0, tl_delay_ms: 0 }), 30);
+assert.equal(await timeout({ base_ms: 300000, inc_ms: 2000, delay_ms: 0, tl_delay_ms: 0 }), 60);
+assert.equal(await timeout({ base_ms: 600000, inc_ms: 0, delay_ms: 0, tl_delay_ms: 0 }), 120);
+assert.equal(await timeout({ base_ms: 1800000, inc_ms: 0, delay_ms: 0, tl_delay_ms: 0 }), 300);
+assert.equal(await timeout({ base_ms: null, inc_ms: 0, delay_ms: 0, tl_delay_ms: 0 }), null);
+// B's pings stop: after the stale time and the cushion the involuntary window opens (blitz: 1 min).
 await q(`update private.presence set seen_at = now() - interval '20 seconds' where player = $1`, [pb]);
 await call('ping', { p_token: A, p_tab: 'tabA1', p_page: 'game', p_ref: id });
 g = await game(id);
@@ -370,4 +379,25 @@ assert.equal(g.white_key, 'BAs3-_key');
 assert.equal(g.black_key, null);
 await db.exec('drop trigger test_count on public.live_games');
 
-console.log('online-sql: seeks, challenges, clocks, draws, claims, abandonment, time, Kairos games, rematch, chat, one write per action, lag compensation and keys passed');
+// ---------------------------------------------------------------- an untimed game: no claims
+// (as lichess): a player who leaves, on purpose or not, opens no claim window and puts nothing in
+// the chat; only the abandonment (everyone gone 5 minutes) ends it.
+await call('game_resign', { p_token: A, p_id: ky.id }).catch(() => {});
+await call('game_abort', { p_token: A, p_id: ky.id }).catch(() => {});
+await flood();
+const un = await seek(A, 'tabA9', { p_base_ms: null, p_inc_ms: 0 });
+await call('seek_accept', { p_token: B, p_tab: 'tabB9', p_id: un.id });
+await call('game_open', { p_token: A, p_tab: 'tabA9', p_id: un.id });
+await call('game_open', { p_token: B, p_tab: 'tabB9', p_id: un.id });
+await move(A, 'tabA9', un.id, 0, 2);
+await move(B, 'tabB9', un.id, 1, 1);
+await call('leave', { p_token: B, p_tab: 'tabB9' });
+await age(un.id, 120);
+await call('ping', { p_token: A, p_tab: 'tabA9', p_page: 'game', p_ref: un.id });
+g = await game(un.id);
+assert.equal(g.result, null);
+assert.equal(g.black_claim_at, null, 'no claim in an untimed game');
+chat = await call('game_chat', { p_token: A, p_id: un.id, p_since: 0 });
+assert.deepEqual(chat.map((c) => c.notice).filter(Boolean), [], 'nothing in the chat');
+
+console.log('online-sql: seeks, challenges, clocks, draws, claims, abandonment, time, Kairos games, rematch, chat, one write per action, lag compensation, keys and untimed games passed');
