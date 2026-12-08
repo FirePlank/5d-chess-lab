@@ -6,7 +6,7 @@
 // vertical band. Flipping mirrors the rows and turns every board around.
 
 import { prefs } from './prefs.js';
-import { CLASSIC, setClassicDark, classicArrow, classicGap, checkBoards, drawClassicBackground, drawClassicBoard, drawClassicCoords, drawClassicLabels, sq } from './board-classic.js';
+import { CLASSIC, setClassicDark, classicArrow, classicGap, checkBoards, drawClassicBackground, drawClassicBoard, drawClassicCoords, drawClassicLabels, sq, muteColor } from './board-classic.js';
 
 const PIECE_FILES = {
   k: 'king', q: 'queen', b: 'bishop', n: 'knight', r: 'rook', p: 'pawn',
@@ -162,6 +162,13 @@ export class MultiverseView {
   }
 
   redraw() { this.dirty = true; }
+
+  /** Paler, less saturated squares: the board shows analysis, not the game (the stream). */
+  setMuted(on) {
+    if (!!this.muted === !!on) return;
+    this.muted = !!on;
+    this.redraw();
+  }
 
   resize() {
     const dpr = window.devicePixelRatio || 1;
@@ -891,10 +898,10 @@ export class MultiverseView {
     ctx.strokeStyle = C.outline;
     ctx.lineWidth = px1;
     ctx.strokeRect(x0 - fr, y0 - fr, bw + 2 * fr, bh + 2 * fr);
-    ctx.fillStyle = C.dark;
+    ctx.fillStyle = this.muted ? muteColor(C.dark) : C.dark;
     ctx.fillRect(x0, y0, bw, bh);
     if (s >= 2) {
-      ctx.fillStyle = C.light;
+      ctx.fillStyle = this.muted ? muteColor(C.light) : C.light;
       for (let r = 0; r < bh; r++) {
         for (let col = 0; col < bw; col++) {
           const x = this.flipped ? bw - 1 - col : col;

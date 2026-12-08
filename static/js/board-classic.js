@@ -29,6 +29,29 @@
 
 const rgb = (r, g, b) => `rgb(${r}, ${g}, ${b})`;
 
+/**
+ * A square colour a little paler and less saturated: the squares of a board showing analysis
+ * instead of the game (as chess.com's broadcasts tint theirs). Only the squares change.
+ */
+const muted = new Map();
+let probe = null;
+export function muteColor(color) {
+  let m = muted.get(color);
+  if (m) return m;
+  probe ||= Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+  probe.clearRect(0, 0, 1, 1);
+  probe.fillStyle = color;
+  probe.fillRect(0, 0, 1, 1);
+  const [r, g, b, a] = probe.getImageData(0, 0, 1, 1).data;
+  const grey = 0.299 * r + 0.587 * g + 0.114 * b;
+  const f = (c) => { const d = grey + (c - grey) * 0.75; return Math.round(d + (255 - d) * 0.12); };
+  m = `rgba(${f(r)}, ${f(g)}, ${f(b)}, ${(a / 255).toFixed(3)})`;
+  muted.set(color, m);
+  return m;
+}
+/** The view's light and dark squares (muted while it shows analysis). */
+const squares = (mv, light, dark) => (mv.muted ? [muteColor(light), muteColor(dark)] : [light, dark]);
+
 const LIGHT = {
   shadow: rgb(56, 56, 56),
   light: rgb(250, 212, 164),
@@ -420,10 +443,11 @@ export function drawClassicBoard(mv, b, alpha, s, tl, phantom, off) {
     ctx.fill();
   }
   const { x0, y0 } = f;
-  ctx.fillStyle = C.dark;
+  const [light, dark] = squares(mv, C.light, C.dark);
+  ctx.fillStyle = dark;
   ctx.fillRect(x0, y0, bw, bh);
   if (s >= 2) {
-    ctx.fillStyle = C.light;
+    ctx.fillStyle = light;
     for (let r = 0; r < bh; r++) {
       for (let col = 0; col < bw; col++) {
         const x = mv.flipped ? bw - 1 - col : col;
@@ -447,18 +471,19 @@ export function drawClassicCoords(mv, b, alpha, s, off) {
   ctx.save();
   ctx.globalAlpha = alpha * la * la * (3 - 2 * la);
   ctx.font = `0.25px ${C.font}`;
+  const [light, dark] = squares(mv, C.light, C.dark);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'bottom';
   for (let col = 0; col < bw; col++) {
     const x = mv.flipped ? bw - 1 - col : col, y = mv.flipped ? bh - 1 : 0;
-    ctx.fillStyle = sq(x, y, C.dark, C.light);
+    ctx.fillStyle = sq(x, y, dark, light);
     ctx.fillText(String.fromCharCode(97 + x), x0 + col + 0.03, y0 + bh - 0.02);
   }
   ctx.textAlign = 'right';
   ctx.textBaseline = 'top';
   for (let r = 0; r < bh; r++) {
     const x = mv.flipped ? 0 : bw - 1, y = mv.flipped ? r : bh - 1 - r;
-    ctx.fillStyle = sq(x, y, C.dark, C.light);
+    ctx.fillStyle = sq(x, y, dark, light);
     ctx.fillText(String(y + 1), x0 + bw - 0.03, y0 + r + 0.03);
   }
   ctx.restore();
