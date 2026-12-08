@@ -3,6 +3,7 @@
 // a source (the Analysis board's Cast, or the panel following an online game) sends the board
 // and the engine's evaluation. Nothing here runs the engine.
 import { MultiverseView } from './board.js';
+import { preview } from './mini-boards.js';
 import { CastLink, validRoom, defaultCastState, mergeState } from './cast.js';
 import { fmtScore, winChance, fmtClock, el, $, $$ } from './util.js';
 
@@ -20,7 +21,10 @@ let clock = null; // {w, b, running, delayLeft, show, at}
 let shownKey = null;
 let cameraNonce = null;
 let cameraMode = null;
-let lastCam = null; // the control panel's studio board camera, for Free mode: {x, y, s per pixel of width}
+// Free mode's cameras by sender: 'studio' (the control panel's studio board, for an online
+// game) and 'analysis' (the Analysis board casting): {x, y, s, w, h}.
+const cams = {};
+const freeCam = () => cams[state.source === 'analysis' ? 'analysis' : 'studio'] || null;
 
 // ---------------------------------------------------------------- stage
 function fitStage() {
@@ -182,25 +186,30 @@ function applyState() {
     cameraNonce = s.camera.nonce;
     if (!first && s.camera.mode !== 'free') cameraAction(s.camera.action);
   }
+  // (In Free mode the source's camera, also after the source changed.)
+  if (cameraMode === s.camera.mode && cameraMode === 'free') freeCamera();
   if (cameraMode !== s.camera.mode) {
     const first = cameraMode === null;
     cameraMode = s.camera.mode;
     if (cameraMode === 'free') freeCamera();
     else if (!first && board.view) board[cameraMode === 'fit' ? 'fit' : 'goPresent'](true, true);
   }
-  // A variation from the studio board: the board greys a little and says Analysis.
-  const studio = activeSrc() === 'studio';
-  $('#board-frame').classList.toggle('analysis', studio);
-  $('#board-analysis').classList.toggle('hidden', !studio);
   renderPosition();
   renderEngine();
   requestAnimationFrame(cutCamHoles);
 }
 
-/** Free mode: the camera is the studio board's (the panel sends it as it moves). */
+/**
+ * Free mode: the camera is the board the caster moves (the studio board, or the Analysis board
+ * for that source), scaled so that all it shows is on the stream's board.
+ */
 function freeCamera() {
-  if (!lastCam || !board.w || state.camera.mode !== 'free') return;
-  board.target = { x: lastCam.x, y: lastCam.y, s: lastCam.s * board.w };
+  const c = freeCam();
+  if (!c || !board.w || state.camera.mode !== 'free') return;
+  const k = c.w ? Math.min(board.w / c.w, board.h / c.h) : board.w; // (a camera with no size: s per pixel of width)
+  // A board seen flipped on one side and not the other: its y is mirrored (setFlipped).
+  const y = c.flipped != null && c.flipped !== board.flipped ? -c.y + board.bh : c.y;
+  board.target = { x: c.x, y, s: c.s * k };
   board.targetMode = 'lerp';
   board.vel = { x: 0, y: 0, s: 0 };
   board.redraw();
@@ -281,6 +290,9 @@ function renderPosition() {
     $('#moves').replaceChildren();
     $('#info-stats').textContent = '';
     $('#b-game').textContent = '';
+    $('#board-frame').classList.remove('analysis');
+    $('#board-analysis').classList.add('hidden');
+    renderLive(null);
     return;
   }
   if (shownKey !== p.key || board.view !== p.view) {
@@ -289,8 +301,13 @@ function renderPosition() {
     shownKey = p.key;
     if (state.camera.mode === 'fit') board.fit(!fresh, true);
     else if (state.camera.mode === 'present') board.goPresent(!fresh);
-    else if (state.camera.mode === 'free' && fresh) { if (lastCam) freeCamera(); else board.goPresent(false); }
+    else if (state.camera.mode === 'free' && fresh) { if (freeCam()) freeCamera(); else board.goPresent(false); }
   }
+  // Not the game's position (a variation on the studio board, or a side line or earlier move on
+  // the Analysis board): the board greys a little and says Analysis.
+  $('#board-frame').classList.toggle('analysis', !!p.analysis);
+  $('#board-analysis').classList.toggle('hidden', !p.analysis);
+  renderLive(p);
   $('#g-turn').textContent = p.next ? p.next.num : p.turn;
   $('#g-tomove').textContent = p.toMove === 'w' ? 'White' : 'Black';
   $('#g-last').textContent = p.last ? `${p.last.num}${p.last.black ? '…' : '.'} ${p.last.text}` : '–';
@@ -304,17 +321,51 @@ function renderPosition() {
     el('span', { class: 'mv-num', text: `${a.num}${a.black ? '…' : '.'}` }),
     el('span', { class: 'mv-text' }, el('span', { class: `mv-side ${a.black ? 'b' : 'w'}` }), a.text)));
   list.replaceChildren(...rows);
-  // The list is bottom-aligned, so older rows overflow at the top (where scrollHeight does not
-  // count them): drop every row that starts above the list's top edge.
+  // The list fills from the top; once it is full the oldest rows go, so the latest stays shown.
   requestAnimationFrame(() => {
-    const top = list.getBoundingClientRect().top;
-    while (list.firstChild && list.firstChild.getBoundingClientRect().top < top - 0.5) list.firstChild.remove();
+    while (list.children.length > 1 && list.scrollHeight > list.clientHeight + 0.5) list.firstChild.remove();
   });
   const e = engineInfo();
   const b = $('#b-game');
   b.replaceChildren(p.analysis ? 'Analysis · not the game position · ' : 'Game in progress · ', el('b', { text: `Move ${p.next ? p.next.num : p.turn}` }), ` · ${p.toMove === 'w' ? 'White' : 'Black'} to move`,
     p.timelines > 1 ? ` · ${p.timelines} timelines` : '', e && e.score && state.show.engine ? ` · Eval ${fmtScore(e.score)}` : '');
   renderPlayers();
+}
+
+/**
+ * While the board shows analysis, the live game in the right column: its latest boards. The
+ * game is the source's packet (a studio variation's), or the packet's own `live` view (a side
+ * line on the Analysis board).
+ */
+let liveKey = null;
+function renderLive(p) {
+  const card = $('#live-card');
+  const live = p && p.analysis ? (p.src === 'studio' ? positions[state.source] : p.live) : null;
+  card.classList.toggle('hidden', !live);
+  if (!live) { liveKey = null; return; }
+  const last = live.last;
+  $('#live-last').textContent = last ? `${last.num}${last.black ? '…' : '.'} ${last.text}` : '';
+  if (liveKey === live.key) return;
+  liveKey = live.key;
+  const body = $('#live-body');
+  body.replaceChildren(preview(live.view));
+  requestAnimationFrame(() => layoutLive(live.view));
+}
+
+/** The largest boards that all fit in the Live card. */
+function layoutLive(view) {
+  const body = $('#live-body');
+  const wraps = [...body.querySelectorAll('.opening-mini-wrap')];
+  if (!wraps.length) return;
+  const [bw, bh] = view.size;
+  const W = body.clientWidth - 16, H = body.clientHeight - 16, gap = 6, label = 16;
+  let best = 0;
+  for (let cols = 1; cols <= wraps.length; cols++) {
+    const rows = Math.ceil(wraps.length / cols);
+    const w = Math.min((W - gap * (cols - 1)) / cols, ((H - gap * (rows - 1)) / rows - label) * bw / bh);
+    best = Math.max(best, w);
+  }
+  for (const w of wraps) w.style.width = `${Math.floor(best)}px`;
 }
 
 // ---------------------------------------------------------------- engine
@@ -466,11 +517,12 @@ function onMessage(m) {
     positions[m.data.src] = m.data;
     if (activeSrc() !== was) applyState();
     else if (m.data.src === activeSrc()) { renderPosition(); renderEngine(); }
+    else if (m.data.src === state.source) renderLive(position()); // the game went on under a variation
   } else if (m.type === 'engine' && m.data && m.data.src) {
     engines[m.data.src] = m.data;
     if (m.data.src === activeSrc()) renderEngine();
   } else if (m.type === 'camera' && m.data) {
-    lastCam = m.data;
+    cams[m.data.src === 'analysis' ? 'analysis' : 'studio'] = m.data;
     freeCamera();
   } else if (m.type === 'clock') {
     clock = m.data ? { ...m.data, at: performance.now() } : null;
