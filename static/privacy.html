@@ -44,14 +44,16 @@
   locally. Our server only ever stores a one-way hash of it, which is not linked to your name or any other personal
   information unless you sign in.</p>
 
-  <h2>Signing in with Discord or Google</h2>
-  <p>You can sign in with Discord or Google to play rated games and keep a rating and a profile. Signing in is optional.
+  <h2>Signing in with Discord, Google or Lichess</h2>
+  <p>You can sign in with Discord, Google or Lichess to play rated games and keep a rating and a profile. Signing in is optional.
   When you do, the provider sends us, and we store:</p>
   <ul>
     <li>your account id at that provider (for Discord, your Discord user id);</li>
     <li>your display name and profile picture address;</li>
     <li>your email address (it is never shown to anyone, and we do not email you).</li>
   </ul>
+  <p>With Lichess, the site asks for no permissions: Lichess sends us only your public account (your Lichess id and
+  username), and we hand the access back to Lichess at once. We store your Lichess id and username, and no email address.</p>
   <p>We use your Discord user id to look you up in the 5D chess community's existing rating list, so that a player who
   already has a community rating starts from it. We use your display name as your public name on the site. We do not
   request access to your messages, friends, servers, contacts, files or anything else at either provider, and we cannot post
@@ -71,7 +73,7 @@
     <thead><tr><th>Data</th><th>Why</th></tr></thead>
     <tbody>
       <tr><td>Hashed player token</td><td>To know which player is which in online games, puzzles and the lobby.</td></tr>
-      <tr><td>Account details from Discord or Google (above)</td><td>To sign you in, show your name, and carry over a community rating.</td></tr>
+      <tr><td>Account details from Discord, Google or Lichess (above)</td><td>To sign you in, show your name, and carry over a community rating.</td></tr>
       <tr><td>Your rating and rated results</td><td>To pair and rate games fairly and show your profile.</td></tr>
       <tr><td>Games you play online, with move times</td><td>To run the game (clocks), keep its record, and show your history.</td></tr>
       <tr><td>Chat messages in private games</td><td>To deliver them to your opponent during the game.</td></tr>
@@ -101,7 +103,7 @@
   <ul>
     <li><b>Supabase</b> (supabase.com) hosts the database, sign-in and the online-play server.</li>
     <li><b>GitHub Pages</b> (github.com) serves the website's files.</li>
-    <li><b>Discord</b> and <b>Google</b> handle sign-in when you choose them, under their own privacy policies.</li>
+    <li><b>Discord</b>, <b>Google</b> and <b>Lichess</b> handle sign-in when you choose them, under their own privacy policies.</li>
     <li><b>Discord</b> also carries the admins' channel, where new fair-play cases and engine crash reports are posted.</li>
   </ul>
   <p>These services see your IP address and browser details when your browser contacts them, as any website host does; we do
@@ -120,7 +122,7 @@
     so that the bar still applies to a new account made with it.</li>
     <li>You can change your name (once every 30 days) and your bio from Edit profile.</li>
     <li>You can ask for a copy of the data we hold about you, or for it to be corrected.</li>
-    <li>You can revoke the site's access from your Discord or Google account settings at any time.</li>
+    <li>You can revoke the site's access from your Discord, Google or Lichess account settings at any time.</li>
   </ul>
   <p>If you are in the European Economic Area or the United Kingdom, the GDPR gives you these rights, and the legal bases we
   rely on are performing the service you asked for (online play and accounts) and our legitimate interest in fair play.
