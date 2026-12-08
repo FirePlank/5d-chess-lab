@@ -30,6 +30,30 @@
       <div class="preview" id="preview"><iframe id="preview-frame" title="Overlay preview"></iframe></div>
     </div>
 
+    <div class="card studio-card">
+      <h2>Studio board <span class="studio-mode" id="studio-mode">Live</span>
+        <button class="btn sm" id="studio-back" title="One action back (Backspace when no move is being built)" disabled>◀ Back</button>
+        <button class="btn sm primary" id="studio-live" title="Leave the variation: the stream shows the live game again (L)" disabled>Back to live</button>
+      </h2>
+      <div class="board-area" id="studio-area">
+        <div id="board-area">
+          <canvas id="board" tabindex="0" aria-label="Studio board"></canvas>
+          <div class="draft-bar hidden" id="draft-bar">
+            <div class="draft-moves" id="draft-moves"></div>
+            <div class="draft-actions">
+              <button class="btn sm" id="draft-undo" title="Take back the last move of this action">Undo</button>
+              <button class="btn sm" id="draft-reset" title="Clear this action">Clear</button>
+              <button class="btn sm primary" id="draft-submit" title="Submit the action (F or Enter)">Submit</button>
+            </div>
+            <div class="draft-hint" id="draft-hint"></div>
+          </div>
+          <button id="tool-autosubmit" class="hidden" aria-hidden="true" tabindex="-1"></button>
+        </div>
+      </div>
+      <div class="status" id="studio-status"></div>
+      <p class="help">Drag to pan and scroll to zoom: the stream's camera then follows this board (Free camera). Play a move to show a variation: the stream greys its board and marks it <i>Analysis</i> until you go back to live.</p>
+    </div>
+
     <div class="card">
       <h2>Scene <span class="hint">keys 1–5</span></h2>
       <div class="scenes" id="scenes"></div>
@@ -97,7 +121,7 @@
       <h2>Camera</h2>
       <div class="row">
         <span class="lbl">After each move</span>
-        <div class="seg small" id="cam-seg"><button data-v="present">Present</button><button data-v="follow">Follow</button><button data-v="fit">Show all</button></div>
+        <div class="seg small" id="cam-seg"><button data-v="present">Present</button><button data-v="follow">Follow</button><button data-v="fit">Show all</button><button data-v="free" title="The stream's camera follows the studio board: drag and scroll it">Free</button></div>
       </div>
       <div class="row wrap">
         <button class="btn" data-cam="fit">Show all now</button>
