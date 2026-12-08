@@ -11,9 +11,10 @@ import { sounds } from './sound.js';
 import { moveText } from './notation.js';
 import { preview } from './openings.js';
 import { lanText } from './input.js';
-import { sb, rpc, edge, pid, tab, live, setPresence, serverNow, syncClock, onConnection, onPing, intent, isOutstanding, report } from './net.js';
+import { sb, rpc, query, edge, pid, tab, live, setPresence, serverNow, syncClock, onConnection, onPing, intent, isOutstanding, report } from './net.js';
 import { tcLabel, tcText, speed, clockText } from './tc.js';
 import { account, ratingText, profileHref, refreshAccount } from './account.js';
+import { refreshChallenges } from './header.js';
 import * as fairplay from './fairplay.js';
 import { reportCrash } from './crash.js';
 import * as movesign from './movesign.js';
@@ -120,6 +121,7 @@ export class OnlineGame {
     $('#challenge-copy').onclick = () => this.copyLink();
     $('#challenge-cancel').onclick = () => this.cancelChallenge();
     $('#challenge-accept').onclick = () => this.acceptChallenge();
+    $('#challenge-decline').onclick = () => this.declineChallenge();
     onPing((r) => {
       if (this.active && r.superseded && this.role && this.row && !this.superseded) {
         this.superseded = true;
@@ -243,6 +245,9 @@ export class OnlineGame {
     if (st.ingame) $('#challenge-rejoin').href = `#/game/${st.ingame.id}`;
     const mine = !s.to_user || (account.profile && account.profile.user_id === s.to_user);
     $('#challenge-accept').disabled = !!st.ingame || !mine;
+    // A challenge to you can be declined here too.
+    $('#challenge-decline').classList.toggle('hidden', !(s.to_user && mine));
+    $('#challenge-decline').disabled = false;
     $('#challenge-notyours').classList.toggle('hidden', mine);
     if (!mine) $('#challenge-notyours').textContent = `This challenge is for ${s.to_name}.`;
     // The owner's page keeps the challenge alive (it expires 10 minutes after the owner leaves).
@@ -323,6 +328,23 @@ export class OnlineGame {
     } catch (e) { report(e); }
   }
 
+  async declineChallenge() {
+    const btn = $('#challenge-decline');
+    btn.disabled = true;
+    const id = this.id, prev = this.challenge;
+    this.challenge = null; // our own decline: no "cancelled" when its seek goes
+    try {
+      await query('challenge_decline', { p_id: id });
+      refreshChallenges();
+      toast('Challenge declined.');
+      location.hash = '#/';
+    } catch (e) {
+      report(e);
+      this.challenge = prev;
+      btn.disabled = false;
+    }
+  }
+
   async acceptChallenge() {
     const btn = $('#challenge-accept');
     if (btn.disabled) return;
@@ -330,6 +352,7 @@ export class OnlineGame {
     try {
       const r = await rpc('seek_accept', { p_tab: tab, p_id: this.id });
       if (r && r.id) {
+        refreshChallenges();
         sounds.play('start');
         this.challenge = null;
         if (this.offs) for (const off of this.offs) off();
