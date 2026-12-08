@@ -296,12 +296,15 @@ body { font-family: var(--font); color: var(--text); -webkit-font-smoothing: ant
 .conn { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 22px 32px; border-radius: var(--r); background: #2a1212; color: #ffb4b4; font-size: 26px; font-weight: 700; }
 
 /* The live game, while the board shows analysis (as chess.com's broadcasts): the latest board of
-   every timeline (mini-boards.js, as the openings page shows them). */
-.live-card { flex: 0 1 300px; min-height: 150px; border-radius: var(--r); background: var(--panel); display: flex; flex-direction: column; overflow: hidden; }
+   every timeline (mini-boards.js, as the openings page shows them), as tall as its boards need.
+   With no ticker, the column then reaches down to the engine bar's bottom, so the actions keep
+   their room. */
+.no-ticker .side.live { height: 946px; }
+.live-card { flex: none; border-radius: var(--r); background: var(--panel); display: flex; flex-direction: column; overflow: hidden; }
 .live-head { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; font-size: 14px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; background: var(--plate); flex: none; }
 .live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--live); }
 .live-last { margin-left: auto; font-size: 12px; font-weight: 700; letter-spacing: .02em; text-transform: none; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.live-body { flex: 1; min-height: 0; padding: 8px; display: flex; }
+.live-body { padding: 8px; display: flex; }
 .live-body .opening-boards { flex: 1; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 6px; }
 .live-body .opening-mini-wrap { flex: none; }
 .opening-mini { display: grid; grid-template-columns: repeat(var(--files), 1fr); width: 100%; }
