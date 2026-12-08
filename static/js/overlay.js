@@ -344,6 +344,7 @@ function renderLive(p) {
   const card = $('#live-card');
   const live = p && p.analysis ? (p.src === 'studio' ? positions[state.source] : p.live) : null;
   card.classList.toggle('hidden', !live);
+  $('.side').classList.toggle('live', !!live);
   if (!live) { liveKey = null; return; }
   const last = live.last;
   $('#live-last').textContent = last ? `${last.num}${last.black ? '…' : '.'} ${last.text}` : '';
@@ -354,20 +355,23 @@ function renderLive(p) {
   requestAnimationFrame(() => layoutLive(live.view));
 }
 
-/** The largest boards that all fit in the Live card. */
+/** The largest boards that all fit in the Live card (at most LIVE_H high), and the card's height. */
+const LIVE_H = 236;
 function layoutLive(view) {
   const body = $('#live-body');
   const wraps = [...body.querySelectorAll('.opening-mini-wrap')];
   if (!wraps.length) return;
   const [bw, bh] = view.size;
-  const W = body.clientWidth - 16, H = body.clientHeight - 16, gap = 6, label = 16;
-  let best = 0;
+  const W = body.clientWidth - 16, gap = 6, label = 16;
+  let best = 0, bestRows = 1;
   for (let cols = 1; cols <= wraps.length; cols++) {
     const rows = Math.ceil(wraps.length / cols);
-    const w = Math.min((W - gap * (cols - 1)) / cols, ((H - gap * (rows - 1)) / rows - label) * bw / bh);
-    best = Math.max(best, w);
+    const w = Math.min((W - gap * (cols - 1)) / cols, ((LIVE_H - gap * (rows - 1)) / rows - label) * bw / bh);
+    if (w > best) { best = w; bestRows = rows; }
   }
-  for (const w of wraps) w.style.width = `${Math.floor(best)}px`;
+  best = Math.floor(best);
+  for (const w of wraps) w.style.width = `${best}px`;
+  body.style.height = `${Math.ceil(bestRows * (best * bh / bw + label) + gap * (bestRows - 1) + 16)}px`;
 }
 
 // ---------------------------------------------------------------- engine
