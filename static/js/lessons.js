@@ -885,12 +885,14 @@ export const LESSONS = [
       {
         type: 'play', say: 'Make those boards with a check, even at the cost of a knight: **Nxf5+**.',
         solution: '(0T1)e3f5', reply: '(0T1)g6f5',
-        wrong: 'Your knight on e3 takes on f5.',
+        // Either knight: the other one mates next.
+        also: { '(0T1)g3f5': '(0T1)g6f5' },
+        wrong: 'A knight takes on f5.',
         ok: 'Black had to take. The game now has a past.',
       },
       {
         type: 'play', goal: goals.mate(), say: 'Mate in one: the other knight checks, and your bishop guards the king’s escape into the past.',
-        solution: '(0T2)g3f5',
+        solution: '(0T2)g3f5', alts: ['(0T2)e3f5'],
         ok: 'Checkmate! Your bishop also checks the king’s self of turn 1, two turns back: that needed the board the sacrifice made.',
       },
     ],
@@ -987,7 +989,7 @@ export const LESSONS = [
       },
       {
         type: 'play', at: [TCHAIKOVSKY_FORCED],
-        say: 'No castling here? Force the king to move. Sacrifice your bishop on **e5**, with check.',
+        say: 'No castling here? Force the king to move. Take on **e5** with your bishop, with check.',
         solution: '(0T1)b2e5', reply: '(0T1)e6e5',
         wrong: 'Your bishop on b2 takes on e5.',
         ok: 'The king took, and now stands on e5.',

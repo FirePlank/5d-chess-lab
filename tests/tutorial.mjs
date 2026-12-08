@@ -76,6 +76,24 @@ for (const lesson of LESSONS) {
           const verdict = step.goal({ moves, before: v, after: view(next) });
           assert.equal(verdict, true, `the solution meets the goal (${verdict})`);
         }
+        // An equally good action (`also`): legal with its reply, and the next step can be done
+        // from there (its solution or one of its `alts` meets its goal).
+        for (const [alt, reply] of Object.entries(step.also || {})) {
+          const am = parseMoves(alt);
+          assert.equal(am.map(moveLan).join(' '), alt, `also ${alt} round-trips`);
+          const after = call({ cmd: 'play', node: call({ cmd: 'play', node, moves: am }).node, moves: parseMoves(reply) }).node;
+          const nx = lesson.steps[i + 1];
+          if (nx && nx.type === 'play' && !nx.at) {
+            const ok = [nx.solution, ...(nx.alts || [])].some((s) => {
+              try {
+                const ms = parseMoves(s);
+                const done = call({ cmd: 'play', node: after, moves: ms }).node;
+                return !nx.goal || nx.goal({ moves: ms, before: view(after), after: view(done) }) === true;
+              } catch (e) { return false; }
+            });
+            assert.ok(ok, `after also ${alt}, the next step can be done`);
+          }
+        }
         node = next;
         if (step.reply) node = call({ cmd: 'play', node, moves: parseMoves(step.reply) }).node;
       }

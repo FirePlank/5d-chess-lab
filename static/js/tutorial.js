@@ -246,7 +246,7 @@ export class Tutorial {
     const marks = this.phase === 'complete' ? null : marksOf(st.mark, v.player);
     let lesson = marks;
     // Hints: the piece(s) to move after a second miss; the arrows after a third.
-    const sol = st.type === 'play' && st.solution ? parseMoves(st.solution) : [];
+    const sol = st.type === 'play' && st.solution ? parseMoves(this.solutionNow()) : [];
     const hint = this.hinted >= 1 ? sol.map((m) => ({ l: m.from[0], t: m.from[1], c: v.player, x: m.from[2], y: m.from[3] })) : [];
     if (this.hinted >= 2 && sol.length) {
       lesson = { ...(marks || {}), arrows: [...((marks && marks.arrows) || []), ...sol.map((m) => ({ from: m.from, to: m.to, c: v.player }))] };
@@ -271,18 +271,38 @@ export class Tutorial {
     if (st.goal) this.askSubmit(v.canSubmit);
   }
 
-  /** A move of the action being built: an exact step takes only its solution's moves. */
+  /**
+   * The solution to hint at here: the step's, or the first of its `alts` that is legal in this
+   * position (a step after a choice of moves, as either knight taking in Stall checks).
+   */
+  solutionNow() {
+    const st = this.st;
+    for (const s of [st.solution, ...(st.alts || [])]) {
+      try {
+        const draft = [];
+        for (const m of parseMoves(s)) { this.rules.call({ cmd: 'check_move', node: this.node, draft, move: m }); draft.push(m); }
+        return s;
+      } catch (e) { /* not here: the next */ }
+    }
+    return st.solution;
+  }
+
+  /**
+   * A move of the action being built: an exact step takes only its solution's moves, or those
+   * of an equally good action in `also` ({action: the opponent's reply to it}).
+   */
   onMove(mv, draft) {
     const st = this.st;
     if (!st || st.type !== 'play' || st.goal) return true;
-    const want = parseMoves(st.solution).map(moveLan);
     const lan = moveLan(mv);
     const played = draft.map(moveLan);
-    if (!want.includes(lan) || played.includes(lan)) {
+    const fits = [st.solution, ...Object.keys(st.also || {})].map((s) => parseMoves(s).map(moveLan))
+      .filter((w) => w.includes(lan) && !played.includes(lan) && played.every((p) => w.includes(p)));
+    if (!fits.length) {
       this.miss((st.why && st.why[lan]) || st.wrong || 'Not that move. Look at the marks on the board.');
       return false;
     }
-    if (played.length + 1 === want.length) this.askSubmit(true);
+    if (played.length + 1 === fits[0].length) this.askSubmit(true);
     return true;
   }
 
@@ -323,12 +343,13 @@ export class Tutorial {
         return;
       }
     }
-    if (st.reply) {
+    const reply = (st.also && st.also[moves.map(moveLan).join(' ')]) || st.reply;
+    if (reply) {
       this.phase = 'busy';
       this.render(true);
       this.show();
       this.timer = setTimeout(() => {
-        this.playOpponent(st.reply);
+        this.playOpponent(reply);
         this.success();
       }, 650);
       return;
