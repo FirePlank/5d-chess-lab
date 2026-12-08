@@ -3,7 +3,8 @@
 // two people, or one against Kairos running in their browser (this page plays its actions); and
 // anyone else watches. The server keeps the clocks and decides every result; this page shows the
 // game live, sends actions, and follows the server: a player who leaves (the opponent may claim
-// the game after 10 s if they closed the page, 60 s if they lost connection), draw offers, the
+// the game after 10 s if they closed the page, else after 30 s to 5 min by the time control, never
+// in an untimed game; shown by the opponent's name, not in the chat), draw offers, the
 // rematch handshake, and chat (private games).
 import { Rules } from './kairos.js';
 import { sounds } from './sound.js';
@@ -32,6 +33,8 @@ const OVER = new Set(['checkmate', 'stalemate', 'exiled-white', 'exiled-black'])
 const OVER_POLL_MS = 1500;
 const OVER_POLLS = 10;
 
+/** Notices no longer shown in the chat. */
+const QUIET_NOTICES = new Set(['disconnect-voluntary', 'disconnect-involuntary', 'reconnected']);
 const NOTICES = {
   'draw-offered': ['You offered a draw.', 'Opponent offered a draw.'],
   'draw-declined': ['Draw offer declined.', 'Draw offer declined.'],
@@ -869,7 +872,9 @@ export class OnlineGame {
   renderChat() {
     const box = $('#og-chat-log');
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 8;
-    box.replaceChildren(...this.chat.map((c) => {
+    // Going away and coming back show by the opponent's name, not in the chat (as lichess); games
+    // from before the change still hold such lines.
+    box.replaceChildren(...this.chat.filter((c) => !QUIET_NOTICES.has(c.notice)).map((c) => {
       const mine = c.player === this.role;
       if (c.notice) {
         const words = NOTICES[c.notice];

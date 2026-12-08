@@ -236,6 +236,30 @@ async function pingNow() {
   }
 }
 
+// The ping timer runs in a worker: browsers slow a hidden tab's own timers down to once a minute
+// after a few minutes (Chrome's intensive throttling), which is far past the server's 12 s and
+// made a player who only switched tabs flap between gone and back. A worker's timer keeps time.
+let pingWorker = null;
+function startPings() {
+  stopPings();
+  try {
+    if (!pingWorker) {
+      const src = 'let t=null;onmessage=(e)=>{clearInterval(t);t=e.data>0?setInterval(()=>postMessage(0),e.data):null;};';
+      pingWorker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+      pingWorker.onmessage = () => pingNow();
+    }
+    pingWorker.postMessage(PING_MS);
+  } catch (e) {
+    pingWorker = null;
+    pingTimer = setInterval(pingNow, PING_MS);
+  }
+}
+function stopPings() {
+  if (pingWorker) pingWorker.postMessage(0);
+  clearInterval(pingTimer);
+  pingTimer = null;
+}
+
 /** Tell the server this tab is on `p` (with `r`), from now on, until the next call. */
 export function setPresence(p, r = null) {
   if (page === p && ref === r) return;
@@ -244,12 +268,14 @@ export function setPresence(p, r = null) {
   if (page && !p) leaveNow();
   page = p;
   ref = r;
-  clearInterval(pingTimer);
-  pingTimer = null;
+  stopPings();
   if (!page) return;
   pingNow();
-  pingTimer = setInterval(pingNow, PING_MS);
+  startPings();
 }
+
+// Back to the tab (or the window): ping at once rather than at the next tick.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && page) pingNow(); });
 
 /** The page closed on purpose (the server opens the opponent's 10 s claim window at once). */
 function leaveNow(keepalive = false) {
@@ -269,15 +295,13 @@ function leaveNow(keepalive = false) {
 
 addEventListener('pagehide', () => {
   if (page) leaveNow(true);
-  clearInterval(pingTimer);
-  pingTimer = null;
+  stopPings();
 });
 addEventListener('pageshow', (e) => {
   // Back from the back/forward cache: the server thinks this tab left.
   if (e.persisted && page) {
     pingNow();
-    clearInterval(pingTimer);
-    pingTimer = setInterval(pingNow, PING_MS);
+    startPings();
   }
 });
 
