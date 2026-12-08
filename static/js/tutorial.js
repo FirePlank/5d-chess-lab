@@ -1,9 +1,12 @@
 // The tutorial (Learn → Tutorial): short lessons that teach 5D chess by doing, after
 // lichess.org/learn. Each step shows one short message and asks for one thing: a move on the
 // board, a click on a board, an answer, or just reading. Marks on the board (gold rings, lit
-// squares, arrows, red threats, the void) point at what the step is about. A wrong move is
-// explained and taken back; repeated misses bring a hint (the piece), then the answer (the
-// arrow). Lessons give 1-3 stars (fewer for misses and hints), kept in this browser. The
+// squares, arrows, red threats, the void) point at what the step is about. Try first: a wrong
+// move is explained and stays on the board until the learner takes it back (Try again,
+// Backspace), so they can see why it fails. Hints come only when asked for (after a miss, the
+// Hint button; after a few, "Need a hint?"): a clue in words, then the piece, then the move
+// (the "Automatic hints" option brings them after misses instead). Lessons give 1-3 stars by
+// the help used (3: none; 2: a clue or the piece; 1: the move shown), kept in this browser. The
 // lessons themselves are in lessons.js; nothing here is sent anywhere.
 import { Rules } from './kairos.js';
 import { sounds } from './sound.js';
@@ -13,6 +16,9 @@ import { $, el, toast, store } from './util.js';
 const STORAGE_KEY = 'tutorial';
 const STAR = 'M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17l-5.9 3.3 1.3-6.5L2.5 9.3l6.6-.8z';
 const PRAISE = ['Nice!', 'Well done!', 'Exactly!', 'Great!', 'Correct!', 'You got it!'];
+/** Misses before "Need a hint?" is offered: more room to work it out in the tactics. */
+const OFFER_AFTER = { tactics: 3 };
+const OFFER_DEFAULT = 2;
 
 /** Best stars per lesson in this browser: {id: 1..3}. */
 export function tutorialStars() {
@@ -72,6 +78,9 @@ export class Tutorial {
     $('#tut-next').onclick = () => this.next();
     $('#tut-hint').onclick = () => this.hint();
     $('#tut-retry').onclick = () => this.enter(this.step, { retry: true });
+    $('#tut-again').onclick = () => this.tryAgain();
+    $('#tut-auto-hints').checked = !!store('tutorialAutoHints');
+    $('#tut-auto-hints').onchange = (e) => store('tutorialAutoHints', e.target.checked);
     $('#tut-lessons').addEventListener('click', (e) => {
       const b = e.target.closest('[data-lesson]');
       if (b) location.hash = `#/tutorial/${b.dataset.lesson}`;
@@ -141,7 +150,7 @@ export class Tutorial {
   // ---------------------------------------------------------------- lessons and steps
   start(i) {
     this.lesson = i;
-    this.misses = 0;
+    this.help = 0; // the most help a step of this lesson took: 0 none, 1 a clue or the piece, 2 the move
     this.board.fitted = false;
     $('#tut-title').textContent = this.cur.title;
     $('#tut-count').textContent = `Lesson ${i + 1} of ${LESSONS.length}`;
@@ -159,7 +168,8 @@ export class Tutorial {
     this.step = k;
     this.stepMisses = 0;
     this.found = new Set();
-    this.hinted = 0;
+    this.hinted = 0; // hint levels shown (hintLevels())
+    this.wrong = null; // a wrong move left in the action, or 'played' (a wrong action on the board)
     const st = this.st;
     if (st.at) {
       this.rules.call({ cmd: 'new', position: st.at[0] });
@@ -196,7 +206,7 @@ export class Tutorial {
 
   complete() {
     this.phase = 'complete';
-    const n = this.misses === 0 ? 3 : this.misses <= 2 ? 2 : 1;
+    const n = 3 - this.help;
     saveStars(this.cur.id, n);
     sounds.play('win');
     $('#tut-coach').classList.add('hidden');
@@ -227,12 +237,13 @@ export class Tutorial {
   view() { return this.rules.call({ cmd: 'view', node: this.node, draft: [] }).view; }
 
   canMove() {
-    return this.active && this.phase === 'doing' && this.st && this.st.type === 'play';
+    return this.active && this.phase === 'doing' && this.st && this.st.type === 'play' && this.wrong !== 'played';
   }
 
   blocked() {
     if (this.phase === 'busy') return;
-    if (this.phase === 'done') toast('Press Continue for the next step');
+    if (this.wrong === 'played') toast('Press Try again (or Backspace) to take it back');
+    else if (this.phase === 'done') toast('Press Continue for the next step');
     else if (this.st && this.st.type === 'click') return;
     else if (this.st && this.st.type !== 'play') toast(this.st.type === 'choose' ? 'Pick an answer on the right' : 'Press Continue');
   }
@@ -245,10 +256,11 @@ export class Tutorial {
     try { v = this.view(); } catch (e) { toast(e.message, { error: true }); return; }
     const marks = this.phase === 'complete' ? null : marksOf(st.mark, v.player);
     let lesson = marks;
-    // Hints: the piece(s) to move after a second miss; the arrows after a third.
+    // Hints asked for: the piece(s) to move, then the arrows.
     const sol = st.type === 'play' && st.solution ? parseMoves(this.solutionNow()) : [];
-    const hint = this.hinted >= 1 ? sol.map((m) => ({ l: m.from[0], t: m.from[1], c: v.player, x: m.from[2], y: m.from[3] })) : [];
-    if (this.hinted >= 2 && sol.length) {
+    const shown = this.hintLevels().slice(0, this.hinted);
+    const hint = shown.includes('piece') ? sol.map((m) => ({ l: m.from[0], t: m.from[1], c: v.player, x: m.from[2], y: m.from[3] })) : [];
+    if (shown.includes('move') && sol.length) {
       lesson = { ...(marks || {}), arrows: [...((marks && marks.arrows) || []), ...sol.map((m) => ({ from: m.from, to: m.to, c: v.player }))] };
     }
     // Click steps: the boards already found, ringed.
@@ -256,7 +268,7 @@ export class Tutorial {
       lesson = { ...(lesson || {}), boards: [...((lesson && lesson.boards) || []), ...[...this.found].map((t) => marksOf({ boards: [t] }, v.player).boards[0])] };
     }
     // A move made: the marks and hints that led to it give way to its result.
-    const played = st.type === 'play' && this.phase !== 'doing';
+    const played = st.type === 'play' && (this.phase !== 'doing' || this.wrong === 'played');
     this.board.setOverlay({ lesson: played ? null : lesson, hint: played ? [] : hint, readonly: !this.canMove(), pv: [] });
     try { this.input.refresh(true); } catch (e) { toast(e.message, { error: true }); }
     // Lessons are small: the whole multiverse stays in view (except while an action is built).
@@ -266,7 +278,13 @@ export class Tutorial {
 
   onView(v, draft) {
     const st = this.st;
-    if (!st || st.type !== 'play' || this.phase !== 'doing' || !draft.length) return;
+    if (!st || st.type !== 'play' || this.phase !== 'doing') return;
+    // The wrong move taken back (Backspace, Undo): carry on.
+    if (this.wrong && this.wrong !== 'played' && !draft.map(moveLan).includes(this.wrong)) {
+      this.wrong = null;
+      this.renderHint();
+    }
+    if (!draft.length) return;
     // A goal step's action, complete: Submit is asked for.
     if (st.goal) this.askSubmit(v.canSubmit);
   }
@@ -294,13 +312,20 @@ export class Tutorial {
   onMove(mv, draft) {
     const st = this.st;
     if (!st || st.type !== 'play' || st.goal) return true;
+    if (this.wrong) {
+      toast('Take the wrong move back first (Try again or Backspace)');
+      return false;
+    }
     const lan = moveLan(mv);
     const played = draft.map(moveLan);
     const fits = [st.solution, ...Object.keys(st.also || {})].map((s) => parseMoves(s).map(moveLan))
       .filter((w) => w.includes(lan) && !played.includes(lan) && played.every((p) => w.includes(p)));
     if (!fits.length) {
-      this.miss((st.why && st.why[lan]) || st.wrong || 'Not that move. Look at the marks on the board.');
-      return false;
+      // It stays on the board, to see why it fails, until taken back.
+      this.wrong = lan;
+      // Its reason if the lesson explains it; the step's `wrong` (often the answer in words) is the first hint.
+      this.miss((st.why && st.why[lan]) || 'Not that move. Look at the marks on the board.');
+      return true;
     }
     if (played.length + 1 === fits[0].length) this.askSubmit(true);
     return true;
@@ -320,6 +345,7 @@ export class Tutorial {
   async submit(moves) {
     const st = this.st;
     if (!st || st.type !== 'play' || this.phase !== 'doing') throw new Error('Not now');
+    if (this.wrong) throw new Error('Take the wrong move back first (Try again or Backspace)');
     $('#draft-submit').classList.remove('tut-pulse');
     const before = this.view();
     const r = this.rules.call({ cmd: 'play', node: this.node, moves });
@@ -329,17 +355,10 @@ export class Tutorial {
     if (st.goal) {
       const verdict = st.goal({ moves, before, after: this.view() });
       if (verdict !== true) {
-        // Show the action, then take it back.
-        this.phase = 'busy';
+        // The action stays on the board, to see why it fails, until taken back.
+        this.wrong = 'played';
+        this.miss(verdict || 'Not quite.');
         this.show();
-        this.miss(verdict || st.wrong || 'Not quite.');
-        this.timer = setTimeout(() => {
-          this.rules.call({ cmd: 'delete', node: this.node });
-          this.node = this.stepNode;
-          this.phase = 'doing';
-          this.render(true);
-          this.show();
-        }, 1400);
         return;
       }
     }
@@ -405,22 +424,54 @@ export class Tutorial {
     }
   }
 
-  /** A miss: the reason, and on further misses the hint ladder (piece, then arrows). */
-  miss(text) {
-    this.misses++;
-    this.stepMisses++;
-    if (this.stepMisses >= 2 && this.st.type === 'play') this.hinted = Math.min(2, this.stepMisses - 1);
-    this.say(text, 'bad');
-    this.renderHint();
-    if (this.phase === 'doing') this.show();
+  /** Take a wrong move or action back: the step as it was, its hints kept. */
+  tryAgain() {
+    if (!this.wrong) return;
+    if (this.wrong === 'played') {
+      this.rules.call({ cmd: 'delete', node: this.node });
+      this.node = this.stepNode;
+    }
+    this.wrong = null;
+    this.input.reset();
+    this.render(true);
+    this.say('', '');
+    this.show();
   }
 
-  /** The hint button: the piece to move, then the move itself (each counts as a miss). */
-  hint() {
-    if (this.phase !== 'doing' || this.st.type !== 'play' || !this.st.solution) return;
-    this.hinted = Math.min(2, this.hinted + 1);
-    this.misses++;
-    this.say(this.hinted === 1 ? 'The piece to move is ringed in green.' : 'Follow the gold arrow.', 'hint');
+  /** The hints a step has, in order: a clue in words (its own, if it has one), the piece, the move. */
+  hintLevels() {
+    const st = this.st;
+    if (!st || st.type !== 'play' || !st.solution) return [];
+    return [...(st.clue || st.wrong ? ['clue'] : []), 'piece', 'move'];
+  }
+
+  /**
+   * A miss: the reason. Hints wait to be asked for; after a few misses the panel offers one
+   * (or, with automatic hints on, shows the next).
+   */
+  miss(text) {
+    this.stepMisses++;
+    const levels = this.hintLevels();
+    const auto = store('tutorialAutoHints') && levels.length && this.stepMisses >= 2 && this.hinted < levels.length;
+    if (auto) return this.hint(text);
+    this.say(text, 'bad');
+    const offer = OFFER_AFTER[this.cur.category] || OFFER_DEFAULT;
+    if (levels.length && this.hinted < levels.length && this.stepMisses >= offer) {
+      $('#tut-feedback').append(el('div', { class: 'tut-offer' }, 'Need a hint? ',
+        el('button', { type: 'button', class: 'tut-offer-btn', text: 'Show one', onclick: () => this.hint() })));
+    }
+    this.renderHint();
+  }
+
+  /** The next hint: the clue, then the piece ringed, then the move's arrow (`lead`: the miss it follows). */
+  hint(lead = '') {
+    const levels = this.hintLevels();
+    if (this.phase !== 'doing' || !levels.length || this.hinted >= levels.length) return;
+    const level = levels[this.hinted++];
+    this.help = Math.max(this.help, level === 'move' ? 2 : 1);
+    const st = this.st;
+    const text = level === 'clue' ? (st.clue || st.wrong) : level === 'piece' ? 'The piece to move is ringed in green.' : 'Follow the gold arrow.';
+    this.say((lead ? lead + ' ' : '') + text, 'hint', lead ? '' : 'Hint:');
     this.renderHint();
     this.show();
   }
@@ -464,9 +515,11 @@ export class Tutorial {
 
   renderHint() {
     const st = this.st;
-    const doing = this.phase === 'doing' && st.type === 'play' && this.stepMisses > 0;
-    $('#tut-hint').classList.toggle('hidden', !(doing && !!st.solution && this.hinted < 2));
-    $('#tut-retry').classList.toggle('hidden', !doing);
+    const doing = this.phase === 'doing' && st.type === 'play';
+    const left = this.hintLevels().length - this.hinted;
+    $('#tut-hint').classList.toggle('hidden', !(doing && this.stepMisses > 0 && left > 0));
+    $('#tut-again').classList.toggle('hidden', !(doing && this.wrong));
+    $('#tut-retry').classList.toggle('hidden', !(doing && this.stepMisses > 0 && !this.wrong));
   }
 
   renderDots() {
@@ -494,7 +547,8 @@ export class Tutorial {
       return true;
     }
     if (!this.st || this.st.type !== 'play') return false;
-    if (k === 'Enter' || k === 'f' || k === 'F') this.input.submit();
+    if (this.wrong && (k === 'Backspace' || k === 'Escape')) this.tryAgain();
+    else if (k === 'Enter' || k === 'f' || k === 'F') this.input.submit();
     else if (k === 'Backspace') this.input.undo();
     else if (k === 'Escape') this.input.clear();
     else return false;

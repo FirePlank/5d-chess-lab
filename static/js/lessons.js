@@ -113,7 +113,7 @@ const TCHAIKOVSKY = sized('8x8', 'r*nb1k*2r*/p*p*1p*1p*p*p*/2p1p3/8/3P4/2P2N2/P*
 const TCHAIKOVSKY_CASTLED = line('(0T0)a7a5', '(0T1)a2a3', '(0T1)e8g8', '(0T2)c1g5', '(0T2)b7b6');
 const TCHAIKOVSKY_FORCED = sized('6x6', 'r*2r*k*1/p*2p*bp*/1p2p1/1P4/P*BP*3/1K*R*1N1:0:1:w');
 const TCHAIKOVSKY_AUTO = sized('7x7', '1r*1k*3/p*1p*1p*p*q/2Qp1n1/7/2PP3/P*1B1P*P*P*/R*2K*2R*:0:1:w');
-const TCHAIKOVSKY_MATE2 = sized('7x7', '3KB2/q1P1P2/2PP3/b2Q1B1/p2p1p1/1pp1p2/3knb1:0:1:w');
+const TCHAIKOVSKY_MATE2 = sized('7x7', '3knb1/1pp1p2/p2p1p1/b2Q1B1/2PP3/q1P1P2/3KB2:0:1:w');
 const TCHAIKOVSKY_DOUBLE = sized('7x7', 'r*2k*b2/1p*p*1p*2/3p3/n6/2BbQC1/P*P*q3P*/K*5N:0:1:w');
 const SMOTHERED = sized('6x6', '1qr*1nk*/p*p*2p*p*/6/2PN2/P*P*4/K*1B3:0:1:w', '1qr*1nk*/p*p*2p*p*/6/2PNB1/P*P*4/K*5:0:1:b', '2r*1nk*/p*p*2p*p*/6/2PNq1/P*P*4/K*5:0:2:w');
 // Time trap: two even timelines (+0 and -0).
@@ -1001,13 +1001,13 @@ export const LESSONS = [
       },
       {
         type: 'play', at: [TCHAIKOVSKY_MATE2], say: 'Your turn, no hints on the board. Mate in two: first force the king to move.',
-        solution: '(0T1)f4d2', reply: '(0T1)d1d2',
+        solution: '(0T1)f4d6', reply: '(0T1)d7d6',
         wrong: 'Look for a check that the king has to answer by capturing.',
-        ok: 'The king took on d2.',
+        ok: 'The king took on d6.',
       },
       {
         type: 'play', goal: goals.mate(), say: 'Finish it.',
-        solution: '(0T2)d4(0T1)e3',
+        solution: '(0T2)d4(0T1)e5',
         ok: 'A Tchaikovsky with your queen.',
       },
     ],

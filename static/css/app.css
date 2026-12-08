@@ -1409,6 +1409,10 @@ html[data-home-prompt="dismissed"] .new-prompt { display: none; }
 @keyframes tut-shake { 0%, 100% { transform: none; } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 .tut-actions { display: flex; gap: 4px; }
 .tut-actions .ctrl-text { flex: 0 0 auto; padding: 0 8px; height: 30px; }
+.tut-offer { margin-top: 6px; color: var(--muted); }
+.tut-offer-btn { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.tut-offer-btn:hover { text-decoration: underline; }
+.tut-auto { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
 .tut-done { display: flex; flex-direction: column; gap: 10px; }
 .tut-done-head { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 0 4px; text-align: center; }
 .tut-done-head strong { font-size: 18px; color: var(--strong); }
