@@ -204,6 +204,56 @@ assert.ok(list.find((r) => r.rated && r.result !== '*').diff < 0);
 assert.deepEqual(await call('profile_games', { p_user: U1, p_kind: 'kairos' }), []);
 assert.equal(await call('profile_view', { p_user: '44444444-4444-4444-4444-444444444444' }), null);
 
+// ---------------------------------------------------------------- the game follows the account (issue #1)
+// A seat is a browser's player id; another browser signed in to the same account takes it over.
+const pidOf = async (t) => (await one('select private.pid($1) as p', [t])).p;
+const N = 'tokenNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN'; // a fresh browser, its sign-in link not made yet
+await as(null);
+await flood();
+const s9 = await seek(A, 'tabA1');
+const g9 = (await call('seek_accept', { p_token: B, p_tab: 'tabB1', p_id: s9.id })).id;
+assert.equal((await game(g9)).white, await pidOf(A));
+await as(U1);
+assert.deepEqual(await call('account_game', {}), { id: g9, role: 1 }, 'the lobby of another browser finds the game');
+await as(U3);
+let o = await call('game_open', { p_token: C, p_tab: 'tabC1', p_id: g9 });
+assert.equal(o.role, null, 'another account only watches');
+await as(null);
+o = await call('game_open', { p_token: G, p_tab: 'tabG1', p_id: g9 });
+assert.equal(o.role, null, 'a guest only watches');
+await as(U1);
+o = await call('game_open', { p_token: C, p_tab: 'tabC1', p_id: g9 });
+assert.equal(o.role, null, 'a browser linked to another account never takes the seat');
+assert.equal((await game(g9)).white, await pidOf(A));
+o = await call('game_open', { p_token: A2, p_tab: 'tabA2', p_id: g9 });
+assert.equal(o.role, 1, 'the account plays from its other browser');
+g = await game(g9);
+assert.equal(g.white, await pidOf(A2));
+assert.equal(g.white_tab, 'tabA2');
+assert.equal(g.white_user, U1);
+assert.deepEqual((await q('select player from public.active_players where game_id = $1 order by role', [g9])).map((r) => r.player),
+  [await pidOf(A2), await pidOf(B)]);
+assert.equal((await call('ping', { p_token: A, p_tab: 'tabA1', p_page: 'game', p_ref: g9 })).superseded, true, 'the first browser learns it moved');
+assert.equal((await call('ping', { p_token: A2, p_tab: 'tabA2', p_page: 'game', p_ref: g9 })).superseded, false);
+assert.equal((await move(A, 'tabA1', g9, 0, 2)).error, 'not a player', 'the browser that lost the seat cannot move');
+assert.equal((await move(A2, 'tabA2', g9, 0, 2)).ok, true);
+await as(U2);
+assert.equal((await call('game_open', { p_token: A, p_tab: 'tabA1', p_id: g9 })).role, null, 'another account’s session never takes it');
+await as(U1);
+o = await call('game_open', { p_token: N, p_tab: 'tabN1', p_id: g9 });
+assert.equal(o.role, 1, 'a browser signed in to the account whose link is still on its way');
+assert.equal(await call('account_me', { p_token: N }).then((m) => m.user_id), U1);
+o = await call('game_open', { p_token: A, p_tab: 'tabA1', p_id: g9 });
+assert.equal(o.role, 1, 'and back to the first browser');
+await as(null);
+assert.equal(await call('account_game', {}).catch(() => null), null, 'no account, no game');
+await call('game_abort', { p_token: A, p_id: g9 });
+await as(U1);
+assert.equal(await call('account_game', {}), null, 'a finished game is nobody’s seat');
+assert.equal((await call('game_open', { p_token: A2, p_tab: 'tabA2', p_id: g9 })).role, null, 'a finished game is not taken over');
+await as(null);
+await flood();
+
 // ---------------------------------------------------------------- signing out
 await call('account_unlink', { p_token: A2 });
 assert.equal(await call('account_me', { p_token: A2 }), null);
