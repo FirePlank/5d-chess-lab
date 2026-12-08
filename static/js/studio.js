@@ -38,9 +38,8 @@ export class Studio {
     this.pvSet = null;
     this.engPacket = null;
     this.sendTimer = 0;
-    this.lastCam = null;
     this.camAt = 0;
-    this.camera = null; // the camera last sent: {x, y, s} (s per pixel of board width)
+    this.camera = null; // the camera last sent: {x, y, s, w, h, src}
     this.bindCamera();
   }
 
@@ -224,10 +223,10 @@ export class Studio {
     requestAnimationFrame(tick);
   }
 
-  /** This board's camera, for the overlay: centre and scale per pixel of width. */
+  /** This board's camera, for the overlay: centre, scale and the board's size in pixels. */
   cameraNow() {
     const b = this.board;
-    return b.w ? { x: b.cam.x, y: b.cam.y, s: b.cam.s / b.w } : null;
+    return b.w ? { x: b.cam.x, y: b.cam.y, s: b.cam.s, w: b.w, h: b.h, src: 'studio' } : null;
   }
 
   sendCamera(now, force = false) {
@@ -235,7 +234,7 @@ export class Studio {
     const c = this.cameraNow();
     if (!c) return;
     const l = this.camera;
-    const same = l && Math.abs(l.x - c.x) < 1e-3 && Math.abs(l.y - c.y) < 1e-3 && Math.abs(l.s / c.s - 1) < 1e-3;
+    const same = l && Math.abs(l.x - c.x) < 1e-3 && Math.abs(l.y - c.y) < 1e-3 && Math.abs(l.s / c.s - 1) < 1e-3 && l.w === c.w && l.h === c.h;
     if (!force && (same || now - this.camAt < CAMERA_MS)) return;
     this.camAt = now;
     this.camera = c;

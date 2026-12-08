@@ -30,7 +30,7 @@
       <div class="preview" id="preview"><iframe id="preview-frame" title="Overlay preview"></iframe></div>
     </div>
 
-    <div class="card studio-card">
+    <div class="card studio-card" id="studio-card">
       <h2>Studio board <span class="studio-mode" id="studio-mode">Live</span>
         <button class="btn sm" id="studio-back" title="One action back (Backspace when no move is being built)" disabled>◀ Back</button>
         <button class="btn sm primary" id="studio-live" title="Leave the variation: the stream shows the live game again (L)" disabled>Back to live</button>
@@ -76,6 +76,7 @@
       </div>
       <div class="src-pane" id="src-analysis">
         <p class="help">Enter the moves yourself on the Analysis board. Open it with the button below: it starts casting to this room at once (the <b>Cast</b> button on its engine panel turns red; click it to stop). On another computer, copy the button's link. Turn the engine on (E) and set <i>Lines</i> to 3 in the engine settings for three top moves. Everything you show there, variations too, goes to the stream.</p>
+        <p class="help">The game is the end of the main line: a side line or an earlier move shows on the stream greyed and marked <i>Analysis</i>. Move or zoom the Analysis board by hand and the stream's camera follows it (Free camera).</p>
         <div class="row"><a class="btn primary" id="open-analysis" href="./#/analysis" target="_blank" rel="noopener">Open the Analysis board</a></div>
         <div class="status" id="analysis-status">No Analysis board is casting to this room yet.</div>
       </div>
