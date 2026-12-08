@@ -1306,6 +1306,8 @@ html[data-theme="light"] .home { --hero-top: #646464; --hero-bottom: #111; }
 .chat-form .input { width: 100%; }
 .chat-error { margin: 0; padding: 0 12px 6px; color: var(--bad); font-size: 12.5px; }
 .ad-sub { margin-top: 28px; }
+.challenge-busy { margin: 2px 0 6px; font-size: 12.5px; color: var(--warn); }
+.ticket-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .ad-chat-table td { vertical-align: top; }
 .ad-chat-msg { max-width: 320px; overflow-wrap: anywhere; color: var(--strong); }
 .ad-chat-acts { display: flex; flex-wrap: wrap; gap: 4px; }
