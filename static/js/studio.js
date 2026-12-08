@@ -266,6 +266,7 @@ export class Studio {
     badge.textContent = this.analysing ? 'Analysis' : 'Live';
     badge.classList.toggle('analysis', this.analysing);
     $('#studio-area').classList.toggle('analysis', this.analysing);
+    this.board.setMuted(this.analysing);
     $('#studio-back').disabled = !this.analysing;
     $('#studio-live').disabled = !this.analysing;
     const s = $('#studio-status');

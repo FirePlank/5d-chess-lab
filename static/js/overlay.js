@@ -291,6 +291,7 @@ function renderPosition() {
     $('#info-stats').textContent = '';
     $('#b-game').textContent = '';
     $('#board-frame').classList.remove('analysis');
+    board.setMuted(false);
     $('#board-analysis').classList.add('hidden');
     renderLive(null);
     return;
@@ -306,6 +307,7 @@ function renderPosition() {
   // Not the game's position (a variation on the studio board, or a side line or earlier move on
   // the Analysis board): the board greys a little and says Analysis.
   $('#board-frame').classList.toggle('analysis', !!p.analysis);
+  board.setMuted(!!p.analysis);
   $('#board-analysis').classList.toggle('hidden', !p.analysis);
   renderLive(p);
   $('#g-turn').textContent = p.next ? p.next.num : p.turn;
