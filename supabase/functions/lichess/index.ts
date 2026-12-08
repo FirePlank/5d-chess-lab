@@ -1,10 +1,12 @@
 // The `lichess` edge function: signing in with Lichess, which Supabase Auth has no provider for.
-// The page sends the player to lichess.org/oauth (PKCE, no scopes: only the public account) and
-// back to lichess.html with a code; this function exchanges the code for a token, reads the
-// Lichess account (its id and username), gives the token back, and signs the player in to the
-// Supabase user of that Lichess account (made on the first sign-in, marked with the Lichess id in
-// its app metadata): it returns a one-time sign-in token (a magic link's hash, sent to no one)
-// that the page exchanges for a session with `verifyOtp`.
+// The page sends the player to lichess.org/oauth (PKCE, the email:read scope) and back to
+// lichess.html with a code; this function exchanges the code for a token, reads the Lichess
+// account (its id and username) and its email address, gives the token back, and signs the
+// player in to the Supabase user of that Lichess account (marked with the Lichess id in its app
+// metadata, which only the service role writes): the one it signed in before; else the user with
+// the same email (signed in with Discord or Google: as Supabase links those by email, all three
+// are one account); else a new one. It returns a one-time sign-in token (a magic link's hash,
+// sent to no one) that the page exchanges for a session with `verifyOtp`.
 //
 // POST {code, verifier, redirect_uri}  ->  {token_hash, username}
 
@@ -16,24 +18,22 @@ export const CLIENT_ID = '5d-chess-lab';
 
 export class UserError extends Error {}
 
+type User = { id: string; email: string };
+
 /** The Supabase side (the Auth admin API and the database, with the service role; a test double in tests). */
 export interface Auth {
   /** The user signed in with this Lichess id, if any. */
-  findUser(lichessId: string): Promise<{ id: string; email: string } | null>;
-  createUser(email: string, lichessId: string, username: string): Promise<{ id: string; email: string }>;
+  findUser(lichessId: string): Promise<User | null>;
+  /** The user with this email address (any provider), if any. */
+  findByEmail(email: string): Promise<User | null>;
+  /** Mark a user as this Lichess account's. */
+  addLichess(userId: string, lichessId: string): Promise<void>;
+  createUser(email: string, lichessId: string, username: string): Promise<User>;
   /** A one-time sign-in token for the user with this email. */
   signInToken(email: string): Promise<string>;
 }
 
-/** The address of a Lichess user's Supabase user: never mailed, and not guessable from the id alone. */
-export async function lichessEmail(id: string, secret: string) {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode('lichess:' + id)));
-  const tag = [...mac.slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return `lichess.${id}.${tag}@users.lichess.invalid`;
-}
-
-export async function handle(body: Json, auth: Auth, secret: string, http: typeof fetch = fetch) {
+export async function handle(body: Json, auth: Auth, http: typeof fetch = fetch) {
   const { code, verifier, redirect_uri: redirect } = body;
   if (typeof code !== 'string' || typeof verifier !== 'string' || typeof redirect !== 'string'
       || !code || code.length > 512 || verifier.length < 43 || verifier.length > 128 || redirect.length > 512) {
@@ -48,10 +48,14 @@ export async function handle(body: Json, auth: Auth, secret: string, http: typeo
   const tj = await t.json().catch(() => null);
   if (!t.ok || !tj || !tj.access_token) throw new UserError('Lichess did not accept the sign-in. Please try again.');
   const token: string = tj.access_token;
-  let account: Json | null;
+  let account: Json | null, email: string | null = null;
   try {
-    const a = await http(`${LICHESS}/api/account`, { headers: { Authorization: `Bearer ${token}` } });
+    const bearer = { headers: { Authorization: `Bearer ${token}` } };
+    const a = await http(`${LICHESS}/api/account`, bearer);
     account = a.ok ? await a.json().catch(() => null) : null;
+    const e = await http(`${LICHESS}/api/account/email`, bearer);
+    const ej = e.ok ? await e.json().catch(() => null) : null;
+    if (ej && typeof ej.email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ej.email)) email = ej.email.toLowerCase();
   } finally {
     // The site needs nothing more from Lichess: give the token back.
     await http(`${LICHESS}/api/token`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }).catch(() => null);
@@ -62,7 +66,12 @@ export async function handle(body: Json, auth: Auth, secret: string, http: typeo
   if (account.disabled || account.tosViolation) throw new UserError('That Lichess account cannot sign in here.');
   const id = account.id.toLowerCase();
   let user = await auth.findUser(id);
-  if (!user) user = await auth.createUser(await lichessEmail(id, secret), id, account.username);
+  if (!user) {
+    if (!email) throw new UserError('Your Lichess account has no email address. Add one on Lichess, or sign in with Discord or Google.');
+    user = await auth.findByEmail(email);
+    if (user) await auth.addLichess(user.id, id);
+    else user = await auth.createUser(email, id, account.username);
+  }
   return { token_hash: await auth.signInToken(user.email), username: account.username };
 }
 
@@ -80,6 +89,12 @@ function supabase(): Auth {
   return {
     async findUser(lichessId) {
       return await post('/rest/v1/rpc/lichess_user', { p_id: lichessId });
+    },
+    async findByEmail(email) {
+      return await post('/rest/v1/rpc/email_user', { p_email: email });
+    },
+    async addLichess(userId, lichessId) {
+      await post('/rest/v1/rpc/lichess_link', { p_user: userId, p_id: lichessId });
     },
     async createUser(email, lichessId, username) {
       const u = await post('/auth/v1/admin/users', {
@@ -108,7 +123,6 @@ const CORS = {
 
 if (import.meta.main) {
   const auth = supabase();
-  const secret = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
   Deno.serve(async (req) => {
     if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
     if (req.method !== 'POST') return new Response('POST only', { status: 405, headers: CORS });
@@ -119,7 +133,7 @@ if (import.meta.main) {
       return Response.json({ error: 'bad request' }, { status: 400, headers: CORS });
     }
     try {
-      return Response.json(await handle(body, auth, secret), { headers: CORS });
+      return Response.json(await handle(body, auth), { headers: CORS });
     } catch (e) {
       if (e instanceof UserError) return Response.json({ error: e.message }, { status: 400, headers: CORS });
       console.error(e);
