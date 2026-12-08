@@ -109,7 +109,7 @@ function lichessRedirect() {
   return location.origin + location.pathname.replace(/[^/]*$/, '') + 'lichess.html';
 }
 
-/** To lichess.org/oauth with a fresh PKCE verifier (no scopes: the public account only). */
+/** To lichess.org/oauth with a fresh PKCE verifier (the email:read scope: accounts link by email). */
 async function signInLichess() {
   const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
   const state = b64url(crypto.getRandomValues(new Uint8Array(16)));
@@ -122,7 +122,7 @@ async function signInLichess() {
     return;
   }
   const q = new URLSearchParams({ response_type: 'code', client_id: LICHESS_CLIENT, redirect_uri: lichessRedirect(),
-    code_challenge_method: 'S256', code_challenge: challenge, state });
+    code_challenge_method: 'S256', code_challenge: challenge, scope: 'email:read', state });
   location.href = `https://lichess.org/oauth?${q}`;
 }
 

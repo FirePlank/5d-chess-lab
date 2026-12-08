@@ -9,8 +9,21 @@ language sql stable security definer set search_path = '' as $$
   select jsonb_build_object('id', u.id, 'email', u.email) from auth.users u
   where u.raw_app_meta_data->>'lichess_id' = lower(p_id) limit 1
 $$;
-revoke all on function public.lichess_user from public, anon, authenticated;
-grant execute on function public.lichess_user to service_role;
+/** The user with email `p_email` (any provider; case ignored), if any: {id, email}. For the edge function. */
+create function public.email_user(p_email text) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('id', u.id, 'email', u.email) from auth.users u
+  where lower(u.email) = lower(p_email) order by u.id limit 1
+$$;
+
+/** Mark user `p_user` as Lichess account `p_id`'s (it signed in with the same email). For the edge function. */
+create function public.lichess_link(p_user uuid, p_id text) returns void
+language sql security definer set search_path = '' as $$
+  update auth.users set raw_app_meta_data = raw_app_meta_data || jsonb_build_object('lichess_id', lower(p_id)) where id = p_user
+$$;
+
+revoke all on function public.lichess_user, public.email_user, public.lichess_link from public, anon, authenticated;
+grant execute on function public.lichess_user, public.email_user, public.lichess_link to service_role;
 
 /** A banned identity: the provider's (Discord, Google) or the Lichess account of the user. */
 create or replace function private.identity_banned(u uuid) returns boolean language sql stable as $$
