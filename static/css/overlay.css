@@ -165,7 +165,7 @@ body { font-family: var(--font); color: var(--text); -webkit-font-smoothing: ant
 .board-status { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); padding: 7px 16px; border-radius: 3px; font-size: 18px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; background: var(--live); color: #fff; }
 /* A variation from the studio board (not the game position): greyed a little, as chess.com's
    broadcasts do, with a flat badge. */
-.board-frame.analysis .board-canvas { filter: saturate(.35) brightness(.9); }
+.board-frame.analysis .board-canvas { filter: saturate(.55) brightness(1.05) contrast(.92); }
 .board-frame.analysis::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 3px #8a8d94; pointer-events: none; }
 .board-analysis { position: absolute; left: 16px; top: 16px; padding: 6px 14px; border-radius: 3px; font-size: 16px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; background: #8a8d94; color: #111; pointer-events: none; }
 
@@ -187,10 +187,10 @@ body { font-family: var(--font); color: var(--text); -webkit-font-smoothing: ant
 .cam-plate::before { content: ""; width: 4px; height: 18px; background: var(--accent); flex: none; }
 .cam-name { font-size: 16px; font-weight: 900; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
 .cam-handle { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.info { flex: 1; min-height: 0; border-radius: var(--r); background: var(--panel); display: flex; flex-direction: column; overflow: hidden; }
+.info { flex: 1 1 0; min-height: 120px; border-radius: var(--r); background: var(--panel); display: flex; flex-direction: column; overflow: hidden; }
 .info-head { display: flex; justify-content: space-between; align-items: center; height: 40px; padding: 0 14px; font-size: 13px; color: var(--muted); background: var(--plate); flex: none; }
 .info-stats { color: var(--faint); letter-spacing: .04em; }
-.moves { list-style: none; margin: 0; padding: 4px 0; display: flex; flex-direction: column; justify-content: flex-end; flex: 1; min-height: 0; overflow: hidden; }
+.moves { list-style: none; margin: 0; padding: 4px 0; display: flex; flex-direction: column; justify-content: flex-start; flex: 1; min-height: 0; overflow: hidden; }
 .moves li { display: grid; grid-template-columns: 50px 1fr; align-items: center; padding: 5px 14px; font-size: 17px; font-weight: 700; color: #cfd0d4; }
 .moves .mv-num { color: var(--faint); font-weight: 700; }
 .moves .mv-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -296,3 +296,20 @@ body { font-family: var(--font); color: var(--text); -webkit-font-smoothing: ant
 .mu-score-k { font-size: 13px; color: var(--muted); }
 
 .conn { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 22px 32px; border-radius: var(--r); background: #2a1212; color: #ffb4b4; font-size: 26px; font-weight: 700; }
+
+/* The live game, while the board shows analysis (as chess.com's broadcasts): the latest board of
+   every timeline (mini-boards.js, as the openings page shows them). */
+.live-card { flex: 0 1 300px; min-height: 150px; border-radius: var(--r); background: var(--panel); display: flex; flex-direction: column; overflow: hidden; }
+.live-head { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; font-size: 14px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; background: var(--plate); flex: none; }
+.live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--live); }
+.live-last { margin-left: auto; font-size: 12px; font-weight: 700; letter-spacing: .02em; text-transform: none; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.live-body { flex: 1; min-height: 0; padding: 8px; display: flex; }
+.live-body .opening-boards { flex: 1; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 6px; }
+.live-body .opening-mini-wrap { flex: none; }
+.opening-mini { display: grid; grid-template-columns: repeat(var(--files), 1fr); width: 100%; }
+.mini-square { position: relative; display: block; }
+.mini-square.light { background: var(--sq-light); }
+.mini-square.dark { background: var(--sq-dark); }
+.mini-square.last::before { content: ''; position: absolute; inset: 0; background: var(--hl-last); }
+.mini-square img { display: block; position: absolute; width: 100%; height: 100%; }
+.mini-coordinate { display: block; height: 16px; text-align: center; color: var(--faint); font-size: 11px; font-weight: 700; line-height: 16px; white-space: nowrap; overflow: hidden; }
