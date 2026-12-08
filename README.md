@@ -20,7 +20,7 @@ an unofficial fan project, not affiliated with Thunkspace.
   spectators, and every finished game recorded (5dpgn with clocks). Against Kairos the engine
   runs in your browser and its clock waits while you are away. Guests play as anonymous: a random
   token in your browser is their identity.
-- **Accounts and rated games**: sign in with Discord or Google to play rated games (both players
+- **Accounts and rated games**: sign in with Discord, Google or Lichess to play rated games (both players
   signed in, timed, Standard or Standard - Turn Zero) and keep a rating: Glicko-2 as lichess runs
   it (from 1500 ± 500, provisional while the deviation is 110 or more, the deviation growing back
   while you are away, at most 700 points a game). A Discord account found in the 5D community's
@@ -130,6 +130,7 @@ node tests/fairplay-score.mjs               # fair play's judging, signal rules 
 node tests/profiles-sql.mjs                 # profiles (renaming, bio, closing), challenges to a player, community
 node tests/movesign.mjs                     # the signatures of broadcast actions
 deno run -A tests/online-fn.ts              # the game edge function with the rules core (after cargo wasm-server)
+node --experimental-strip-types tests/lichess-fn.mjs   # signing in with Lichess: the edge function and its database side
 ```
 
 ## Online play (Supabase)
@@ -174,6 +175,12 @@ working by player id. Two providers need setting up once, in the Supabase dashbo
 - **Google**: console.cloud.google.com → APIs & Services → Credentials → Create OAuth client ID
   (Web application; consent screen first): the callback URL under "Authorized redirect URIs",
   then the Client ID and Client Secret into Supabase's Google provider.
+- **Lichess** needs no setup: Supabase Auth has no Lichess provider, so the page runs the OAuth
+  PKCE flow with lichess.org itself (no registered app, no scopes; back to `lichess.html`) and
+  the `lichess` edge function exchanges the code, reads the account, gives the token back and
+  signs the page in to the account's Supabase user (made on the first sign-in, with the Lichess
+  id in its app metadata) through a one-time magic-link token. The Email provider must stay
+  enabled for that token to work (no email is ever sent).
 - **URL configuration** (Authentication → URL Configuration): Site URL
   `https://fireplank.github.io/5d-chess-lab/`, and that URL in Redirect URLs (plus
   `http://localhost:8091/` to sign in from a local server).

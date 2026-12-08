@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Signing in with Lichess · 5D Chess Lab</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<style>body { margin: 0; display: grid; place-items: center; min-height: 100vh; font: 15px system-ui, sans-serif; background: #161512; color: #bababa; }</style>
+</head>
+<body>
+<p>Signing in with Lichess…</p>
+<script>
+// Back from lichess.org/oauth: hand the code to the site (static/js/account.js finishes the
+// sign-in) and go back to the page sign-in started from, without the code in the address.
+(function () {
+  var q = new URLSearchParams(location.search);
+  try {
+    sessionStorage.setItem('kairos.lichessBack', JSON.stringify({
+      code: q.get('code'), state: q.get('state'), error: q.get('error_description') || q.get('error'),
+    }));
+  } catch (e) { /* storage off: the site says sign-in failed */ }
+  var back = null;
+  try { back = sessionStorage.getItem('kairos.authReturn'); } catch (e) { /* ignore */ }
+  location.replace('./' + (back || '#/'));
+})();
+</script>
+</body>
+</html>

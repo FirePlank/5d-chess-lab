@@ -421,3 +421,10 @@ enabled = true
 enabled = true
 verify_jwt = false
 entrypoint = "./functions/game/index.ts"
+
+# The `lichess` edge function (signing in with Lichess, which Supabase Auth has no provider for).
+# Its callers are not signed in yet: no Supabase JWT.
+[functions.lichess]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/lichess/index.ts"
