@@ -107,6 +107,9 @@ export function defaultCastState() {
     brb: { headline: 'Be right back', sub: '', until: 0 },
     ending: { headline: 'Thanks for watching', sub: '' },
     result: { show: false, outcome: '1-0', reason: '' },
+    // The control panel's studio board shows a variation (its 'studio' packets) instead of
+    // the source's game.
+    studio: false,
   };
 }
 

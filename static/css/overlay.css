@@ -159,6 +159,11 @@ body { font-family: var(--font); color: var(--text); -webkit-font-smoothing: ant
 .be-title { font-size: 30px; font-weight: 900; text-transform: uppercase; }
 .be-sub { font-size: 17px; color: var(--muted); }
 .board-status { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); padding: 7px 16px; border-radius: 3px; font-size: 18px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; background: var(--live); color: #fff; }
+/* A variation from the studio board (not the game position): greyed a little, as chess.com's
+   broadcasts do, with a flat badge. */
+.board-frame.analysis .board-canvas { filter: saturate(.35) brightness(.9); }
+.board-frame.analysis::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 3px #8a8d94; pointer-events: none; }
+.board-analysis { position: absolute; left: 16px; top: 16px; padding: 6px 14px; border-radius: 3px; font-size: 16px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; background: #8a8d94; color: #111; pointer-events: none; }
 
 .result-banner { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: stretch; transform: translateY(100%); transition: transform .5s cubic-bezier(.2, .9, .25, 1); }
 .result-banner.on { transform: none; }
@@ -185,6 +190,8 @@ body { font-family: var(--font); color: var(--text); -webkit-font-smoothing: ant
 .moves li { display: grid; grid-template-columns: 50px 1fr; align-items: center; padding: 5px 14px; font-size: 17px; font-weight: 700; color: #cfd0d4; }
 .moves .mv-num { color: var(--faint); font-weight: 700; }
 .moves .mv-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.moves li.var { color: #a9abb1; font-style: italic; }
+.moves li.var .mv-num { color: #8a8d94; }
 .moves li.latest { background: var(--panel-2); color: #fff; box-shadow: inset 4px 0 0 var(--accent); }
 .moves .mv-side { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
 .moves .mv-side.w { background: #fff; }

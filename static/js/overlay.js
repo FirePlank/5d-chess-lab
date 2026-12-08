@@ -19,6 +19,8 @@ const engines = {}; // src -> latest engine packet
 let clock = null; // {w, b, running, delayLeft, show, at}
 let shownKey = null;
 let cameraNonce = null;
+let cameraMode = null;
+let lastCam = null; // the control panel's studio board camera, for Free mode: {x, y, s per pixel of width}
 
 // ---------------------------------------------------------------- stage
 function fitStage() {
@@ -178,11 +180,30 @@ function applyState() {
   if (cameraNonce !== s.camera.nonce) {
     const first = cameraNonce === null;
     cameraNonce = s.camera.nonce;
-    if (!first) cameraAction(s.camera.action);
+    if (!first && s.camera.mode !== 'free') cameraAction(s.camera.action);
   }
+  if (cameraMode !== s.camera.mode) {
+    const first = cameraMode === null;
+    cameraMode = s.camera.mode;
+    if (cameraMode === 'free') freeCamera();
+    else if (!first && board.view) board[cameraMode === 'fit' ? 'fit' : 'goPresent'](true, true);
+  }
+  // A variation from the studio board: the board greys a little and says Analysis.
+  const studio = activeSrc() === 'studio';
+  $('#board-frame').classList.toggle('analysis', studio);
+  $('#board-analysis').classList.toggle('hidden', !studio);
   renderPosition();
   renderEngine();
   requestAnimationFrame(cutCamHoles);
+}
+
+/** Free mode: the camera is the studio board's (the panel sends it as it moves). */
+function freeCamera() {
+  if (!lastCam || !board.w || state.camera.mode !== 'free') return;
+  board.target = { x: lastCam.x, y: lastCam.y, s: lastCam.s * board.w };
+  board.targetMode = 'lerp';
+  board.vel = { x: 0, y: 0, s: 0 };
+  board.redraw();
 }
 
 function cameraAction(a) {
@@ -240,9 +261,11 @@ function cutCamHoles() {
 }
 
 // ---------------------------------------------------------------- position
-function position() { return positions[state.source] || null; }
+/** Whose board the stream shows: the studio board's variation, or the source's game. */
+function activeSrc() { return state.studio && positions.studio ? 'studio' : state.source; }
+function position() { return positions[activeSrc()] || null; }
 function engineInfo() {
-  const e = engines[state.source];
+  const e = engines[activeSrc()];
   const p = position();
   return e && p && e.key === p.key ? e : null;
 }
@@ -266,6 +289,7 @@ function renderPosition() {
     shownKey = p.key;
     if (state.camera.mode === 'fit') board.fit(!fresh, true);
     else if (state.camera.mode === 'present') board.goPresent(!fresh);
+    else if (state.camera.mode === 'free' && fresh) { if (lastCam) freeCamera(); else board.goPresent(false); }
   }
   $('#g-turn').textContent = p.next ? p.next.num : p.turn;
   $('#g-tomove').textContent = p.toMove === 'w' ? 'White' : 'Black';
@@ -276,7 +300,7 @@ function renderPosition() {
   $('#board-status').classList.toggle('hidden', !status);
   $('#info-stats').textContent = `Present T${p.turn}` + (p.timelines > 1 ? ` · ${p.active}/${p.timelines} timelines` : '');
   const list = $('#moves');
-  const rows = p.recent.map((a, i) => el('li', { class: i === p.recent.length - 1 ? 'latest' : '' },
+  const rows = p.recent.map((a, i) => el('li', { class: (i === p.recent.length - 1 ? 'latest' : '') + (a.var ? ' var' : '') },
     el('span', { class: 'mv-num', text: `${a.num}${a.black ? '…' : '.'}` }),
     el('span', { class: 'mv-text' }, el('span', { class: `mv-side ${a.black ? 'b' : 'w'}` }), a.text)));
   list.replaceChildren(...rows);
@@ -288,7 +312,7 @@ function renderPosition() {
   });
   const e = engineInfo();
   const b = $('#b-game');
-  b.replaceChildren('Game in progress · ', el('b', { text: `Move ${p.next ? p.next.num : p.turn}` }), ` · ${p.toMove === 'w' ? 'White' : 'Black'} to move`,
+  b.replaceChildren(p.analysis ? 'Analysis · not the game position · ' : 'Game in progress · ', el('b', { text: `Move ${p.next ? p.next.num : p.turn}` }), ` · ${p.toMove === 'w' ? 'White' : 'Black'} to move`,
     p.timelines > 1 ? ` · ${p.timelines} timelines` : '', e && e.score && state.show.engine ? ` · Eval ${fmtScore(e.score)}` : '');
   renderPlayers();
 }
@@ -434,11 +458,16 @@ function onMessage(m) {
     state = mergeState(defaultCastState(), m.data);
     applyState();
   } else if (m.type === 'position' && m.data && m.data.src) {
+    const was = activeSrc();
     positions[m.data.src] = m.data;
-    if (m.data.src === state.source) { renderPosition(); renderEngine(); }
+    if (activeSrc() !== was) applyState();
+    else if (m.data.src === activeSrc()) { renderPosition(); renderEngine(); }
   } else if (m.type === 'engine' && m.data && m.data.src) {
     engines[m.data.src] = m.data;
-    if (m.data.src === state.source) renderEngine();
+    if (m.data.src === activeSrc()) renderEngine();
+  } else if (m.type === 'camera' && m.data) {
+    lastCam = m.data;
+    freeCamera();
   } else if (m.type === 'clock') {
     clock = m.data ? { ...m.data, at: performance.now() } : null;
   }
