@@ -9,6 +9,7 @@ import {
 import { Rules, Engine, parseInfo, defaultEngineSettings } from './kairos.js';
 import { sb, live, syncClock, serverNow, query } from './net.js';
 import * as fairplay from './fairplay.js';
+import { Studio } from './studio.js';
 import { $, $$, el, toast, store, fmtScore, fmtClock } from './util.js';
 
 // ---------------------------------------------------------------- room and state
@@ -21,6 +22,7 @@ let room = castRoom();
   }
 }
 let state = mergeState(defaultCastState(), store('castState'));
+state.studio = false; // a variation is never left showing from an earlier session
 // The first version's default accent (purple) gives way to the current one.
 if (state.event.accent === '#7c5cff') state.event.accent = defaultCastState().event.accent;
 let link = null;
@@ -70,6 +72,7 @@ function sendAll() {
   sendClock();
   if (follow.posPacket) link.send('position', follow.posPacket);
   if (follow.engPacket) link.send('engine', follow.engPacket);
+  if (studio) studio.resend();
 }
 
 function onMessage(m) {
@@ -78,6 +81,7 @@ function onMessage(m) {
     analysis.pos = m.data;
     analysis.at = Date.now();
     renderSourceStatus();
+    if (state.source === 'analysis') feedStudio();
   } else if (m.type === 'engine' && m.data && m.data.src === 'analysis') {
     analysis.eng = m.data;
     renderEngineLine();
@@ -130,6 +134,7 @@ function renderControls() {
   segOn('#source-seg', state.source);
   segOn('#lines-seg', String(state.show.lines));
   segOn('#cam-seg', state.camera.mode);
+  if (studio) studio.board.setFlipped(!!state.camera.flip);
   segOn('#outcome-seg', state.result.outcome);
   $('#src-online').classList.toggle('hidden', state.source !== 'online');
   $('#src-analysis').classList.toggle('hidden', state.source !== 'analysis');
@@ -137,6 +142,7 @@ function renderControls() {
   rt.textContent = state.result.show ? 'Hide result' : 'Show result';
   rt.classList.toggle('live', state.result.show);
   document.documentElement.style.setProperty('--accent', state.event.accent || '#3692e7');
+  applyBoardLook();
   renderEngineLine();
 }
 
@@ -148,12 +154,21 @@ function bindSeg(sel, fn) {
 }
 
 function bindControls() {
-  bindSeg('#source-seg', (v) => { set('source', v); sendClock(); });
+  bindSeg('#source-seg', (v) => {
+    if (v === state.source) return;
+    if (studio) studio.backToLive();
+    set('source', v);
+    sendClock();
+    feedStudio();
+  });
   bindSeg('#lines-seg', (v) => set('show.lines', +v));
-  bindSeg('#cam-seg', (v) => set('camera.mode', v));
+  bindSeg('#cam-seg', (v) => { set('camera.mode', v); if (studio) studio.modeChanged(v); });
   bindSeg('#outcome-seg', (v) => set('result.outcome', v));
   for (const b of $$('[data-cam]')) {
     b.addEventListener('click', () => {
+      // In Free mode the studio board moves and the stream's camera follows it.
+      if (studio) studio.cameraAction(b.dataset.cam);
+      if (state.camera.mode === 'free') return;
       state.camera.action = b.dataset.cam;
       state.camera.nonce = (state.camera.nonce | 0) + 1;
       changed();
@@ -196,12 +211,21 @@ function bindControls() {
   $('#cd-brb').onclick = countdown('brb', '#cd-brb-min');
   $('#cd-start-clear').onclick = () => set('starting.until', 0);
   $('#cd-brb-clear').onclick = () => set('brb.until', 0);
-  // Keys: 1-5 scenes, E the engine.
+  $('#studio-back').onclick = () => studio && studio.back();
+  $('#studio-live').onclick = () => studio && studio.backToLive();
+  // Keys: 1-5 scenes, E the engine, L back to live; on the studio board F or Enter submits,
+  // Escape clears and Backspace takes back a move (or, with none, the last action).
   document.addEventListener('keydown', (e) => {
     if (e.target.closest('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
     const n = Number(e.key);
     if (n >= 1 && n <= SCENES.length) { set('scene', SCENES[n - 1][0]); e.preventDefault(); }
     else if (e.key === 'e' || e.key === 'E') { set('show.engine', !state.show.engine); e.preventDefault(); }
+    else if ((e.key === 'l' || e.key === 'L') && studio) { studio.backToLive(); e.preventDefault(); }
+    else if (!studio) return;
+    else if ((e.key === 'Enter' || e.key === 'f' || e.key === 'F') && studio.input.active) { studio.input.submit(); e.preventDefault(); }
+    else if (e.key === 'Escape' && studio.input.active) { studio.input.clear(); e.preventDefault(); }
+    else if (e.key === 'Backspace' && studio.input.active) { studio.input.undo(); e.preventDefault(); }
+    else if (e.key === 'Backspace' && studio.analysing) { studio.back(); e.preventDefault(); }
   });
 }
 
@@ -259,11 +283,7 @@ async function startFollow() {
   followStatus('Connecting…');
   try {
     if (!follow.rules) follow.rules = await Rules.create();
-    if (!follow.engine) {
-      const def = defaultEngineSettings();
-      follow.engine = new Engine({ threads: def.threads, hashMb: 128 });
-      follow.engine.on(onEngine);
-    }
+    follow.engine = await sharedEngine();
   } catch (e) {
     followStatus('The engine could not start: ' + e.message, 'err');
     return;
@@ -313,7 +333,7 @@ function stopFollow() {
   follow.start = null;
   follow.lans = [];
   follow.resultShown = false;
-  if (follow.engine) follow.engine.stop();
+  if (follow.engine && !(studio && studio.analysing)) follow.engine.stop(); // (the studio's search goes on)
   follow.searchId = null;
   $('#follow-btn').textContent = 'Follow';
   followStatus('Not following a game.');
@@ -377,7 +397,9 @@ function applyRow(row) {
       fairplay.reportAnalysis(follow.view, (key, fp) => query('fairplay_seen', { p_key: key, p_fp: fp }));
     }
     link.send('position', follow.posPacket);
-    startSearch();
+    if (state.source === 'online') feedStudio();
+    // While a variation is shown, Kairos analyses it (the game's search resumes after).
+    if (!state.studio) startSearch();
   }
   // The result.
   if (row.result && row.result !== '*' && (!prevRow || !prevRow.result || !follow.resultShown)) {
@@ -524,6 +546,67 @@ function bindClock() {
   setInterval(sendClock, 3000);
 }
 
+// ---------------------------------------------------------------- one engine for the panel
+// The online game and the studio's variations share one Kairos (a search stops the other's).
+let engineP = null;
+function sharedEngine() {
+  if (!engineP) {
+    engineP = Promise.resolve().then(() => {
+      const def = defaultEngineSettings();
+      const e = new Engine({ threads: def.threads, hashMb: 128 });
+      e.on((m) => { if (!(studio && studio.onEngine(m))) onEngine(m); });
+      return e;
+    });
+  }
+  return engineP;
+}
+
+// ---------------------------------------------------------------- the studio board
+let studio = null;
+
+/** The board look the stream shows, also on the studio board. */
+function applyBoardLook() {
+  const root = document.documentElement;
+  const b = state.event.board || 'brown';
+  const [boardName, classic] = b === 'classic-dark' ? ['classic', 'dark'] : [b, b === 'classic' ? 'light' : ''];
+  if (root.dataset.board === boardName && (root.dataset.classic || '') === classic) return;
+  root.dataset.board = boardName;
+  if (classic) root.dataset.classic = classic;
+  else delete root.dataset.classic;
+  if (studio) studio.board.readColors();
+}
+
+/** The active source's game, to the studio board. */
+function feedStudio() {
+  if (studio) studio.setLive(state.source === 'online' ? follow.posPacket : analysis.pos);
+}
+
+function startStudio() {
+  studio = new Studio({
+    send: (type, data) => link && link.send(type, data),
+    camera: () => state.camera,
+    goFree: () => {
+      if (state.camera.mode === 'free') return;
+      set('camera.mode', 'free');
+      studio.modeChanged('free');
+    },
+    engine: sharedEngine,
+    onAnalysis: (on) => {
+      if (state.studio === on) return;
+      set('studio', on);
+      // Back to the game: Kairos analyses it again.
+      if (!on && state.source === 'online' && follow.id && follow.view && follow.engine) startSearch();
+    },
+    // Fair play, as for the followed game (applyRow): a position analysed here is reported.
+    report: (view) => {
+      fairplay.analysing(view);
+      fairplay.reportAnalysis(view, (key, fp) => query('fairplay_seen', { p_key: key, p_fp: fp }));
+    },
+  });
+  studio.board.setFlipped(!!state.camera.flip);
+  studio.init().then(feedStudio).catch((e) => { $('#studio-status').textContent = 'The studio board could not start: ' + e.message; });
+}
+
 // ---------------------------------------------------------------- start
 renderScenes();
 renderPlayerForms();
@@ -533,5 +616,6 @@ bindClock();
 $('#follow-btn').onclick = () => (follow.id ? stopFollow() : startFollow());
 $('#follow-id').addEventListener('keydown', (e) => { if (e.key === 'Enter') startFollow(); });
 $('#follow-id').value = store('castFollow') || '';
+startStudio();
 renderControls();
 connect();
