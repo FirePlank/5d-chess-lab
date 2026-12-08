@@ -181,15 +181,21 @@ function renderChallenges() {
         c.owner_user ? el('a', { href: profileHref(c.owner_user), text: c.owner_name, onclick: () => close() }) : el('strong', { text: c.owner_name }),
         c.owner_rating != null ? el('span', { class: 'muted', text: ` ${ratingText(c.owner_rating, c.owner_provisional)}` }) : null),
       el('div', { class: 'challenge-props muted', text: `${c.rated ? 'Rated' : 'Casual'} · ${c.base_ms == null ? 'Unlimited' : tcLabel(tc)} · ${c.variant.replace(/^Standard - /, '')} · ${sideText(c)}` }),
+      // In a game: Accept waits until it is over (leaving the game for the challenge's page would
+      // forfeit time); Decline works.
+      c.ingame ? el('div', { class: 'challenge-busy' }, 'Finish your game first. ',
+        el('a', { href: `#/game/${c.ingame}`, text: 'Back to it', onclick: () => close() })) : null,
       el('div', { class: 'challenge-btns' },
-        el('button', { type: 'button', class: 'btn sm primary', onclick: () => {
-          close();
-          setIncoming(incoming.filter((x) => x.id !== c.id));
-          location.hash = `#/game/${c.id}?accept=1`;
-        } }, svg('i-check'), 'Accept'),
+        el('button', { type: 'button', class: 'btn sm primary', disabled: !!c.ingame, title: c.ingame ? 'Finish your game first' : null,
+          onclick: () => {
+            // It stays listed until the server has accepted it (the game page refreshes the list).
+            close();
+            location.hash = `#/game/${c.id}?accept=1`;
+          } }, svg('i-check'), 'Accept'),
         el('button', { type: 'button', class: 'btn sm', onclick: async (e) => {
           e.stopPropagation();
-          try { await query('challenge_decline', { p_id: c.id }); } catch (err) { report(err); }
+          e.currentTarget.disabled = true;
+          try { await query('challenge_decline', { p_id: c.id }); } catch (err) { report(err); pollChallenges(); return; }
           setIncoming(incoming.filter((x) => x.id !== c.id));
         } }, svg('i-x'), 'Decline')));
   }));
