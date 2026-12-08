@@ -256,7 +256,7 @@ assert.equal(g.color_ticking, 2);
 assert.ok(Date.now() - new Date(g.turn_started_at) < 2000, 'its turn starts again');
 await call('game_offer_draw', { p_token: C, p_id: e.id });
 assert.equal((await game(e.id)).draw_offer, null, 'no draws against Kairos');
-await fails(call('game_say', { p_token: C, p_id: e.id, p_text: 'hi' }), /only for private/);
+await fails(call('game_say', { p_token: C, p_id: e.id, p_text: 'hi' }), /no chat in a game against Kairos/);
 await move(C, 'tabC1', e.id, 3, 1, 'checkmate');
 g = await game(e.id);
 assert.equal(g.result, '0-1');

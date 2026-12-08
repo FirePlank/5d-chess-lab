@@ -47,6 +47,9 @@ function thinkTimes(game) {
   return out;
 }
 
+/** How a chat report was decided. */
+const CHAT_DECISIONS = { dismissed: 'Dismissed', hidden: 'Hidden', muted: 'Muted' };
+
 export class AdminPage {
   constructor(app) {
     this.app = app;
@@ -58,6 +61,8 @@ export class AdminPage {
       const tr = e.target.closest('tr[data-id]');
       if (tr) location.hash = `#/admin/${tr.dataset.id}`;
     });
+    this.chatStatus = 'open';
+    $$('#ad-chat-tabs button').forEach((b) => (b.onclick = () => { this.chatStatus = b.dataset.status; this.loadChatReports(); }));
     $('#ad-dismiss').onclick = () => this.decide('dismiss');
     $('#ad-ban').onclick = () => this.decide('ban');
     account.onChange(() => { if (this.app.route === 'admin') this.show(); });
@@ -75,7 +80,43 @@ export class AdminPage {
     $('#ad-case').classList.toggle('hidden', !admin || !this.caseId);
     if (!admin) return;
     if (this.caseId) this.loadCase();
-    else this.loadList();
+    else { this.loadList(); this.loadChatReports(); }
+  }
+
+  /** Reported chat lines, one row a line (however many reported it). */
+  async loadChatReports() {
+    $$('#ad-chat-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.status === this.chatStatus));
+    let rows;
+    try {
+      rows = await query('chat_reports', { p_status: this.chatStatus === 'all' ? null : this.chatStatus });
+    } catch (e) {
+      report(e);
+      return;
+    }
+    const decide = async (r, action, hours) => {
+      const who = r.guest ? 'this guest' : r.author_name;
+      if (action === 'mute' && !(await confirmDialog(`Mute ${who} in chat for ${hours === 24 ? 'a day' : 'a week'}?`, { ok: 'Mute', danger: true }))) return;
+      try { await query('chat_report_decide', { p_report: r.id, p_action: action, p_hours: hours || 24 }); } catch (e) { report(e); return; }
+      toast(action === 'dismiss' ? 'Report dismissed.' : action === 'hide' ? 'Line hidden.' : `${who} is muted in chat.`);
+      this.loadChatReports();
+      refreshAdminBadge();
+    };
+    $('#ad-chat-body').replaceChildren(...rows.map((r) => el('tr', {},
+      el('td', { text: new Date(r.at).toLocaleString() }),
+      el('td', {}, r.author_user ? el('a', { href: profileHref(r.author_user), text: r.author_name || 'Someone' }) : el('span', { class: 'muted', text: 'Guest' }),
+        r.muted_until ? el('div', { class: 'muted', text: `muted until ${new Date(r.muted_until).toLocaleString()}` }) : null),
+      el('td', { class: 'ad-chat-msg', text: r.message }),
+      el('td', {}, el('a', { href: `#/game/${r.game_id}`, text: r.game_id }),
+        el('div', { class: 'muted', text: r.room === 'players' ? "players' chat" : "spectators' chat" })),
+      el('td', { class: 'num', text: String(r.reports) }),
+      el('td', {}, r.status === 'open'
+        ? el('div', { class: 'ad-chat-acts' },
+          el('button', { type: 'button', class: 'btn sm', text: 'Dismiss', onclick: () => decide(r, 'dismiss') }),
+          el('button', { type: 'button', class: 'btn sm', text: 'Hide', onclick: () => decide(r, 'hide') }),
+          el('button', { type: 'button', class: 'btn sm danger', text: 'Mute 1 day', onclick: () => decide(r, 'mute', 24) }),
+          el('button', { type: 'button', class: 'btn sm danger', text: 'Mute 1 week', onclick: () => decide(r, 'mute', 168) }))
+        : el('span', { class: 'muted', text: CHAT_DECISIONS[r.status] || r.status })))));
+    $('#ad-chat-empty').classList.toggle('hidden', rows.length > 0);
   }
 
   async loadList() {
@@ -236,13 +277,15 @@ export async function refreshAdminBadge() {
   if (!admin) return;
   let s = null;
   try { s = await query('admin_status'); } catch (e) { /* keep the old count */ return; }
-  const n = s ? s.open_cases : 0;
+  const cases = s ? s.open_cases : 0, chats = s ? s.chat_reports || 0 : 0;
+  const n = cases + chats;
   $('#btn-admin-count').textContent = n ? String(n) : '';
   $('#btn-admin-count').classList.toggle('hidden', !n);
-  link.title = n ? `Fair play: ${n} open case${n === 1 ? '' : 's'}` : 'Fair play: no open cases';
+  link.title = n ? `Fair play: ${[cases && `${cases} open case${cases === 1 ? '' : 's'}`, chats && `${chats} chat report${chats === 1 ? '' : 's'}`].filter(Boolean).join(', ')}`
+    : 'Fair play: no open cases';
 }
 
-/** Admins' controls on a profile page: make or unmake an admin, ban or lift a ban. */
+/** Admins' controls on a profile page: make or unmake an admin, ban or lift a ban, mute in chat. */
 export function profileControls(p, reload) {
   if (!(account.profile && account.profile.admin) || !p) return null;
   const act = async (fn, args, msg) => {
@@ -262,5 +305,12 @@ export function profileControls(p, reload) {
         if (await confirmDialog(p.banned ? `Let ${p.name} play rated games again?` : `Ban ${p.name} from rated games?`, { ok: p.banned ? 'Lift ban' : 'Ban', danger: !p.banned })) {
           act('admin_ban', { p_banned: !p.banned }, p.banned ? `${p.name} can play rated games again.` : `${p.name} is banned from rated games.`);
         }
-      } }));
+      } }),
+    p.chat_muted_until
+      ? el('button', { type: 'button', class: 'btn sm', text: 'Lift chat mute', title: `Muted in chat until ${new Date(p.chat_muted_until).toLocaleString()}`,
+        onclick: () => act('admin_chat_mute', { p_hours: 0 }, `${p.name} can chat again.`) })
+      : el('button', { type: 'button', class: 'btn sm', text: 'Mute in chat',
+        onclick: async () => {
+          if (await confirmDialog(`Mute ${p.name} in chat for a week?`, { ok: 'Mute', danger: true })) act('admin_chat_mute', { p_hours: 168 }, `${p.name} is muted in chat for a week.`);
+        } }));
 }
