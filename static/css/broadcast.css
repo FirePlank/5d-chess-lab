@@ -42,8 +42,6 @@ a { color: inherit; }
 .bc-main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; padding: 16px 18px 40px; align-items: start; }
 @media (max-width: 1100px) { .bc-main { grid-template-columns: minmax(0, 1fr); } }
 .col-left, .col-right { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.col-left { position: sticky; top: 70px; }
-@media (max-width: 1100px) { .col-left { position: static; } }
 
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
 .card h2 { margin: 0 0 12px; font-size: 13px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 10px; }
@@ -132,3 +130,58 @@ fieldset .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 
   .grid3, .form .grid3 { grid-template-columns: minmax(0, 1fr); }
   .lbl { min-width: 0; width: 100%; }
 }
+
+/* ---------------------------------------------------------------- the studio board
+   The live game on a board shaped as the overlay's (1126 × 826): dragging it moves the stream's
+   camera (Free), a move played on it shows a variation. Colours as the overlay's (overlay.css). */
+:root {
+  --mv-bg: #1b1c1f;
+  --mv-lane: rgba(255, 255, 255, .02);
+  --mv-text: #6b6d74;
+  --mv-text-strong: #d6d7da;
+  --mv-frame-w: #e8e8e6;
+  --mv-frame-b: #050505;
+  --mv-outline: rgba(255, 255, 255, .09);
+  --mv-present: rgba(255, 255, 255, .035);
+  --mv-present-edge: rgba(255, 255, 255, .55);
+  --mv-branch: rgba(220, 220, 225, .28);
+  --mv-inactive: .45;
+  --sq-light: #f0d9b5; --sq-dark: #b58863;
+  --hl-last: rgba(155, 199, 0, .41);
+  --hl-select: rgba(20, 85, 30, .5);
+  --hl-target: rgba(20, 85, 30, .45);
+  --hl-draft: rgba(54, 146, 231, .45);
+  --hl-peek: rgba(200, 70, 40, .5);
+  --hl-peek-select: rgba(200, 70, 40, .38);
+  --hl-check: #e22;
+  --ar-move: rgba(21, 120, 27, .78);
+  --ar-check: rgba(170, 30, 30, .82);
+  --ar-pv: rgba(40, 110, 220, .85);
+  --ar-draft: rgba(54, 146, 231, .8);
+}
+html[data-board="blue"] { --sq-light: #dee3e6; --sq-dark: #8ca2ad; }
+html[data-board="green"] { --sq-light: #eeeed2; --sq-dark: #769656; }
+html[data-board="classic"] { --sq-light: #fad4a4; --sq-dark: #d3a973; --mv-bg: #c8c8c3; --mv-inactive: .8; }
+html[data-board="classic"][data-classic="dark"] { --sq-light: #e8c69a; --sq-dark: #be9767; --mv-bg: #36363c; }
+
+.studio-card h2 { flex-wrap: wrap; }
+.studio-card h2 .btn { text-transform: none; letter-spacing: 0; }
+.studio-card h2 #studio-back { margin-left: auto; }
+.studio-card h2 #studio-live { margin-left: 0; }
+.studio-mode { padding: 2px 8px; border-radius: 4px; font-size: 11px; letter-spacing: .08em; background: var(--good); color: #0c1a10; }
+.studio-mode.analysis { background: #8a8d94; color: #111; }
+.board-area { position: relative; aspect-ratio: 1126 / 826; border-radius: 8px; overflow: hidden; background: var(--mv-bg); outline: 2px solid transparent; outline-offset: -2px; }
+.board-area.analysis { outline-color: #8a8d94; }
+#board-area { position: absolute; inset: 0; }
+#board { display: block; width: 100%; height: 100%; touch-action: none; }
+/* A variation: the board greys a little, as on chess.com's broadcasts. */
+.board-area.analysis #board { filter: saturate(.35) brightness(.92); }
+.draft-bar { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; max-width: calc(100% - 20px); padding: 6px 6px 6px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line-2); }
+.draft-moves { display: flex; flex-wrap: wrap; gap: 4px; font-size: 13px; color: var(--strong); }
+.draft-moves .chip { padding: 1px 6px; border-radius: 4px; background: var(--inset); }
+.draft-actions { display: flex; gap: 4px; margin-left: auto; }
+.draft-hint { flex-basis: 100%; font-size: 12px; color: var(--muted); }
+.draft-hint:empty { display: none; }
+.draft-hint.bad { color: var(--bad); }
+.studio-card .help { margin-top: 8px; font-size: 12.5px; }
+.btn:disabled { opacity: .45; cursor: default; pointer-events: none; }
