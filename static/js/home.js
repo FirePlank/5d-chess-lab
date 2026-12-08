@@ -7,9 +7,9 @@ import { TitleScreen } from './title-screen.js';
 import { GameSetup } from './setup.js';
 import { preview } from './openings.js';
 import { sounds } from './sound.js';
-import { sb, rpc, pid, tab, live, setPresence, serverNow, syncClock, report, onConnection } from './net.js';
+import { sb, rpc, query, pid, tab, live, setPresence, serverNow, syncClock, report, onConnection } from './net.js';
 import { tcLabel, tcText, speed, clockText } from './tc.js';
-import { ratingText } from './account.js';
+import { account, ratingText } from './account.js';
 import { $, el, toast } from './util.js';
 
 const TAGLINES = [
@@ -65,6 +65,8 @@ export class Home {
       },
     });
     $('#hero-tag').textContent = TAGLINES[Math.floor(Math.random() * TAGLINES.length)];
+    // Signing in (or the account becoming known) may reveal a game played from another browser.
+    account.onChange(() => { if (this.subs) this.loadActive(); });
     const created = (mode, r) => this.created(mode, r);
     $('#btn-create-game').onclick = () => this.setup.open('online', { onCreated: created });
     $('#btn-challenge-friend').onclick = () => this.setup.open('friend', { onCreated: created });
@@ -169,11 +171,27 @@ export class Home {
   async loadActive() {
     const me = await pid;
     const { data } = await sb().from('active_players').select('*').eq('player', me);
-    this.setIngame(data && data[0], { fresh: true });
+    if (data && data[0]) return this.setIngame(data[0], { fresh: true });
+    this.setIngame(await this.accountGame());
+  }
+
+  /**
+   * Signed in: the account's live game when another browser of it holds the seat (opening the
+   * game here takes it over), as an active_players row; else null.
+   */
+  async accountGame() {
+    if (!account.profile) return null;
+    try {
+      const r = await query('account_game');
+      return r && r.id ? { game_id: r.id, role: r.role } : null;
+    } catch (e) {
+      return null;
+    }
   }
 
   onActive(p) {
-    if (p.eventType === 'DELETE') this.setIngame(null);
+    // Gone from this browser: the game may have moved to another browser of the account.
+    if (p.eventType === 'DELETE') this.loadActive();
     else this.setIngame(p.new, { fresh: p.eventType === 'INSERT' });
   }
 
