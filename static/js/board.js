@@ -1291,6 +1291,7 @@ export class MultiverseView {
     if (this.marks.squares.has(key)) this.marks.squares.delete(key);
     else this.marks.squares.set(key, { l: sq.l, v: sq.v, x: sq.x, y: sq.y });
     this.redraw();
+    this.marksChanged();
   }
 
   /** Toggle the arrow from square `a` to square `b`. */
@@ -1299,6 +1300,28 @@ export class MultiverseView {
     if (this.marks.arrows.has(key)) this.marks.arrows.delete(key);
     else this.marks.arrows.set(key, { from: { l: a.l, v: a.v, x: a.x, y: a.y }, to: { l: b.l, v: b.v, x: b.x, y: b.y } });
     this.redraw();
+    this.marksChanged();
+  }
+
+  /** The markers drawn, as plain data ({squares: [...], arrows: [...]}): what a stream shows. */
+  getMarks() {
+    return { squares: [...this.marks.squares.values()], arrows: [...this.marks.arrows.values()] };
+  }
+
+  /** Show markers drawn elsewhere (the stream overlay draws the caster's). */
+  setMarks(m) {
+    this.marks.squares.clear();
+    this.marks.arrows.clear();
+    for (const s of (m && m.squares) || []) this.marks.squares.set(`${s.l},${s.v},${s.x},${s.y}`, s);
+    for (const a of (m && m.arrows) || []) {
+      this.marks.arrows.set(`${a.from.l},${a.from.v},${a.from.x},${a.from.y}>${a.to.l},${a.to.v},${a.to.x},${a.to.y}`, a);
+    }
+    this.redraw();
+  }
+
+  /** Tell `onMarks` (a page casting to a stream) that the markers changed. */
+  marksChanged() {
+    if (this.onMarks) this.onMarks(this.getMarks());
   }
 
   /** Whether any marker is drawn (or an arrow is awaiting its end). */
@@ -1308,11 +1331,13 @@ export class MultiverseView {
 
   /** Remove every marker (a click, a move played, a new game). */
   clearMarks() {
+    const had = this.marks.squares.size > 0 || this.marks.arrows.size > 0;
     this.marks.squares.clear();
     this.marks.arrows.clear();
     this.pendingArrow = null;
     this.markDrag = null;
     this.redraw();
+    if (had) this.marksChanged();
   }
 
   /** An arrow between squares; jumps between boards bend so they clear the boards between. */

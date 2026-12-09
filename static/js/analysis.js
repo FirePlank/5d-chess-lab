@@ -1358,6 +1358,7 @@ export class Analysis {
       const room = store('castRoom');
       if (!validRoom(room)) return this.renderCast();
       this.cast = new CastLink(room, 'source', (m) => { if (m.type === 'hello') this.castSend(true); });
+      this.board.onMarks = (m) => { if (this.cast) this.cast.send('marks', { src: 'analysis', ...m }); };
       this.cast.onSync = () => this.castSend(true);
       this.bindCastCamera();
       toast(`Casting this board to the stream (room ${room})`);
@@ -1424,6 +1425,7 @@ export class Analysis {
         c.send('position', this.castPos);
       }
       if (force && this.castCam) c.send('camera', { ...this.castCam, src: 'analysis', user: false });
+      if (force) c.send('marks', { src: 'analysis', ...this.board.getMarks() });
       const info = this.engineOn && !this.suppressed ? this.cache.get(this.cur) : null;
       const ek = key + '|' + (info ? `${info.depth}|${fmtScore(info)}|${(info.lines || [info]).map((l) => l && l.pv).join('|')}` : '-');
       if (force || ek !== this.castEngKey) {

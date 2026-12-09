@@ -6,12 +6,15 @@ import { MultiverseView } from './board.js';
 import { preview } from './mini-boards.js';
 import { CastLink, validRoom, defaultCastState, mergeState } from './cast.js';
 import { fmtScore, winChance, fmtClock, el, $, $$ } from './util.js';
+import { sounds } from './sound.js';
 
 const params = new URLSearchParams(location.search);
 const room = params.get('room');
 // `&scene=game` (and so on) pins this overlay to one scene, whatever the panel shows: a mockup,
 // or an OBS source per scene.
 const pinnedScene = params.get('scene');
+// The control panel's preview: silent (the stream's sound comes from OBS's overlay alone).
+const isPreview = params.get('preview') === '1';
 const stage = $('#stage');
 
 let state = defaultCastState();
@@ -25,6 +28,10 @@ let cameraMode = null;
 // game) and 'analysis' (the Analysis board casting): {x, y, s, w, h}.
 const cams = {};
 const freeCam = () => cams[state.source === 'analysis' ? 'analysis' : 'studio'] || null;
+// The caster's arrows and squares, by the board they were drawn on: the Analysis board, or the
+// control panel's studio board (over the followed game or its variation).
+const marks = {};
+const shownMarks = () => (state.show.marks ? marks[state.source === 'analysis' ? 'analysis' : 'studio'] : null) || null;
 
 // ---------------------------------------------------------------- stage
 function fitStage() {
@@ -78,6 +85,7 @@ const whiteBetter = (s) => !!s && (s.mate != null ? s.mate > 0 : (s.cp || 0) >= 
 
 // ---------------------------------------------------------------- state
 function applyState() {
+  board.setMarks(shownMarks());
   const s = state;
   const root = document.documentElement;
   root.style.setProperty('--accent', s.event.accent || '#3692e7');
@@ -514,13 +522,47 @@ function drawBg(now) {
 requestAnimationFrame(drawBg);
 
 // ---------------------------------------------------------------- the room
+// ---------------------------------------------------------------- sound
+/**
+ * The board's sounds for the stream: an action played forward on the board the stream shows (a
+ * move, a capture; the game's end after it). Jumps (back, to another line, a source switch) and
+ * packets sent again are silent. The Analysis board's own page plays its sounds, so by default
+ * ('auto') they are left to it; the control panel's studio board and a followed online game
+ * play none, so the overlay plays theirs.
+ */
+function soundOn(src) {
+  if (isPreview || state.sound === 'off') return false;
+  return state.sound === 'all' || src !== 'analysis';
+}
+
+function playSounds(prev, p) {
+  if (!prev || !p.last || p.ply !== prev.ply + 1 || p.key === prev.key) return;
+  const before = p.recent.length >= 2 ? p.recent[p.recent.length - 2] : null;
+  const same = (a, b) => (!a && !b) || (a && b && a.num === b.num && a.black === b.black && a.text === b.text);
+  // One step forward along the same line (not a jump to a sibling of the same length).
+  if (prev.ply > 0 && !same(before, prev.last)) return;
+  sounds.action(p.last.text, { check: false });
+  if (p.status && !prev.status) sounds.play('end', { delay: 0.18, volume: 0.8 });
+}
+
+if (!isPreview) {
+  sounds.init();
+  // OBS's browser plays sound without a click; elsewhere the first click unlocks it.
+  sounds.unlock();
+}
+
 function onMessage(m) {
   if (m.type === 'state') {
     state = mergeState(defaultCastState(), m.data);
     applyState();
+  } else if (m.type === 'marks' && m.data && m.data.src) {
+    marks[m.data.src === 'analysis' ? 'analysis' : 'studio'] = m.data;
+    board.setMarks(shownMarks());
   } else if (m.type === 'position' && m.data && m.data.src) {
     const was = activeSrc();
+    const prev = positions[m.data.src];
     positions[m.data.src] = m.data;
+    if (m.data.src === was && activeSrc() === was && soundOn(m.data.src)) playSounds(prev, m.data);
     if (activeSrc() !== was) applyState();
     else if (m.data.src === activeSrc()) { renderPosition(); renderEngine(); }
     else if (m.data.src === state.source) renderLive(position()); // the game went on under a variation

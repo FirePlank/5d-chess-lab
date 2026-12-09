@@ -10,7 +10,9 @@
 // Message types: `hello` (an overlay or panel opened: everyone answers with what they hold),
 // `state` (the producer's settings: scene, players, toggles; whole each time), `position` (the
 // board and the recent actions, from a source), `engine` (evaluation and the top lines, from a
-// source), `clock` (both clocks and which one runs, from the producer or an online game).
+// source), `clock` (both clocks and which one runs, from the producer or an online game),
+// `marks` (the arrows and squares the caster drew: from the Analysis board, src 'analysis', or
+// the control panel's studio board, src 'studio').
 import { live } from './net.js';
 import { moveText } from './notation.js';
 import { parseLan, store } from './util.js';
@@ -100,7 +102,10 @@ export function defaultCastState() {
     white: player('White'),
     black: player('Black'),
     casters: [{ name: '', handle: '' }, { name: '', handle: '' }],
-    show: { engine: true, evalBar: true, lines: 3, arrows: true, clocks: true, cams: true, camHoles: false, ticker: true },
+    show: { engine: true, evalBar: true, lines: 3, arrows: true, clocks: true, cams: true, camHoles: false, ticker: true, marks: true },
+    // Board sounds the overlay plays (OBS hears them): 'auto' all but the Analysis board's (its
+    // own page plays those, and OBS usually captures that browser), 'all', or 'off'.
+    sound: 'auto',
     camera: { mode: 'present', flip: false, nonce: 0, action: null },
     ticker: '',
     starting: { headline: 'Starting soon', until: 0 },

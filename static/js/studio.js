@@ -27,6 +27,8 @@ export class Studio {
     this.hooks = hooks;
     this.board = new MultiverseView($('#board'));
     this.input = new MoveInput(this.board);
+    // The arrows and squares drawn here (right click) show on the stream.
+    this.board.onMarks = (m) => this.hooks.send('marks', { src: 'studio', ...m });
     this.rules = null;
     this.tree = null;
     this.node = 0;
@@ -151,6 +153,7 @@ export class Studio {
       if (this.engPacket) this.hooks.send('engine', this.engPacket);
     }
     if (this.camera && this.hooks.camera().mode === 'free') this.hooks.send('camera', this.camera);
+    this.hooks.send('marks', { src: 'studio', ...this.board.getMarks() });
   }
 
   // ---------------------------------------------------------------- Kairos on the variation
