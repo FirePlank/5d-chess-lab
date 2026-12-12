@@ -10,6 +10,7 @@ import { Rules, Engine, parseInfo, defaultEngineSettings } from './kairos.js';
 import { sb, live, syncClock, serverNow, query } from './net.js';
 import * as fairplay from './fairplay.js';
 import { Studio } from './studio.js';
+import { EngineSwitch, externalEngines, engineChoice, setEngineChoice, onEngineChoice } from './external-engine.js';
 import { $, $$, el, toast, store, fmtScore, fmtClock } from './util.js';
 
 // ---------------------------------------------------------------- room and state
@@ -248,11 +249,60 @@ function renderSourceStatus() {
   s.textContent = `Receiving the Analysis board · move ${p.next ? p.next.num : p.turn},${p.toMove === 'w' ? 'White' : 'Black'} to move` + (p.last ? ` · last ${p.last.text}` : '') + ` · ${t}`;
 }
 
+// ---------------------------------------------------------------- the engine choice
+let shared = null;
+
+function renderEnginePick() {
+  const pick = $('#engine-pick');
+  const choice = engineChoice();
+  pick.replaceChildren(
+    el('option', { value: 'browser', text: 'Kairos in the browser' }),
+    ...externalEngines().map((e) => el('option', { value: e.id, text: e.name })),
+  );
+  pick.value = choice;
+  const chosen = shared && shared.chosen;
+  const st = $('#engine-state');
+  if (choice === 'browser' || !chosen) {
+    st.replaceChildren();
+    st.className = 'engine-state';
+  } else if (chosen.online) {
+    st.replaceChildren(el('i', { class: 'native-tag', text: 'Native' }), ` ${chosen.threads} threads`);
+    st.className = 'engine-state ok';
+    st.title = 'Kairos runs natively on the desktop app: every core and the CPU\'s own instructions';
+  } else {
+    st.textContent = 'App not running · browser engine meanwhile';
+    st.className = 'engine-state warn';
+    st.title = 'Open the 5D Chess Lab Engine app; the panel switches to it as soon as it connects';
+  }
+  $('#engine-help').classList.toggle('hidden', externalEngines().length > 0);
+}
+
+/** The engine changed: the followed game's position is searched again with it. */
+function engineSwitched() {
+  follow.pvSet = null;
+  if (follow.id && follow.view && follow.engine && !follow.finished) startSearch();
+}
+
+function initEnginePick() {
+  $('#engine-pick').onchange = () => setEngineChoice($('#engine-pick').value);
+  onEngineChoice(() => { renderEnginePick(); if (!shared) sharedEngine(); });
+  renderEnginePick();
+  // An external engine joins its channel now, so the panel shows whether the app is running.
+  if (engineChoice() !== 'browser') sharedEngine().then((e) => e.start());
+}
+
+function engineName() {
+  const ext = shared && shared.external;
+  return ext ? ext.info.name : 'Kairos in the browser';
+}
+
 function renderEngineLine() {
   const e = state.source === 'online' ? follow.engPacket : analysis.eng;
   const box = $('#engine-line');
   if (!e || !e.score) { box.textContent = ''; return; }
-  box.replaceChildren('Kairos ', el('b', { text: fmtScore(e.score) }), ` · depth ${e.depth}`,
+  const native = state.source === 'online' ? !!(shared && shared.external) : !!e.native;
+  box.replaceChildren(...(native ? [el('i', { class: 'native-tag', text: 'Native' }), ' '] : []),
+    state.source === 'online' ? engineName() + ' ' : 'Analysis board ', el('b', { text: fmtScore(e.score) }), ` · depth ${e.depth}`,
     e.lines[0] ? ` · best ${e.lines[0].moves[0] || ''}` : '', state.show.engine ? '' : ' · hidden on stream');
 }
 
@@ -560,8 +610,17 @@ function sharedEngine() {
   if (!engineP) {
     engineP = Promise.resolve().then(() => {
       const def = defaultEngineSettings();
-      const e = new Engine({ threads: def.threads, hashMb: 128 });
-      e.on((m) => { if (!(studio && studio.onEngine(m))) onEngine(m); });
+      // The browser's engine, or the external engine chosen here or on the Analysis board.
+      const e = new EngineSwitch(new Engine({ threads: def.threads, hashMb: 128 }), { fallback: true });
+      e.on((m) => {
+        if (m.type === 'status' || m.type === 'switch') {
+          renderEnginePick();
+          if (m.type === 'switch') engineSwitched();
+          return;
+        }
+        if (!(studio && studio.onEngine(m))) onEngine(m);
+      });
+      shared = e;
       return e;
     });
   }
@@ -626,3 +685,5 @@ $('#follow-id').value = store('castFollow') || '';
 startStudio();
 renderControls();
 connect();
+
+initEnginePick();

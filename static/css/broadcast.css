@@ -105,6 +105,12 @@ input.num { width: 76px; }
 .status.ok { color: var(--good); }
 .status.err { color: var(--bad); }
 .engine-line { margin-top: 10px; font-size: 13px; color: var(--muted); }
+.engine-pick label { font-size: 13px; color: var(--muted); font-weight: 600; }
+.engine-pick select { flex: 1; }
+.engine-state { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.engine-state.ok { color: var(--good, #629924); }
+.engine-state.warn { color: #c68a32; }
+.native-tag { font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #7fbf3a; border: 1px solid currentColor; border-radius: 3px; padding: 1px 5px; vertical-align: 1px; }
 .engine-line b { color: var(--text); }
 
 .players-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
