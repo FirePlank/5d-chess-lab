@@ -51,17 +51,23 @@ track their own presence under the key `page-<sid>`.
 - `depth` and `nodes` may be null. `movetime` is in milliseconds; pages send a day, so the
   depth ends the search.
 - `threads` and `hash` are what the page wants, within the limits from pairing.
+- Games against Kairos add `skillLevel` (1 to 8), `book` (play opening theory) and, on a clock,
+  `timeLeft`, `increment`, `delay` and `delayPerTimeline` in milliseconds with `movetime` null.
+  The engine then manages its own time, as with 5DUCI's `wtime`/`winc`/`wdelay`/`wtldelay`.
+  Pages take 400 ms off `timeLeft` for the relay. Pages send these only to a provider whose
+  `status` has `proto` 2 or more.
 
 ## Messages from the provider
 
 ```js
-{ t: 'status', role: 'provider', name, engine, maxThreads, maxHash, busy }
+{ t: 'status', role: 'provider', name, engine, app, proto, maxThreads, maxHash, busy }
 { t: 'info', sid, id, lines }
 { t: 'done', sid, id, bestmove }
 { t: 'error', sid, id, message }
 ```
 
-- Answer `hello` with `status`, and send it again when the limits change.
+- Answer `hello` with `status`, and send it again when the limits change. `proto` is 2 for a
+  provider that plays games (above), 1 or missing for analysis only.
 - `lines` are 5DUCI info lines without the leading `info`, as Kairos writes them. Pages read the
   lines that have a `pv`. Send at most a few `info` messages a second. When lines pile up,
   keep the last complete MultiPV set and anything after it.
@@ -69,3 +75,11 @@ track their own presence under the key `page-<sid>`.
 
 The provider runs one search at a time. A `go` from any page stops the running search. That
 search ends with its own `done`, and the new search starts after it.
+
+## Games
+
+The game options' **Desktop engine** switch (shown once a browser is paired, on by default)
+makes the desktop app play the browser's games against Kairos. When the app is not running, or
+is older than 1.1, the browser's engine plays. If the app goes away during Kairos's turn, the
+browser's engine searches the move again. The desktop engine takes over again from the next
+search once the app is back.

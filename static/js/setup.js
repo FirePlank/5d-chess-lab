@@ -8,6 +8,7 @@ import { VariantPicker } from './variant-picker.js';
 import { edge, report } from './net.js';
 import { MINUTES, INCREMENTS, TL_DELAYS, PRESETS, tcLabel } from './tc.js';
 import { account } from './account.js';
+import { nativePlay, setNativePlay } from './external-engine.js';
 import { $, $$, el, store, toast } from './util.js';
 
 /** The variants rated games are played in (the server's private.rated_variant). */
@@ -53,6 +54,8 @@ export class GameSetup {
         el('span', { text: level }));
     }));
     $('#setup-book').onchange = () => { this.o.book = $('#setup-book').checked; this.save(); };
+    $('#setup-native').onchange = () => { setNativePlay($('#setup-native').checked); this.render(); };
+    app.playEngine.on((m) => { if ((m.type === 'status' || m.type === 'switch') && this.dialog.open) this.render(); });
     $('#setup-rated').onchange = () => { this.o.rated = $('#setup-rated').checked; this.save(); };
     account.onChange(() => { if (this.dialog.open) this.render(); });
     $('#setup-close').onclick = () => this.dialog.close();
@@ -87,6 +90,7 @@ export class GameSetup {
     $$('#setup-side button').forEach((b) => b.classList.toggle('on', b.dataset.v === this.o.side));
     $$('#setup-level input').forEach((i) => { i.checked = +i.value === this.o.level; });
     $('#setup-book').checked = this.o.book !== false;
+    this.renderNative();
     const computer = this.mode === 'computer';
     $$('.setup-computer').forEach((n) => n.classList.toggle('hidden', !computer));
     $$('.setup-human').forEach((n) => n.classList.toggle('hidden', computer));
@@ -143,7 +147,9 @@ export class GameSetup {
       let r;
       if (this.mode === 'computer') {
         const build = this.app.build && this.app.build.engine ? this.app.build.engine.sha.slice(0, 7) : 'local';
-        r = await edge('create_engine_game', { ...body, level: this.o.level, book: this.o.book !== false, version: build });
+        const ext = this.nativeEngine();
+        const version = ext ? `${ext.provider.engine || 'Kairos'} desktop`.slice(0, 40) : build;
+        r = await edge('create_engine_game', { ...body, level: this.o.level, book: this.o.book !== false, version });
       } else {
         r = await edge('create_seek', { ...body, private: this.mode !== 'online', rated: this.rated(),
           to_user: this.mode === 'challenge' ? this.target.user_id : undefined });
@@ -159,5 +165,28 @@ export class GameSetup {
       btn.disabled = false;
     }
   }
-}
 
+  /** The desktop engine that would play a game started now, if any. */
+  nativeEngine() {
+    const e = this.app.playEngine.chosen;
+    return e && nativePlay() && e.online && e.canPlay ? e : null;
+  }
+
+  /**
+   * The desktop engine switch, beside the opening book: shown once this browser is paired with
+   * the desktop app (the analysis board's engine settings), and on by default. Kairos on the
+   * user's own computer searches faster than the browser's, so it is stronger at every level.
+   */
+  renderNative() {
+    const e = this.app.playEngine.chosen;
+    $('#setup-native-row').classList.toggle('hidden', !e);
+    if (!e) return;
+    const on = nativePlay();
+    $('#setup-native').checked = on;
+    const why = !on ? null : !e.online ? 'The desktop app is not running: the browser engine plays until it is'
+      : !e.canPlay ? 'Update the desktop app to play against it (version 1.1 or newer)'
+        : null;
+    $('#setup-native-tag').classList.toggle('off', !on || !!why);
+    $('#setup-native-row').title = why || `Play against ${e.info.name}: Kairos on your computer through the 5D Chess Lab Engine app, instead of the browser engine`;
+  }
+}

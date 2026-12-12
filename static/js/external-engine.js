@@ -7,11 +7,12 @@
 // secret the app made; the app hands it over in a pairing link (#/analysis?engine=<id>&...), and
 // this browser keeps its engines in localStorage. The app's presence on the channel says it is
 // running; messages (broadcast event `m`) are, from a page:
-//   {t: 'go', sid, id, position, depth, movetime, multiPv, threads, hash, newGame}
+//   {t: 'go', sid, id, position, depth, movetime, multiPv, threads, hash, newGame,
+//    timeLeft?, increment?, delay?, delayPerTimeline?, skillLevel?, book?}   (a game: app proto 2)
 //   {t: 'stop', sid, id}
 //   {t: 'hello', sid}                  (asks the app for its `status`)
 // and from the app:
-//   {t: 'status', name, version, maxThreads, maxHash, busy}
+//   {t: 'status', name, engine, app, proto, maxThreads, maxHash, busy}
 //   {t: 'info', sid, id, lines}        (5DUCI info lines, as the browser engine sends them)
 //   {t: 'done', sid, id, bestmove}
 //   {t: 'error', sid, id, message}
@@ -20,6 +21,21 @@
 import { live } from './net.js';
 import { gameElsewhere, enginePaused } from './fairplay.js';
 import { store } from './util.js';
+
+/**
+ * The time a move of a game spends between the desktop app and this page (the relay both
+ * ways): taken off the engine's clock, so it never loses on time to the network.
+ */
+const RELAY_MARGIN_MS = 400;
+
+/** Play games against the desktop engine (the game options' Desktop engine switch). */
+export function nativePlay() { return store('nativePlay') !== false; }
+const nativeListeners = new Set();
+export function setNativePlay(on) {
+  store('nativePlay', !!on);
+  for (const fn of nativeListeners) fn(!!on);
+}
+export function onNativePlay(fn) { nativeListeners.add(fn); return () => nativeListeners.delete(fn); }
 
 /** Where people get the desktop app. */
 export const APP_URL = 'https://github.com/FirePlank/5d-chess-lab-engine/releases/latest';
@@ -124,6 +140,8 @@ export class ExternalEngine {
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   emit(ev) { for (const fn of this.listeners) fn(ev); }
   get threadsActive() { return this.threads; }
+  /** The app plays games (a clock, strength levels and the book): version 1.1 on. */
+  get canPlay() { return Number(this.provider && this.provider.proto) >= 2; }
 
   /** Join the engine's channel. Resolves at once; `online` says whether the app is there. */
   start() {
@@ -203,7 +221,7 @@ export class ExternalEngine {
     store('externalEngineSettings', all);
   }
 
-  async search({ position, movetime = 86_400_000, depth, nodes, newGame = false, multiPV }) {
+  async search({ position, movetime = 86_400_000, depth, nodes, newGame = false, multiPV, timeLeft, increment, delay, delayPerTimeline, book, skillLevel }) {
     const id = ++this.reqId;
     await this.start();
     if (id !== this.reqId) return id;
@@ -218,6 +236,12 @@ export class ExternalEngine {
     this.lastPosition = position;
     const go = { t: 'go', sid: this.sid, id, position, depth: depth ?? null, movetime, nodes: nodes ?? null,
       multiPv: multiPV || 1, threads: this.threads, hash: this.hashMb, newGame: !!newGame };
+    if (timeLeft != null) {
+      Object.assign(go, { movetime: null, timeLeft: Math.max(50, Math.round(timeLeft) - RELAY_MARGIN_MS),
+        increment: increment || 0, delay: delay || 0, delayPerTimeline: delayPerTimeline || 0 });
+    } else if (movetime == null) go.movetime = 86_400_000;
+    if (skillLevel != null) go.skillLevel = skillLevel;
+    if (book != null) go.book = !!book;
     this.lastGo = go;
     if (this.online) { this.pending = null; this.send(go); } else this.pending = go;
     return id;
@@ -241,6 +265,13 @@ export class ExternalEngine {
   }
 }
 
+const engines = new Map();
+function sharedEngine(info) {
+  let e = engines.get(info.id);
+  if (!e) { e = new ExternalEngine(info); engines.set(info.id, e); }
+  return e;
+}
+
 /**
  * The engine a page analyses with: the browser's own (`browser`, shared with Play) or the
  * external engine chosen in the engine settings, switched under the same interface. Events
@@ -249,13 +280,17 @@ export class ExternalEngine {
  * running, and the desktop engine takes over as soon as it is.
  */
 export class EngineSwitch {
-  constructor(browser, { fallback = false } = {}) {
+  constructor(browser, { fallback = false, play = false } = {}) {
     this.browser = browser;
     this.fallback = fallback;
+    // Games: the desktop engine plays only while it is on (nativePlay), running and new enough;
+    // the browser's otherwise, and a switch back to the desktop waits for the next search.
+    this.play = play;
     this.listeners = new Set();
     this.externals = new Map();
     this.chosen = null; // the external engine chosen, if any
     this.browser.on((m) => { if (this.cur === this.browser) this.emit(m); });
+    if (play) onNativePlay(() => this.select(engineChoice()));
     this.cur = this.browser;
     this.select(engineChoice());
     onEngineChoice((c) => this.select(c));
@@ -265,12 +300,16 @@ export class EngineSwitch {
 
   /** Use engine `choice` ('browser' or an external engine's id). */
   select(choice) {
-    const info = choice !== 'browser' && externalEngines().find((e) => e.id === choice);
+    const all = externalEngines();
+    // Games use the paired desktop app even when the analysis board is set to the browser's.
+    const info = all.find((e) => e.id === choice) || (this.play ? all[0] : null);
     let ext = null;
     if (info) {
       ext = this.externals.get(info.id);
       if (!ext) {
-        const e = new ExternalEngine(info);
+        // One connection per desktop app in this page (a realtime channel's name is unique),
+        // shared as the browser's engine is between the analysis board and games.
+        const e = sharedEngine(info);
         e.on((m) => {
           if (m.type === 'status') {
             if (this.chosen === e) { this.route(); this.emit(m); }
@@ -281,16 +320,25 @@ export class EngineSwitch {
         this.externals.set(info.id, e);
         ext = e;
       }
-      ext.start();
+      if (!this.play || nativePlay()) ext.start();
     }
     this.chosen = ext;
     this.route();
   }
 
+  /** The desktop engine may take over now (games: it is on, running and plays games). */
+  usable(e) {
+    if (!e) return false;
+    if (this.play) return nativePlay() && e.online && e.canPlay;
+    return !this.fallback || e.online;
+  }
+
   /** Point at the engine to use now. */
-  route() {
-    const next = this.chosen && (!this.fallback || this.chosen.online) ? this.chosen : this.browser;
+  route(searching = false) {
+    const next = this.usable(this.chosen) ? this.chosen : this.browser;
     if (next === this.cur) return;
+    // A game's search on the browser engine finishes there; the desktop takes the next one.
+    if (this.play && !searching && next.external && this.cur.busy) return;
     this.cur.stop();
     this.cur = next;
     this.emit({ type: 'switch', external: !!next.external });
@@ -307,7 +355,10 @@ export class EngineSwitch {
   get threadsActive() { return this.cur.threadsActive; }
   get lastPosition() { return this.cur.lastPosition; }
   start() { return this.cur.start(); }
-  search(opts) { return this.cur.search(opts); }
+  search(opts) {
+    if (this.play) this.route(true);
+    return this.cur.search(opts);
+  }
   stop() { this.cur.stop(); }
   configure(s) { this.cur.configure(s); }
   restart() { this.cur.restart(); }

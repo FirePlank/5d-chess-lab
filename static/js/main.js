@@ -6,6 +6,7 @@ import { sounds } from './sound.js';
 import { bindCameraKeys } from './camera-keys.js';
 import { bindSiteNav } from './site-nav.js';
 import { Engine, defaultEngineSettings } from './kairos.js';
+import { EngineSwitch } from './external-engine.js';
 import { Analysis } from './analysis.js';
 import { Play } from './play.js';
 import { Openings } from './openings.js';
@@ -43,6 +44,9 @@ const app = {
   server: null,
 };
 app.engine.on((m) => { if (m.type === 'crash') reportCrash(m); });
+// Games against Kairos: the desktop app's engine when it is on and running (the game options'
+// Desktop engine switch), the browser's otherwise.
+app.playEngine = new EngineSwitch(app.engine, { fallback: true, play: true });
 
 async function serverInfo() {
   try {
