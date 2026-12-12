@@ -70,7 +70,7 @@ export class OnlineGame {
     this.app = app;
     this.board = app.board;
     this.input = app.input;
-    this.engine = app.engine;
+    this.engine = app.playEngine;
     this.source = {
       mode: 'play',
       rules: null,
@@ -769,6 +769,16 @@ export class OnlineGame {
   }
 
   async onEngine(m) {
+    // The desktop app went away mid-search (or came back): search again on the engine now in use.
+    if (m.type === 'switch') {
+      if (this.searchId != null) {
+        this.searchId = null;
+        this.searchFor = null;
+        this.maybeThink();
+      }
+      if (this.row) this.render();
+      return;
+    }
     if (this.searchId == null || m.id !== this.searchId) return;
     if (m.type === 'error') return this.engineFailed(new Error(m.message));
     if (m.type !== 'done') return;
@@ -1197,6 +1207,10 @@ export class OnlineGame {
     for (const [pos, side] of this.bars()) {
       const nameEl = $(`#og-${pos}-name`);
       nameEl.textContent = this.name(side) || (f ? (side === 1 ? f.white_name : f.black_name) : '');
+      // Kairos running on the desktop app (the game options' Desktop engine switch).
+      if (r && r.engine_color === side && this.engine.external) {
+        nameEl.append(' ', el('i', { class: 'engine-tech', text: 'Native', title: `${this.engine.external.info.name}: Kairos on your computer` }));
+      }
       const user = (r || f) && (side === 1 ? (r || f).white_user : (r || f).black_user);
       if (user) nameEl.href = profileHref(user); else nameEl.removeAttribute('href');
       const diff = (r || f) && (side === 1 ? (r || f).white_diff : (r || f).black_diff);

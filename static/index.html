@@ -1027,9 +1027,16 @@
       <span class="muted setup-rated-note" id="setup-rated-note"></span>
     </div>
     <fieldset class="field skill-field setup-computer"><legend>Strength</legend><div class="skill-pick" id="setup-level"></div></fieldset>
-    <div class="field book-row setup-computer" title="Play known opening theory when available">
-      <label class="switch"><input type="checkbox" id="setup-book" checked aria-label="Opening book"><span></span></label>
-      <span>Opening book</span>
+    <div class="toggle-pair setup-computer">
+      <div class="field book-row" title="Play known opening theory when available">
+        <label class="switch"><input type="checkbox" id="setup-book" checked aria-label="Opening book"><span></span></label>
+        <span>Opening book</span>
+      </div>
+      <div class="field book-row hidden" id="setup-native-row">
+        <label class="switch"><input type="checkbox" id="setup-native" aria-label="Desktop engine"><span></span></label>
+        <span>Desktop engine</span>
+        <i class="engine-tech" id="setup-native-tag">Native</i>
+      </div>
     </div>
     <p class="setup-error hidden" id="setup-error"></p>
     <div class="modal-actions">
