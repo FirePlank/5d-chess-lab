@@ -14,6 +14,7 @@ import { getGame, saveGame, putGame, recordLine } from './history.js';
 import { $, $$, el, toast, fmtScore, fmtNodes, winChance, recordScore, parseLan, store, confirmDialog, onWindow } from './util.js';
 import * as fairplay from './fairplay.js';
 import { CastLink, validRoom, positionPacket, enginePacket } from './cast.js';
+import { EngineSwitch, externalEngines, engineChoice, setEngineChoice, removeEngine, addEngine, engineFromParams, APP_URL } from './external-engine.js';
 import { Review, LEVELS, LEVEL, CHUNK, reviewKey, loadReview, saveReview, nodesFor, reviewEngines } from './review.js';
 import { summarize, LAPSES, LAPSE, judgmentText } from './review-stats.js';
 
@@ -51,7 +52,8 @@ export class Analysis {
     this.app = app;
     this.board = app.board;
     this.input = app.input;
-    this.engine = app.engine;
+    // The browser's engine (shared with Play) or an external one on the desktop app.
+    this.engine = new EngineSwitch(app.engine);
     this.tree = null;
     this.meta = null;
     this.cur = 0;
@@ -112,6 +114,7 @@ export class Analysis {
     this.suppressed = this.engineOn && this.playing();
     this.input.attach(this.source);
     this.castFromLink(params);
+    this.engineFromLink(params);
     this.board.setOverlay({ readonly: false });
     this.applyFlip();
     if (params.get('online')) {
@@ -773,7 +776,13 @@ export class Analysis {
   }
 
   onEngine(m) {
-    if (m.type === 'ready') return this.renderEngine();
+    if (m.type === 'ready' || m.type === 'status') return this.renderEngine();
+    if (m.type === 'switch') {
+      this.syncEngineSettings();
+      this.renderEngine();
+      if (this.engineOn) this.restartEngine({ restart: true });
+      return;
+    }
     const s = this.searching;
     if (!s || (s.id != null && m.id !== s.id)) return;
     if (m.type === 'info') {
@@ -845,8 +854,17 @@ export class Analysis {
     this.castSoon();
     const card = $('#engine-card');
     $('#engine-toggle').checked = this.engineOn && !this.suppressed;
-    const n = this.engine.ready ? this.engine.threadsActive : threadsSupported ? this.engine.threads : 1;
-    $('#engine-where').textContent = `· ${n} thread${n > 1 ? 's' : ''}`;
+    const ext = this.engine.external;
+    const n = ext ? ext.threads : this.engine.ready ? this.engine.threadsActive : threadsSupported ? this.engine.threads : 1;
+    // The engine itself ("Kairos 2.0.0", as the app reports it) and, on hover, whose computer.
+    $('#engine-name').textContent = ext ? (ext.provider && ext.provider.engine) || 'Kairos' : 'Kairos';
+    $('#engine-name').parentElement.title = ext ? `${ext.info.name}: the 5D Chess Lab Engine app` : '';
+    $('#engine-tech').classList.toggle('hidden', !ext);
+    $('#engine-tech').classList.toggle('off', !!ext && !ext.online);
+    $('#engine-tech').title = ext ? (ext.online ? 'Running natively on your computer (5D Chess Lab Engine)' : 'The desktop app is not running') : '';
+    // The desktop engine's badge says enough there; its threads are in the tooltip.
+    $('#engine-where').textContent = ext ? '' : `· ${n} thread${n > 1 ? 's' : ''}`;
+    if (ext) $('#engine-name').parentElement.title += ` (${n} thread${n > 1 ? 's' : ''})`;
     const info = this.cache.get(this.cur);
     const s = this.searching;
     const running = this.engineOn && s && s.node === this.cur && !s.finished;
@@ -858,6 +876,7 @@ export class Analysis {
     else if (this.engineOn && this.reviewRunning()) stats = 'Paused during the game review';
     else if (!this.engineOn) stats = score && !info ? 'Recorded eval · analysis off (E)' : 'Off · press E to analyse';
     else if (this.view && ['checkmate', 'stalemate', 'exiled-white', 'exiled-black'].includes(this.view.status)) stats = 'Game over';
+    else if (ext && !ext.online) stats = 'Waiting for the desktop app';
     else if (!info) stats = running ? 'Starting…' : 'Waiting';
     else {
       stats = `Depth ${info.depth}/${this.targetDepth()}` + (info.nps ? ` · ${fmtNodes(info.nps)} nodes/s` : '');
@@ -1433,7 +1452,7 @@ export class Analysis {
         const v = this.castPos.view;
         // `off`: the engine is turned off here (the overlay says so instead of waiting for it).
         const off = !(this.engineOn && !this.suppressed);
-        c.send('engine', { ...enginePacket(this.rules, this.cur, info, { src: 'analysis', key: v.position, player: v.player, max: 3 }), off });
+        c.send('engine', { ...enginePacket(this.rules, this.cur, info, { src: 'analysis', key: v.position, player: v.player, max: 3 }), off, native: !!this.engine.external });
       }
     } catch (e) {
       console.warn('cast', e);
@@ -1465,25 +1484,41 @@ export class Analysis {
     lines.value = String(this.lines);
     depth.max = String(MAX_DEPTH);
     depth.value = String(this.depth);
-    const cores = navigator.hardwareConcurrency || 2;
-    threads.max = String(threadsSupported ? Math.max(1, Math.min(16, cores)) : 1);
-    const cur = { threads: this.engine.threads, hashMb: this.engine.hashMb };
-    threads.value = String(cur.threads);
-    hash.value = String(cur.hashMb);
     const show = () => {
       $('#set-threads-v').textContent = threads.value;
       $('#set-depth-v').textContent = depth.value;
       $('#set-lines-v').textContent = lines.value;
-      $('#set-note').textContent = threadsSupported ? '' : 'This page is not cross-origin isolated, so the engine runs on one thread.';
+      $('#set-note').textContent = threadsSupported || this.engine.external ? '' : 'This page is not cross-origin isolated, so the engine runs on one thread.';
     };
-    show();
+    this.showSettings = show;
+    this.syncEngineSettings();
+    const pick = $('#set-engine');
+    pick.onchange = () => {
+      if (pick.value === 'add') {
+        pick.value = engineChoice();
+        this.openEngineDialog();
+        return;
+      }
+      setEngineChoice(pick.value);
+    };
+    $('#set-engine-remove').onclick = async () => {
+      const ext = this.engine.external;
+      if (!ext) return;
+      const ok = await confirmDialog(`Remove ${ext.info.name}?`, { text: 'This browser forgets the engine. To use it again, click Connect in the desktop app.', ok: 'Remove', danger: true });
+      if (!ok) return;
+      removeEngine(ext.info.id);
+      ext.close();
+      this.syncEngineSettings();
+    };
     btn.onclick = () => {
       const open = panel.classList.toggle('hidden') === false;
       btn.setAttribute('aria-expanded', String(open));
     };
     const apply = () => {
       const s = { threads: +threads.value, hashMb: +hash.value, depth: +depth.value, lines: +lines.value };
-      store('engineSettings', s);
+      // Threads and memory belong to the engine in use (the browser's are kept for Play too).
+      if (this.engine.external) store('engineSettings', { ...(store('engineSettings') || {}), depth: s.depth, lines: s.lines });
+      else store('engineSettings', s);
       const linesChanged = s.lines !== this.lines;
       // Raising Lines lets the restarted search's first, shallower lines replace the cache.
       this.allowRegression = s.lines > this.lines;
@@ -1502,6 +1537,57 @@ export class Analysis {
     threads.onchange = apply;
     depth.onchange = apply;
     hash.onchange = apply;
+  }
+
+  /** The engine settings for the engine in use: the engine list, its thread and memory limits. */
+  syncEngineSettings() {
+    const pick = $('#set-engine');
+    const choice = engineChoice();
+    const ext = this.engine.external;
+    pick.replaceChildren(
+      el('option', { value: 'browser', text: 'Kairos in the browser' }),
+      ...externalEngines().map((e) => el('option', { value: e.id, text: e.name })),
+      el('option', { value: 'add', text: 'Add a desktop engine…' }),
+    );
+    pick.value = choice;
+    $('#set-engine-remove').classList.toggle('hidden', !ext);
+    $('#set-engine-row').classList.toggle('solo', !ext);
+    const threads = $('#set-threads'), hash = $('#set-hash');
+    const cores = navigator.hardwareConcurrency || 2;
+    threads.max = String(ext ? ext.info.maxThreads : threadsSupported ? Math.max(1, Math.min(16, cores)) : 1);
+    threads.value = String(this.engine.threads);
+    // Memory: powers of two up to what the engine allows (512 MB in the browser).
+    const maxHash = ext ? ext.info.maxHash : 512;
+    const sizes = [];
+    for (let mb = 16; mb <= maxHash; mb *= 2) sizes.push(mb);
+    hash.replaceChildren(...sizes.map((mb) => el('option', { value: String(mb), text: mb >= 1024 ? `${mb / 1024} GB` : `${mb} MB` })));
+    hash.value = String(sizes.includes(this.engine.hashMb) ? this.engine.hashMb : sizes.filter((x) => x <= this.engine.hashMb).pop() || 16);
+    if (this.showSettings) this.showSettings();
+  }
+
+  openEngineDialog() {
+    $('#engine-app-dl').href = APP_URL;
+    $('#dlg-engine').showModal();
+  }
+
+  /** A pairing link from the desktop app (#/analysis?engine=<id>&name=…&threads=…&hash=…). */
+  async engineFromLink(params) {
+    const e = engineFromParams(params);
+    if (!e) return;
+    history.replaceState(null, '', '#/analysis');
+    const known = externalEngines().find((x) => x.id === e.id);
+    if (!known) {
+      const mem = e.maxHash >= 1024 ? `${Math.round(e.maxHash / 1024)} GB` : `${e.maxHash} MB`;
+      const ok = await confirmDialog(`Add ${e.name}?`, {
+        text: `The 5D Chess Lab Engine app on your computer offers Kairos with up to ${e.maxThreads} threads and ${mem} of memory. Positions you analyse here will be sent to it.`,
+        ok: 'Add engine',
+      });
+      if (!ok) return;
+    }
+    addEngine(e);
+    this.syncEngineSettings();
+    toast(`Analysing with ${e.name}`);
+    if (!this.engineOn) this.setEngine(true);
   }
 
   // ---------------------------------------------------------------- UI wiring

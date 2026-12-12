@@ -310,7 +310,7 @@
             <label class="switch" title="Engine analysis (E)"><input type="checkbox" id="engine-toggle" aria-label="Engine analysis"><span></span></label>
             <div class="ceval-eval" id="engine-eval">-</div>
             <div class="ceval-info">
-              <div class="ceval-name">Kairos <span id="engine-where"></span></div>
+              <div class="ceval-name"><b id="engine-name">Kairos</b> <i class="engine-tech hidden" id="engine-tech">Native</i> <span id="engine-where"></span></div>
               <div class="ceval-stats" id="engine-stats">Off</div>
             </div>
             <button class="icon-btn sm hidden" id="engine-cast" title="Cast to the stream overlay (Broadcast)" aria-label="Cast to the stream overlay" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M2 12a9 9 0 0 1 8 8"/><path d="M2 16a5 5 0 0 1 4 4"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg></button>
@@ -318,6 +318,11 @@
             <button class="icon-btn sm" id="engine-settings-btn" title="Engine settings" aria-label="Engine settings" aria-expanded="false"><svg><use href="#i-gear"/></svg></button>
           </div>
           <div class="ceval-settings hidden" id="engine-settings">
+            <div class="setting engine-pick solo" id="set-engine-row">
+              <span>Engine</span>
+              <select id="set-engine" aria-label="Engine"></select>
+              <button class="icon-btn sm hidden" id="set-engine-remove" title="Remove this engine from this browser" aria-label="Remove this engine"><svg><use href="#i-x"/></svg></button>
+            </div>
             <label class="setting">
               <span>Depth</span>
               <input type="range" id="set-depth" min="1" max="64" step="1">
@@ -927,6 +932,23 @@
 </script>
 
 <!-- ============================== Dialogs -->
+<dialog class="modal engine-dialog" id="dlg-engine">
+  <form method="dialog" class="modal-body">
+    <h2>Analyse with your computer</h2>
+    <p>The engine here runs inside your browser, which limits it to WebAssembly and part of your processor. The <b>5D Chess Lab Engine</b> app runs Kairos natively instead: every core, as much memory as you give it and your CPU's own vector instructions, so it gets deeper in the same time.</p>
+    <ol>
+      <li>Download the app for Windows, macOS or Linux and open it.</li>
+      <li>Click <b>Connect to 5D Chess Lab</b>. Your browser opens this page and adds the engine.</li>
+      <li>Pick it under <i>Engine</i> in the engine settings. It also works on the Broadcast panel.</li>
+    </ol>
+    <p class="muted">Positions you analyse reach the app through 5D Chess Lab's server. The engine stays off while you play an online game, as the browser engine does.</p>
+    <div class="modal-actions">
+      <button class="btn" value="cancel">Close</button>
+      <a class="btn primary" id="engine-app-dl" href="#" target="_blank" rel="noopener">Download the app</a>
+    </div>
+  </form>
+</dialog>
+
 <dialog class="modal" id="dlg-load">
   <form method="dialog" class="modal-body">
     <h2>Load a game</h2>
