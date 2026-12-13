@@ -1,0 +1,286 @@
+// The variant core's standard 2-player 5D (static/js/variants/classic/ruleset.js) against the
+// Kairos engine's rules (its wasm build): random games played by the core, and at every
+// position the boards, the present, the active timelines, which timelines must and may move,
+// every piece's moves from every playable board (also mid-turn), check, mate and stalemate,
+// whether random partial turns may be submitted, that the core's turns are legal for Kairos and
+// that short Kairos engine actions are legal for the core. Half the games are uniform random
+// turns (many timelines), half favour pawn moves and captures (en passant, promotion, mates).
+//
+//   node tests/variants-classic.mjs [seconds=45] [seed]      (DEBUG=1: slow status searches)
+//
+// Coordinates: the core's board index v is 2(T-1) + color (v = 0 is T1 White); Kairos's
+// points are [l, T, x, y] with the board's color implied by whose turn it is.
+import * as R from '../static/js/variants/core/rules.js';
+import { classic } from '../static/js/variants/classic/ruleset.js';
+import { loadCore } from './core.mjs';
+
+const SECONDS = Number(process.argv[2] || 45);
+const SEED = Number(process.argv[3] || 20261213);
+const MAX_TURNS = 24; // turns (half moves) per game of uniform random turns (many timelines)
+const MAX_TURNS_BIASED = 70; // per game of pawn- and capture-loving turns (promotions, mates)
+const STATUS_BUDGET = R.SEARCH_BUDGET; // findLegalTurn nodes for the status test (past it: not compared)
+const KAIROS_ACTION_RATE = 0.15; // positions where a Kairos engine action is played by the core
+const DRAFTS_PER_POSITION = 2; // random partial turns checked for submittability
+
+const k = await loadCore();
+const call = (req) => {
+  const r = k.call(req);
+  if (!r.ok) throw new Error(`${req.cmd}: ${r.error}`);
+  return r;
+};
+
+function mulberry32(a) {
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const random = mulberry32(SEED);
+
+const tOf = (v) => Math.floor(v / 2) + 1;
+const kp = ([l, v, x, y]) => [l, tOf(v), x, y];
+const moveJson = (m) => ({ from: kp(m.from), to: kp(m.to) });
+const key4 = (p) => p.join(',');
+
+/** The core's board as Kairos writes it: ranks 8 to 1, '*' after unmoved kings, rooks, pawns. */
+function fenOf(b) {
+  const rows = [];
+  for (let y = 7; y >= 0; y--) {
+    let row = '', empty = 0;
+    for (let x = 0; x < 8; x++) {
+      const pc = b.sq[y * 8 + x];
+      if (!pc) { empty++; continue; }
+      if (empty) { row += empty; empty = 0; }
+      row += pc.s === 0 ? pc.k.toUpperCase() : pc.k;
+      if (!pc.m && 'kpr'.includes(pc.k)) row += '*';
+    }
+    if (empty) row += empty;
+    rows.push(row);
+  }
+  return rows.join('/');
+}
+
+const stats = { games: 0, positions: 0, drafts: 0, pieces: 0, moves: 0, turns: 0, travels: 0, branches: 0,
+  maxLines: 1, multiLinePositions: 0, checks: 0, mates: 0, stalemates: 0, enPassant: 0, castles: 0, promotions: 0,
+  pawnTimelineDouble: 0, unknownStatus: 0, submitAgree: 0, kairosActions: 0 };
+const diffs = [];
+function diff(kind, detail) {
+  const n = diffs.filter((d) => d.kind === kind).length;
+  diffs.push({ kind, detail });
+  if (n < 3) console.log('DIFF', kind, JSON.stringify(detail));
+}
+
+/** Compare every piece's moves of `seat` from each playable board of `st` with Kairos's targets. */
+function compareMoves(st, seat, node, draft, ctx) {
+  const view = call({ cmd: 'view', node, draft }).view;
+  for (const line of st.lines.values()) {
+    const e = R.lineEnd(line);
+    if (R.seatOf(st, e) !== seat) continue;
+    const b = line.boards[line.boards.length - 1];
+    for (let i = 0; i < 64; i++) {
+      const pc = b.sq[i];
+      if (!pc || pc.s !== seat) continue;
+      const x = i % 8, y = (i - x) / 8;
+      const mine = R.movesFrom(st, seat, line.l, e, x, y);
+      const core = new Set(mine.map((m) => key4(kp(m.to))));
+      const theirs = new Set(call({ cmd: 'targets', node, draft, from: kp([line.l, e, x, y]) }).targets.map(key4));
+      stats.pieces++;
+      stats.moves += core.size;
+      const extra = [...core].filter((q) => !theirs.has(q));
+      const missing = [...theirs].filter((q) => !core.has(q));
+      if (extra.length || missing.length) {
+        diff('moves', { ...ctx, piece: pc.k, from: kp([line.l, e, x, y]), coreOnly: extra, kairosOnly: missing, draft });
+      }
+      for (const m of mine) {
+        if (m.ep) stats.enPassant++;
+        if (m.castle) stats.castles++;
+        if (pc.k === 'p' && Math.abs(m.to[0] - m.from[0]) === 2) stats.pawnTimelineDouble++;
+      }
+    }
+  }
+  return view;
+}
+
+/** Compare one start-of-turn position. */
+function comparePosition(st, judged, node, ctx) {
+  stats.positions++;
+  const seat = R.toMove(st);
+  const view = call({ cmd: 'view', node, draft: [] }).view;
+  // Boards.
+  const kb = new Map(view.boards.map(([l, t, c, fen]) => [`${l},${t},${c}`, fen.replace(/^\//, '')]));
+  let nb = 0;
+  for (const line of st.lines.values()) {
+    line.boards.forEach((b, j) => {
+      const v = line.start + j;
+      nb++;
+      const key = `${line.l},${tOf(v)},${v % 2}`;
+      if (kb.get(key) !== fenOf(b)) diff('board', { ...ctx, board: key, core: fenOf(b), kairos: kb.get(key) });
+    });
+  }
+  if (nb !== kb.size) diff('board count', { ...ctx, core: nb, kairos: kb.size });
+  // Present, side to move, timelines.
+  const pv = R.presentV(st);
+  if (view.present !== tOf(pv) || view.player !== pv % 2 || seat !== pv % 2) diff('present', { ...ctx, core: [tOf(pv), pv % 2], kairos: [view.present, view.player] });
+  const [a, b] = R.activeRange(st);
+  if (view.active[0] !== a || view.active[1] !== b) diff('active', { ...ctx, core: [a, b], kairos: view.active });
+  if (view.lines[0] !== st.lmin || view.lines[1] !== st.lmax) diff('lines', { ...ctx, core: [st.lmin, st.lmax], kairos: view.lines });
+  const { must, may } = R.playable(st, seat);
+  const km = view.timelines.filter((t) => t.status === 'mandatory').map((t) => t.l).sort((p, q) => p - q);
+  const ko = view.timelines.filter((t) => t.status === 'optional').map((t) => t.l).sort((p, q) => p - q);
+  if (key4(km) !== key4(must) || key4(ko) !== key4(may)) diff('playable', { ...ctx, core: { must, may }, kairos: { must: km, may: ko } });
+  const nl = st.lmax - st.lmin + 1;
+  stats.maxLines = Math.max(stats.maxLines, nl);
+  if (nl > 1) stats.multiLinePositions++;
+  // Moves.
+  compareMoves(st, seat, node, [], ctx);
+  // Check, mate and stalemate (on the position before the core judged it: a player without a
+  // legal turn is out at once).
+  const check = !!R.inCheck(st, seat);
+  if (check !== view.checks.length > 0) diff('check', { ...ctx, core: check, kairos: view.checks });
+  if (check) stats.checks++;
+  const tq = performance.now();
+  const turn = R.findLegalTurn(st, seat, { budget: STATUS_BUDGET });
+  if (process.env.DEBUG && performance.now() - tq > 500) console.log('slow findLegalTurn', ctx, (performance.now() - tq) | 0, 'ms', Array.isArray(turn) ? 'found' : turn, 'must', R.playable(st, seat).must.length, 'check', check);
+  if (turn === 'unknown' || view.status === 'unknown') stats.unknownStatus++;
+  else {
+    const core = turn ? 'playing' : check ? 'checkmate' : 'stalemate';
+    if (core !== view.status) {
+      diff('status', { ...ctx, core, kairos: view.status });
+      if (core !== 'playing' && view.status === 'playing') console.log('  Kairos action:', JSON.stringify(kairosAction(st, seat, node, view.position, 300)));
+    }
+    if (core === 'checkmate') stats.mates++;
+    if (core === 'stalemate') stats.stalemates++;
+    const out = judged.events.find((e) => e.type === 'out');
+    const verdict = out ? out.how : judged.over ? 'over' : 'playing';
+    if (verdict !== core) diff('core verdict', { ...ctx, findLegalTurn: core, beginTurn: verdict });
+  }
+  // Kairos's own choice of action (time travel and branches as an engine plays them).
+  if (view.status === 'playing' && random() < KAIROS_ACTION_RATE) {
+    const r = kairosAction(st, seat, node, view.position, 20);
+    if (r) diff('Kairos action refused by the core', { ...ctx, ...r });
+  }
+  return turn;
+}
+
+/**
+ * Kairos's own action (a short engine search) played by the core: null if the core accepts it,
+ * else why not.
+ */
+function kairosAction(st, seat, node, position, movetime) {
+  const best = call({ cmd: 'search', position, movetime }).bestmove;
+  if (!best) return null;
+  const n = call({ cmd: 'play_line', node, line: best + ' submit' }).node;
+  const last = call({ cmd: 'view', node: n, draft: [] }).view.last;
+  const cv = (p, c) => [p[0], 2 * (p[1] - 1) + c, p[2], p[3]];
+  let s = st;
+  for (const m of last) {
+    const f = R.findMove(s, seat, cv(m.from, m.c), cv(m.to, m.c));
+    if (!f) return { action: best, noMove: m };
+    s = R.applyMove(s, f);
+  }
+  stats.kairosActions++;
+  const status = R.submitStatus(s, seat);
+  return status.ok ? null : { action: best, submit: status };
+}
+
+/** Random partial turns from any playable board: may the core submit them iff Kairos may? */
+function compareDrafts(st, seat, node, ctx) {
+  for (let d = 0; d < DRAFTS_PER_POSITION; d++) {
+    let s = st;
+    const draft = [];
+    const n = 1 + Math.floor(random() * 3);
+    for (let i = 0; i < n; i++) {
+      const ms = R.seatMoves(s, seat);
+      if (!ms.length) break;
+      const m = ms[Math.floor(random() * ms.length)];
+      s = R.applyMove(s, m);
+      draft.push(moveJson(m));
+      const status = R.submitStatus(s, seat);
+      const view = call({ cmd: 'view', node, draft }).view;
+      stats.drafts++;
+      if (status.ok !== view.canSubmit) diff('submit', { ...ctx, draft, core: status, kairos: view.submitError });
+      else stats.submitAgree++;
+    }
+  }
+}
+
+/** A turn of pawn moves and captures, few travels (longer games: promotions, en passant). */
+function biasedTurn(st, seat) {
+  const weight = (s, m) => {
+    const pc = R.boardAt(s, m.from[0], m.from[1]).sq[m.from[3] * 8 + m.from[2]];
+    const travel = m.to[0] !== m.from[0] || m.to[1] !== m.from[1];
+    return (travel ? 0.03 : 1) * (pc.k === 'p' ? 4 : 1) * (m.cap ? 8 : 1);
+  };
+  for (let attempt = 0; attempt < 30; attempt++) {
+    let s = st;
+    const moves = [];
+    while (R.toMove(s) === seat) {
+      const { must } = R.playable(s, seat);
+      const ms = R.seatMoves(s, seat, (m) => m.from[0] === must[0]);
+      if (!ms.length) break;
+      const w = ms.map((m) => weight(s, m));
+      let r = random() * w.reduce((x, y) => x + y, 0), i = 0;
+      while (i < ms.length - 1 && (r -= w[i]) > 0) i++;
+      s = R.applyMove(s, ms[i]);
+      moves.push(ms[i]);
+    }
+    if (R.toMove(s) !== seat && R.submitStatus(s, seat).ok) return moves;
+  }
+  return R.findLegalTurn(st, seat, { random });
+}
+
+const t0 = performance.now();
+while ((performance.now() - t0) / 1000 < SECONDS) {
+  call({ cmd: 'new', position: 'Standard' });
+  let node = 0;
+  let pre = R.initialState(classic); // the position before beginTurn judged it
+  let st = R.beginTurn(pre);
+  stats.games++;
+  const biased = stats.games % 2 === 0;
+  for (let ply = 0; ply < (biased ? MAX_TURNS_BIASED : MAX_TURNS) && (performance.now() - t0) / 1000 < SECONDS; ply++) {
+    const ctx = { game: stats.games, ply, biased };
+    const seat = R.toMove(st);
+    const legal = comparePosition(pre, st, node, ctx);
+    if (st.over || !legal || legal === 'unknown') break;
+    compareDrafts(st, seat, node, ctx);
+    const turn = biased ? biasedTurn(st, seat) : R.findLegalTurn(st, seat, { random });
+    if (!Array.isArray(turn)) break;
+    let s = st;
+    const draft = [];
+    for (const m of turn) {
+      if (m.to[0] !== m.from[0] || m.to[1] !== m.from[1]) stats.travels++;
+      if (m.to[0] !== m.from[0] || m.to[1] !== m.from[1]) {
+        if (R.lineEnd(s.lines.get(m.to[0])) !== m.to[1]) stats.branches++;
+      }
+      if (m.ep) stats.enPassant++;
+      const pc = R.boardAt(s, ...m.from.slice(0, 2)).sq[m.from[3] * 8 + m.from[2]];
+      if (pc.k === 'p' && classic.promotes(seat, m.to[2], m.to[3])) stats.promotions++;
+      s = R.applyMove(s, m);
+      draft.push(moveJson(m));
+      if (R.toMove(s) === seat) compareMoves(s, seat, node, draft, { ...ctx, mid: draft.length });
+    }
+    if (!R.submitStatus(s, seat).ok) diff('core turn not submittable', { ...ctx, draft });
+    const r = k.call({ cmd: 'play', node, moves: draft });
+    if (!r.ok) { diff('core turn illegal for Kairos', { ...ctx, draft, error: r.error }); break; }
+    node = r.node;
+    stats.turns++;
+    pre = s;
+    st = R.submitTurn(s, seat);
+  }
+}
+
+console.log(JSON.stringify(stats));
+console.log(`${((performance.now() - t0) / 1000).toFixed(1)} s, ${diffs.length} differences`);
+if (diffs.length) {
+  const kinds = {};
+  for (const d of diffs) kinds[d.kind] = (kinds[d.kind] || 0) + 1;
+  console.log(kinds);
+  process.exit(1);
+}
+if (stats.multiLinePositions === 0 || stats.branches === 0) {
+  console.log('no time travel was covered');
+  process.exit(1);
+}
+console.log('ok');

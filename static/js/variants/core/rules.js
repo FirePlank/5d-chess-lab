@@ -1,0 +1,966 @@
+// The rule-variant core: 5D chess for any number of seats on any board shape, in plain JS (no
+// DOM: pages, tests and online checks all import it). A variant is a ruleset object (see
+// docs/design/rule_variants.md): its seats, board, setup and rule switches, plus optional hooks.
+// The Kairos engine (wasm) plays and checks the standard rules; this core is for the variants
+// that change them.
+//
+// Model: the board at index v of a timeline belongs to seat v % N (N seats); one step in time (T)
+// is one full round, N boards, so a piece only ever lands on boards of its own seat, as in
+// 2-player 5D. Positions are immutable: every change returns a new one sharing what did not
+// change (undo is a stack, replay a fold).
+//
+// Ruleset fields (see variants/four/ruleset.js for a full one):
+//   id, width, height, files ('abc...'), onBoard(x, y)?, setup() -> [{x, y, s, k}]
+//   seats: [{name, letter, color, fwd: [dx, dy], ldir, side}]  (pawn directions; branch side +1/-1)
+//   promotes(seat, x, y), castling, check: 'next' | 'none', stalemate: 'draw' | 'out' | 'win',
+//   enPassant (on the same board, 2-player 5D's rule), pawnTimelineDouble (an unmoved pawn may
+//   step two timelines, through an empty square, as in 2-player 5D),
+//   teams: [team per seat] | null (used in mode 'teams'), scoring: bool (FFA points)
+//   hooks (optional): afterMove(st, m, created) mutates the new position, e.g. asks for a
+//     placement by pushing to st.pending; placeOptions(st) -> [[l, v, x, y]];
+//     place(st, [l, v, x, y]) -> new position (st.pending shifted); passable(st, pc) for pieces
+//     that are neither capturable nor movable (the duck: pc.s === -1).
+
+/** Default node budget of the legal-turn search (past it a legal turn is assumed). */
+export const SEARCH_BUDGET = 40000;
+/** FFA points for capturing a living player's piece; a royal is worth 20. */
+export const VALUES = { p: 1, n: 3, b: 5, r: 5, q: 9, k: 20 };
+const MATE_POINTS = 20;
+const STALEMATE_POINTS = 20;
+const MULTI_CHECK = [0, 0, 5, 20];
+
+// Movement vectors in (x, y, t, l), t in full rounds.
+const ALL = [];
+for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dt = -1; dt <= 1; dt++) for (let dl = -1; dl <= 1; dl++) {
+  if (dx || dy || dt || dl) ALL.push([dx, dy, dt, dl]);
+}
+const nonzero = (d) => d.filter((c) => c !== 0).length;
+const ROOK = ALL.filter((d) => nonzero(d) === 1);
+const BISHOP = ALL.filter((d) => nonzero(d) === 2);
+const QUEEN = ALL;
+const KNIGHT = [];
+for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) {
+  if (a === b) continue;
+  for (const sa of [-2, 2]) for (const sb of [-1, 1]) {
+    const d = [0, 0, 0, 0];
+    d[a] = sa; d[b] = sb;
+    KNIGHT.push(d);
+  }
+}
+const SLIDES = { r: ROOK, b: BISHOP, q: QUEEN };
+
+// ------------------------------------------------------------------ geometry
+
+export const seatCount = (st) => st.rs.seats.length;
+export const seatOf = (st, v) => { const n = st.rs.seats.length; return ((v % n) + n) % n; };
+/** Turn number (1-based) of board index v. */
+export const turnOf = (st, v) => Math.floor(v / st.rs.seats.length) + 1;
+export const onBoard = (st, x, y) => x >= 0 && y >= 0 && x < st.rs.width && y < st.rs.height && (!st.rs.onBoard || st.rs.onBoard(x, y));
+export const sqIndex = (st, x, y) => y * st.rs.width + x;
+export const partners = (st, a, b) => !!st.teams && st.teams[a] === st.teams[b];
+const step = (st) => st.rs.seats.length;
+
+// ------------------------------------------------------------------ positions
+
+/** A new game: mode 'ffa' (everyone for themselves) or 'teams' (when the ruleset has teams). */
+export function initialState(rs, mode = 'ffa') {
+  const n = rs.seats.length;
+  const sq = new Array(rs.width * rs.height).fill(null);
+  for (const p of rs.setup()) sq[p.y * rs.width + p.x] = { s: p.s, k: p.k, m: !!p.m, pr: false };
+  const lines = new Map();
+  lines.set(0, { l: 0, start: 0, boards: [{ sq, mv: null, pass: false }], creator: -1, parent: null, branchV: null });
+  const teams = mode === 'teams' && rs.teams ? rs.teams.slice() : null;
+  return {
+    rs,
+    mode: teams ? 'teams' : 'ffa',
+    teams,
+    scoring: !!rs.scoring && !teams,
+    lines,
+    lmin: 0,
+    lmax: 0,
+    alive: new Array(n).fill(true),
+    points: new Array(n).fill(0),
+    outOrder: new Array(n).fill(0), // 1 for the first player out, 2 for the next...
+    outs: 0,
+    over: null,
+    events: [],
+    pending: [], // placements a hook asks for before the next move or the submit
+  };
+}
+
+function cloneState(st) {
+  return { ...st, lines: new Map(st.lines), alive: st.alive.slice(), points: st.points.slice(), outOrder: st.outOrder.slice(), events: st.events.slice(), pending: st.pending.slice() };
+}
+export { cloneState };
+
+export const lineEnd = (line) => line.start + line.boards.length - 1;
+
+export function boardAt(st, l, v) {
+  const line = st.lines.get(l);
+  if (!line || v < line.start) return null;
+  return line.boards[v - line.start] || null;
+}
+
+export function pieceAt(st, l, v, x, y) {
+  const b = boardAt(st, l, v);
+  return b && onBoard(st, x, y) ? b.sq[sqIndex(st, x, y)] : undefined;
+}
+
+/** The active timelines' range: 2-player 5D's rule, per side. */
+export function activeRange(st) {
+  return rangeOf(st.lmin, st.lmax);
+}
+function rangeOf(lmin, lmax) {
+  const p = lmax, n = -lmin;
+  return [-Math.min(n, p + 1), Math.min(p, n + 1)];
+}
+
+export function isActive(st, l) {
+  const [a, b] = activeRange(st);
+  return l >= a && l <= b;
+}
+
+/** The present: the earliest latest board among the active timelines. */
+export function presentV(st) {
+  const [a, b] = activeRange(st);
+  let p = Infinity;
+  for (let l = a; l <= b; l++) {
+    const line = st.lines.get(l);
+    if (line) p = Math.min(p, lineEnd(line));
+  }
+  return p;
+}
+
+/** The seat to move: the present's owner. */
+export const toMove = (st) => seatOf(st, presentV(st));
+
+/** Timelines whose latest board belongs to `seat`: those it must play and those it may. */
+export function playable(st, seat) {
+  const pv = presentV(st);
+  const must = [], may = [];
+  for (const line of st.lines.values()) {
+    const e = lineEnd(line);
+    if (seatOf(st, e) !== seat) continue;
+    (e === pv && isActive(st, line.l) ? must : may).push(line.l);
+  }
+  must.sort((a, b) => a - b);
+  may.sort((a, b) => a - b);
+  return { must, may };
+}
+
+// ------------------------------------------------------------------ moves
+
+/** Whether seat `s` may capture piece `pc`: anyone's but its own, its partner's and neutral pieces. */
+function capturable(st, s, pc) {
+  return pc.s >= 0 && pc.s !== s && !partners(st, s, pc.s);
+}
+
+/**
+ * The moves of the piece at (l, v, x, y), whose seat is to move on that board, onto boards it may
+ * reach: its own seat's boards (the latest of a timeline, or a past one, which branches).
+ * `proj`: no castling (attack tests). Each move: {from: [l, v, x, y], to: [l, v, x, y], cap, castle}.
+ */
+export function pieceMoves(st, l, v, x, y, proj = false, out = []) {
+  const b = boardAt(st, l, v);
+  const pc = b && b.sq[sqIndex(st, x, y)];
+  if (!pc || pc.s < 0) return out;
+  const s = pc.s;
+  const T = step(st);
+  const from = [l, v, x, y];
+  // What is at a point: undefined off the multiverse, null empty, else the piece.
+  const at = (l2, v2, x2, y2) => {
+    if (!onBoard(st, x2, y2)) return undefined;
+    const b2 = boardAt(st, l2, v2);
+    if (!b2) return undefined;
+    return b2.sq[sqIndex(st, x2, y2)];
+  };
+  const add = (l2, v2, x2, y2, cap) => out.push({ from, to: [l2, v2, x2, y2], cap });
+  const k = pc.k;
+  if (k === 'p') {
+    const [fx, fy] = st.rs.seats[s].fwd;
+    // Spatial: one or two forward, captures diagonally forward.
+    let p1 = at(l, v, x + fx, y + fy);
+    if (p1 === null) {
+      add(l, v, x + fx, y + fy, null);
+      if (!pc.m && at(l, v, x + 2 * fx, y + 2 * fy) === null) add(l, v, x + 2 * fx, y + 2 * fy, null);
+    }
+    for (const side of [-1, 1]) {
+      const cx = x + fx + (fx === 0 ? side : 0), cy = y + fy + (fy === 0 ? side : 0);
+      const q = at(l, v, cx, cy);
+      if (q && capturable(st, s, q)) add(l, v, cx, cy, q);
+    }
+    // En passant (rs.enPassant): an enemy pawn beside this one that has just made a double
+    // step on this timeline (the board before this one had it unmoved two squares ahead, and
+    // the square it crossed empty) is taken on the square it crossed.
+    if (st.rs.enPassant) {
+      const prev = boardAt(st, l, v - 1);
+      if (prev) {
+        for (const side of [-1, 1]) {
+          const ax = x + (fx === 0 ? side : 0), ay = y + (fy === 0 ? side : 0);
+          const q = at(l, v, ax, ay);
+          if (!q || q.k !== 'p' || !capturable(st, s, q)) continue;
+          const tx = ax + fx, ty = ay + fy, ox = ax + 2 * fx, oy = ay + 2 * fy;
+          if (!onBoard(st, ox, oy) || at(l, v, tx, ty) !== null || at(l, v, ox, oy) !== null) continue;
+          const pq = prev.sq[sqIndex(st, ax, ay)], pt = prev.sq[sqIndex(st, tx, ty)], po = prev.sq[sqIndex(st, ox, oy)];
+          if (pq || pt || !po || po.k !== 'p' || po.m || po.s !== q.s) continue;
+          out.push({ from, to: [l, v, tx, ty], cap: q, ep: [ax, ay] });
+        }
+      }
+    }
+    // Through timelines: one forward (two from the start with rs.pawnTimelineDouble, through an
+    // empty square), captures one forward and one step in time.
+    const dl = st.rs.seats[s].ldir;
+    p1 = at(l + dl, v, x, y);
+    if (p1 === null) {
+      add(l + dl, v, x, y, null);
+      if (!pc.m && st.rs.pawnTimelineDouble && at(l + 2 * dl, v, x, y) === null) add(l + 2 * dl, v, x, y, null);
+    }
+    for (const dt of [-1, 1]) {
+      const q = at(l + dl, v + T * dt, x, y);
+      if (q && capturable(st, s, q)) add(l + dl, v + T * dt, x, y, q);
+    }
+    return out;
+  }
+  if (k === 'n' || k === 'k') {
+    const vecs = k === 'n' ? KNIGHT : QUEEN;
+    for (const [dx, dy, dt, dl] of vecs) {
+      const q = at(l + dl, v + T * dt, x + dx, y + dy);
+      if (q === undefined) continue;
+      if (q === null) add(l + dl, v + T * dt, x + dx, y + dy, null);
+      else if (capturable(st, s, q)) add(l + dl, v + T * dt, x + dx, y + dy, q);
+    }
+    if (k === 'k' && !pc.m && !proj && st.rs.castling) castles(st, b, l, v, x, y, s, out);
+    return out;
+  }
+  for (const [dx, dy, dt, dl] of SLIDES[k] || []) {
+    for (let i = 1; ; i++) {
+      const q = at(l + dl * i, v + T * dt * i, x + dx * i, y + dy * i);
+      if (q === undefined) break;
+      if (q === null) { add(l + dl * i, v + T * dt * i, x + dx * i, y + dy * i, null); continue; }
+      if (capturable(st, s, q)) add(l + dl * i, v + T * dt * i, x + dx * i, y + dy * i, q);
+      break;
+    }
+  }
+  return out;
+}
+
+/** Castling along the back line (the axis across the seat's pawn direction). */
+function castles(st, b, l, v, x, y, s, out) {
+  const alongX = st.rs.seats[s].fwd[0] === 0;
+  for (const d of [-1, 1]) {
+    let i = 1;
+    for (; ; i++) {
+      const cx = alongX ? x + d * i : x, cy = alongX ? y : y + d * i;
+      if (!onBoard(st, cx, cy)) { i = 0; break; }
+      if (b.sq[sqIndex(st, cx, cy)]) break;
+    }
+    if (i < 2) continue; // the rook at least two squares away (with one square between, the king lands on it)
+    const rx = alongX ? x + d * i : x, ry = alongX ? y : y + d * i;
+    const rook = b.sq[sqIndex(st, rx, ry)];
+    if (!rook || rook.k !== 'r' || rook.s !== s || rook.m) continue;
+    let safe = true;
+    if (st.rs.check !== 'none') {
+      for (let j = 0; j <= 2 && safe; j++) {
+        if (squareAttacked(st, b, alongX ? x + d * j : x, alongX ? y : y + d * j, s)) safe = false;
+      }
+    }
+    if (!safe) continue;
+    const kx = alongX ? x + 2 * d : x, ky = alongX ? y : y + 2 * d;
+    out.push({ from: [l, v, x, y], to: [l, v, kx, ky], cap: null, castle: { from: [rx, ry], to: [alongX ? x + d : x, alongX ? y : y + d] } });
+  }
+}
+
+/** Whether square (x, y) of board `b` is attacked on that board by a living opponent of `s`. */
+export function squareAttacked(st, b, x, y, s) {
+  const w = st.rs.width;
+  for (let i = 0; i < b.sq.length; i++) {
+    const pc = b.sq[i];
+    if (!pc || pc.s < 0 || !st.alive[pc.s] || !capturable(st, pc.s, { s })) continue;
+    const px = i % w, py = (i - px) / w;
+    if (attacksOnBoard(st, b, pc, px, py, x, y)) return true;
+  }
+  return false;
+}
+
+/** Whether piece `pc` at (px, py) attacks (x, y) on board `b` (spatially). */
+function attacksOnBoard(st, b, pc, px, py, x, y) {
+  const dx = x - px, dy = y - py;
+  if (!dx && !dy) return false;
+  const ax = Math.abs(dx), ay = Math.abs(dy);
+  switch (pc.k) {
+    case 'p': {
+      const [fx, fy] = st.rs.seats[pc.s].fwd;
+      if (fx === 0) return dy === fy && ax === 1;
+      return dx === fx && ay === 1;
+    }
+    case 'n': return (ax === 1 && ay === 2) || (ax === 2 && ay === 1);
+    case 'k': return ax <= 1 && ay <= 1;
+    case 'r': case 'b': case 'q': {
+      const straight = ax === 0 || ay === 0, diag = ax === ay;
+      if (pc.k === 'r' && !straight) return false;
+      if (pc.k === 'b' && !diag) return false;
+      if (pc.k === 'q' && !straight && !diag) return false;
+      const sx = Math.sign(dx), sy = Math.sign(dy);
+      for (let i = 1; i < Math.max(ax, ay); i++) if (b.sq[sqIndex(st, px + sx * i, py + sy * i)]) return false;
+      return true;
+    }
+    default: return false;
+  }
+}
+
+/** Every move of `seat` from the boards it may play now (the latest boards of its seat). */
+export function seatMoves(st, seat, filter) {
+  const out = [];
+  if (!st.alive[seat] || st.over || st.pending.length) return out;
+  const w = st.rs.width;
+  for (const line of st.lines.values()) {
+    const e = lineEnd(line);
+    if (seatOf(st, e) !== seat) continue;
+    const b = line.boards[line.boards.length - 1];
+    for (let i = 0; i < b.sq.length; i++) {
+      const pc = b.sq[i];
+      if (!pc || pc.s !== seat) continue;
+      const x = i % w, y = (i - x) / w;
+      for (const m of pieceMoves(st, line.l, e, x, y)) if (!filter || filter(m)) out.push(m);
+    }
+  }
+  return out;
+}
+
+/**
+ * Moves of the piece at a square for `seat` (the seat whose turn it is: after its must-move
+ * boards it may still play its other boards until it submits).
+ */
+export function movesFrom(st, seat, l, v, x, y) {
+  const line = st.lines.get(l);
+  if (!line || st.over || st.pending.length || lineEnd(line) !== v || seatOf(st, v) !== seat || !st.alive[seat]) return [];
+  if (!onBoard(st, x, y)) return [];
+  const pc = line.boards[line.boards.length - 1].sq[sqIndex(st, x, y)];
+  if (!pc || pc.s !== seat) return [];
+  return pieceMoves(st, l, v, x, y);
+}
+
+/** Find the legal move of `seat` from `from` to `to` (arrays [l, v, x, y]), or null. */
+export function findMove(st, seat, from, to) {
+  return movesFrom(st, seat, ...from).find((m) => m.to.every((c, i) => c === to[i])) || null;
+}
+
+// ------------------------------------------------------------------ making a move
+
+export function copyBoard(b) { return { sq: b.sq.slice(), mv: null, pass: false }; }
+
+export function appendBoard(st, l, board) {
+  const line = st.lines.get(l);
+  st.lines.set(l, { ...line, boards: line.boards.concat([board]) });
+}
+
+/** Replace the latest board of timeline `l` (hooks: a placement on a board made this turn). */
+export function replaceLatest(st, l, board) {
+  const line = st.lines.get(l);
+  st.lines.set(l, { ...line, boards: line.boards.slice(0, -1).concat([board]) });
+}
+
+/** Out of the game: `seat`'s pieces turn grey everywhere. */
+function eliminate(st, seat, how, by = null) {
+  if (!st.alive[seat]) return;
+  st.alive[seat] = false;
+  st.outOrder[seat] = ++st.outs;
+  st.events.push({ type: 'out', seat, how, by });
+}
+
+/** The position after move `m` (from `pieceMoves`) by the seat to move. */
+export function applyMove(st, m) {
+  const s1 = cloneState(st);
+  const [l, v, x, y] = m.from;
+  const [l2, v2, x2, y2] = m.to;
+  const src = boardAt(st, l, v);
+  const pc = src.sq[sqIndex(st, x, y)];
+  const seat = pc.s;
+  const moved = { ...pc, m: true };
+  if (moved.k === 'p' && st.rs.promotes(seat, x2, y2)) { moved.k = 'q'; moved.pr = true; }
+  const target = boardAt(st, l2, v2);
+  const cap = m.ep ? target.sq[sqIndex(st, m.ep[0], m.ep[1])] : target.sq[sqIndex(st, x2, y2)];
+  const created = [];
+  if (l === l2 && v === v2) {
+    const nb = copyBoard(src);
+    if (m.castle) {
+      // The rook first: with one square between them the king lands where the rook stood.
+      const [rx, ry] = m.castle.from, [tx, ty] = m.castle.to;
+      nb.sq[sqIndex(st, tx, ty)] = { ...nb.sq[sqIndex(st, rx, ry)], m: true };
+      nb.sq[sqIndex(st, rx, ry)] = null;
+    }
+    if (m.ep) nb.sq[sqIndex(st, m.ep[0], m.ep[1])] = null;
+    nb.sq[sqIndex(st, x, y)] = null;
+    nb.sq[sqIndex(st, x2, y2)] = moved;
+    nb.mv = { seat, from: [x, y], to: [x2, y2] };
+    appendBoard(s1, l, nb);
+    created.push(l);
+  } else {
+    const arrivesOnEnd = lineEnd(st.lines.get(l2)) === v2;
+    const dep = copyBoard(src);
+    dep.sq[sqIndex(st, x, y)] = null;
+    dep.mv = { seat, from: [x, y], to: null };
+    appendBoard(s1, l, dep);
+    created.push(l);
+    const arr = copyBoard(target);
+    arr.sq[sqIndex(st, x2, y2)] = moved;
+    arr.mv = { seat, from: null, to: [x2, y2] };
+    if (arrivesOnEnd) {
+      appendBoard(s1, l2, arr);
+      created.push(l2);
+    } else {
+      // A new timeline, on the mover's side.
+      const nl = st.rs.seats[seat].side > 0 ? s1.lmax + 1 : s1.lmin - 1;
+      if (nl > 0) s1.lmax = nl; else s1.lmin = nl;
+      s1.lines.set(nl, { l: nl, start: v2 + 1, boards: [arr], creator: seat, parent: l2, branchV: v2 });
+      created.push(nl);
+    }
+  }
+  if (cap) capture(s1, seat, cap);
+  if (st.rs.hooks && st.rs.hooks.afterMove && !s1.over) st.rs.hooks.afterMove(s1, m, created);
+  return s1;
+}
+
+function capture(st, seat, cap) {
+  const live = st.alive[cap.s];
+  if (cap.k === 'k') {
+    if (!live) return;
+    if (st.scoring) st.points[seat] += VALUES.k;
+    eliminate(st, cap.s, 'royal', seat);
+    if (st.teams) endTeams(st, st.teams[seat], 'royal');
+    else checkLastStanding(st);
+    return;
+  }
+  if (live && st.scoring) st.points[seat] += cap.pr ? 1 : VALUES[cap.k];
+}
+
+/** Placements a hook asks for (e.g. the duck) before the next move or the submit. */
+export const pendingOf = (st) => st.pending;
+
+export function placeOptions(st) {
+  const h = st.rs.hooks;
+  return st.pending.length && h && h.placeOptions ? h.placeOptions(st) : [];
+}
+
+/** Make the first pending placement at point p = [l, v, x, y], or return null if it is not allowed. */
+export function place(st, p) {
+  if (!placeOptions(st).some((o) => o.every((c, i) => c === p[i]))) return null;
+  return st.rs.hooks.place(st, p);
+}
+
+// ------------------------------------------------------------------ check, turns, legality
+
+/** Pass the present's boards of a seat (an eliminated one, or a phantom pass). */
+function passPresent(st) {
+  const pv = presentV(st);
+  const [a, b] = activeRange(st);
+  for (let l = a; l <= b; l++) {
+    const line = st.lines.get(l);
+    if (line && lineEnd(line) === pv) {
+      const nb = copyBoard(line.boards[line.boards.length - 1]);
+      nb.pass = true;
+      appendBoard(st, l, nb);
+    }
+  }
+}
+
+/** Pass the boards of eliminated seats until a living seat owns the present. Mutates `st`. */
+function skipDead(st) {
+  const n = seatCount(st);
+  for (let guard = 0; guard < 2 * n && !st.over && st.alive.some(Boolean) && !st.alive[toMove(st)]; guard++) passPresent(st);
+}
+
+// Royal captures are found from the royals' side: the royals are few (one per board, cached by
+// board), so each piece is tested against each royal on the boards it could land on, instead of
+// walking all its rays through every board.
+const ROYALS = new WeakMap();
+function royalsOf(b) {
+  let r = ROYALS.get(b);
+  if (!r) {
+    r = [];
+    for (let i = 0; i < b.sq.length; i++) if (b.sq[i] && b.sq[i].k === 'k') r.push(i);
+    ROYALS.set(b, r);
+  }
+  return r;
+}
+
+/** Royals that `isTarget` accepts on the boards `boardOk(v)` accepts: [{l, v, x, y, pc}]. */
+function royalTargets(st, boardOk, isTarget) {
+  const out = [];
+  const w = st.rs.width;
+  for (const line of st.lines.values()) {
+    for (let j = 0; j < line.boards.length; j++) {
+      const v = line.start + j;
+      if (!boardOk(v)) continue;
+      const b = line.boards[j];
+      for (const i of royalsOf(b)) {
+        const pc = b.sq[i];
+        if (isTarget(pc)) out.push({ l: line.l, v, x: i % w, y: Math.floor(i / w), pc });
+      }
+    }
+  }
+  return out;
+}
+
+/** Whether `pc` at (l, v, x, y) can capture on target point `t` (its own turn assumed). */
+function reaches(st, l, v, x, y, pc, t) {
+  // Geometry first, without allocating: this runs for every piece against every royal.
+  const T = step(st);
+  const dv = t.v - v;
+  if (dv % T) return false;
+  const dx = t.x - x, dy = t.y - y, dt = dv / T, dl = t.l - l;
+  const ax = Math.abs(dx), ay = Math.abs(dy), at = Math.abs(dt), al = Math.abs(dl);
+  const nz = (ax > 0) + (ay > 0) + (at > 0) + (al > 0);
+  if (!nz) return false;
+  const n = Math.max(ax, ay, at, al);
+  switch (pc.k) {
+    case 'p': {
+      const [fx, fy] = st.rs.seats[pc.s].fwd;
+      if (dt === 0 && dl === 0) {
+        if (!(fx === 0 ? dy === fy && ax === 1 : dx === fx && ay === 1)) return false;
+      } else if (!(dx === 0 && dy === 0 && dl === st.rs.seats[pc.s].ldir && at === 1)) return false;
+      break;
+    }
+    case 'n': if (!(nz === 2 && n === 2 && ax + ay + at + al === 3)) return false; break;
+    case 'k': if (n !== 1) return false; break;
+    case 'r': case 'b': case 'q': {
+      if ((ax && ax !== n) || (ay && ay !== n) || (at && at !== n) || (al && al !== n)) return false;
+      if (pc.k === 'r' && nz !== 1) return false;
+      if (pc.k === 'b' && nz !== 2) return false;
+      if (!capturable(st, pc.s, t.pc)) return false;
+      const ux = Math.sign(dx), uy = Math.sign(dy), ut = Math.sign(dt), ul = Math.sign(dl);
+      for (let i = 1; i < n; i++) {
+        const x2 = x + ux * i, y2 = y + uy * i;
+        if (!onBoard(st, x2, y2)) return false;
+        const b2 = boardAt(st, l + ul * i, v + T * ut * i);
+        if (!b2 || b2.sq[sqIndex(st, x2, y2)]) return false;
+      }
+      return true;
+    }
+    default: return false;
+  }
+  return capturable(st, pc.s, t.pc);
+}
+
+/**
+ * The first royal capture by a piece of `seat` on a latest board that `fromOk(v)` accepts, onto
+ * a board `toOk(v)` accepts, of a royal `isTarget` accepts: {from, to, cap, by}, or null.
+ */
+function scanCaptures(st, fromOk, seat, isTarget, toOk = fromOk) {
+  const targets = royalTargets(st, toOk, isTarget);
+  if (!targets.length) return null;
+  // Leapers reach at most two timelines away: they only test the royals there.
+  const byLine = new Map();
+  for (const t of targets) {
+    const a = byLine.get(t.l);
+    if (a) a.push(t); else byLine.set(t.l, [t]);
+  }
+  const NONE = [];
+  const w = st.rs.width;
+  for (const line of st.lines.values()) {
+    const e = lineEnd(line);
+    if (!fromOk(e)) continue;
+    const b = line.boards[line.boards.length - 1];
+    const l = line.l;
+    for (let i = 0; i < b.sq.length; i++) {
+      const pc = b.sq[i];
+      if (!pc || pc.s !== seat) continue;
+      const x = i % w, y = (i - x) / w;
+      const r = pc.k === 'n' ? 2 : pc.k === 'k' || pc.k === 'p' ? 1 : -1;
+      if (r < 0) {
+        for (const t of targets) {
+          if (reaches(st, l, e, x, y, pc, t)) return { from: [l, e, x, y], to: [t.l, t.v, t.x, t.y], cap: t.pc, by: seat };
+        }
+        continue;
+      }
+      for (let l2 = l - r; l2 <= l + r; l2++) {
+        for (const t of byLine.get(l2) || NONE) {
+          if (reaches(st, l, e, x, y, pc, t)) return { from: [l, e, x, y], to: [t.l, t.v, t.x, t.y], cap: t.pc, by: seat };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/** A move by `attacker` (to move on that board) that captures a royal of `defender`, or null. */
+export function royalCapture(st, attacker, defender) {
+  if (!st.alive[attacker] || st.over) return null;
+  return scanCaptures(st, (e) => seatOf(st, e) === attacker, attacker, (q) => q.k === 'k' && q.s === defender);
+}
+
+/** The next player's royal capture after `seat` submits `st`, or null. */
+function nextCaptures(st, seat) {
+  if (st.over || st.rs.check === 'none') return null;
+  const s1 = cloneState(st);
+  skipDead(s1);
+  if (s1.over) return null;
+  const next = toMove(s1);
+  if (next === seat) return null;
+  return royalCapture(s1, next, seat);
+}
+
+/** Whether `seat` is in check at the start of its turn: if it passed, the next player could take a royal. */
+export function inCheck(st, seat = toMove(st)) {
+  if (st.rs.check === 'none') return null;
+  const s1 = cloneState(st);
+  passPresent(s1);
+  return nextCaptures(s1, seat);
+}
+
+/**
+ * Whether the turn so far (in which `seat` is moving) may be submitted: {ok, reason, check}.
+ * `check` is the next player's royal capture when that is the reason.
+ */
+export function submitStatus(st, seat) {
+  if (st.over) return { ok: true };
+  if (st.pending.length) return { ok: false, reason: st.rs.hooks.pendingText ? st.rs.hooks.pendingText(st) : 'Finish the move' };
+  if (toMove(st) === seat) {
+    const left = playable(st, seat).must.length;
+    return { ok: false, reason: left === 1 ? 'Move on the board that must move' : `Move on ${left} more boards` };
+  }
+  const check = nextCaptures(st, seat);
+  if (check) return { ok: false, reason: 'Your king would be in check', check };
+  return { ok: true };
+}
+
+/** The first living seat after `seat` in turn order. */
+export function nextAlive(st, seat) {
+  const n = seatCount(st);
+  for (let i = 1; i < n; i++) if (st.alive[(seat + i) % n]) return (seat + i) % n;
+  return seat;
+}
+
+/**
+ * Threats: royals of `seat` that a living opponent other than the next player attacks, as if it
+ * were that opponent's turn on every board. [{by, from, to}]
+ */
+export function threats(st, seat) {
+  const out = [];
+  // Hidden information: attacks are not the player's to see.
+  if (st.over || !st.alive[seat] || (st.rs.hooks && st.rs.hooks.visibility)) return out;
+  const s1 = cloneState(st);
+  skipDead(s1);
+  let next = s1.over ? -1 : toMove(s1);
+  if (next === seat) next = nextAlive(st, seat);
+  for (let a = 0; a < seatCount(st); a++) {
+    if (a === seat || (st.rs.check !== 'none' && a === next) || !st.alive[a] || partners(st, a, seat)) continue;
+    for (const m of projectedAttacks(st, a, (pc) => pc.s === seat)) out.push({ by: a, from: m.from, to: m.to });
+  }
+  return out;
+}
+
+/** Royal captures by `a`'s pieces on every latest board, ignoring whose turn it is (one per piece). */
+export function projectedAttacks(st, a, isTarget) {
+  const out = [];
+  if (!st.alive[a]) return out;
+  const targets = royalTargets(st, () => true, (q) => st.alive[q.s] && isTarget(q));
+  if (!targets.length) return out;
+  const w = st.rs.width;
+  for (const line of st.lines.values()) {
+    const e = lineEnd(line);
+    const b = line.boards[line.boards.length - 1];
+    for (let i = 0; i < b.sq.length; i++) {
+      const pc = b.sq[i];
+      if (!pc || pc.s !== a) continue;
+      const x = i % w, y = (i - x) / w;
+      const t = targets.find((tt) => reaches(st, line.l, e, x, y, pc, tt));
+      if (t) out.push({ from: [line.l, e, x, y], to: [t.l, t.v, t.x, t.y], cap: t.pc });
+    }
+  }
+  return out;
+}
+
+/**
+ * Search for a legal turn of `seat` from `st` (where it is to move): the list of steps (moves,
+ * and placements as {place: [l, v, x, y]}), null if there is none, or 'unknown' past the node
+ * budget. `random` (a function returning [0, 1)) shuffles the order (random play).
+ */
+export function findLegalTurn(st, seat, { budget = SEARCH_BUDGET, random = null } = {}) {
+  let nodes = 0;
+  const n = seatCount(st);
+  // A royal capture the next player has mid-turn stays to the end of the turn: boards never
+  // change, the next player's latest boards are not ours to extend, and paths only gain boards.
+  // So such a move is cut at once, unless a later move could remove the next player (a royal
+  // capture this turn) or the next player could change (a branch can move the present).
+  const nextSeat = (seat + 1) % n;
+  const checks = st.rs.check !== 'none';
+  const canKill = !!scanCaptures(st, (e) => seatOf(st, e) === seat, seat, (q) => q.k === 'k' && st.alive[q.s]);
+  const cutOk = checks && !canKill && st.alive[nextSeat] && !partners(st, seat, nextSeat);
+  const order = (ms) => {
+    if (!random) return ms;
+    for (let i = ms.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [ms[i], ms[j]] = [ms[j], ms[i]];
+    }
+    return ms;
+  };
+  // The moves that make timeline l's one move: from its board, or onto it from another board.
+  const candidates = (s, l) => {
+    const v = lineEnd(s.lines.get(l));
+    return seatMoves(s, seat, (m) => (m.from[0] === l && m.from[1] === v) || (m.to[0] === l && m.to[1] === v))
+      .map((m) => ({ m, onEnd: lineEnd(s.lines.get(m.to[0])) === m.to[1] }));
+  };
+  // Whether a move found earlier in the turn is still possible: its boards are still latest.
+  const stillValid = (s, c) => lineEnd(s.lines.get(c.m.from[0])) === c.m.from[1]
+    && (!c.onEnd || lineEnd(s.lines.get(c.m.to[0])) === c.m.to[1]);
+  const rec = (s, branched, pools) => {
+    if (++nodes > budget) throw SEARCH_OUT;
+    if (s.over) return s.alive[seat] ? [] : null;
+    if (s.pending.length) {
+      // Placements cannot make a turn illegal unless there is nowhere to place.
+      for (const p of order(placeOptions(s)).slice(0, 3)) {
+        const r = rec(s.rs.hooks.place(s, p), branched, null);
+        if (r) return [{ place: p }, ...r];
+      }
+      return null;
+    }
+    if (toMove(s) !== seat) {
+      if (!nextCaptures(s, seat)) return [];
+      if (!canKill) return null;
+      // A royal capture elsewhere may remove the checking player.
+      for (const m of order(seatMoves(s, seat, (mv) => mv.cap && mv.cap.k === 'k' && s.alive[mv.cap.s]))) {
+        const r = rec(applyMove(s, m), true, null);
+        if (r) return [m, ...r];
+      }
+      return null;
+    }
+    const { must } = playable(s, seat);
+    if (!cutOk || branched) {
+      for (const { m } of order(candidates(s, must[0]))) {
+        const r = rec(applyMove(s, m), true, null);
+        if (r) return [m, ...r];
+      }
+      return shifts(s, must[0]);
+    }
+    // Forward checking: every must-move timeline's moves that do not hand the next player a
+    // royal; the timeline with the fewest goes first, and one with none fails at once.
+    let best = null, bestLine = null;
+    const next = new Map();
+    for (const l of must) {
+      const pool = pools && pools.get(l) ? pools.get(l).filter((c) => stillValid(s, c)) : candidates(s, l);
+      const ok = [];
+      for (const c of pool) {
+        const s1 = applyMove(s, c.m);
+        if (++nodes > budget) throw SEARCH_OUT;
+        const branches = s1.lines.size !== s.lines.size;
+        if (!branches && !s1.over && !s1.pending.length && royalCapture(s1, nextSeat, seat)) continue;
+        ok.push({ m: c.m, onEnd: c.onEnd, s1, branches });
+      }
+      if (!ok.length) return shifts(s, null); // (its branches were not cut: it has none)
+      next.set(l, ok);
+      if (!best || ok.length < best.length) { best = ok; bestLine = l; }
+    }
+    for (const c of order(best.slice())) {
+      const r = rec(c.s1, c.branches || c.s1.pending.length > 0, next);
+      if (r) return [c.m, ...r];
+    }
+    return shifts(s, bestLine);
+  };
+  // A turn need not move on a timeline that had to move: a branch can take the present back
+  // (to the new timeline, or to one it makes active), and then other timelines must move, or
+  // none. Such a branch from any board can go first, so when the turns through `skip`'s board
+  // (all tried already) fail, try each branch that moves the present.
+  const shifts = (s, skip) => {
+    // Every branch of `seat` makes the same new timeline and the same active range: the present
+    // moves if a timeline that range activates ends earlier, or if the new one is active and
+    // starts earlier (its first board follows the one the branch lands on).
+    const pv = presentV(s);
+    const nl = s.rs.seats[seat].side > 0 ? s.lmax + 1 : s.lmin - 1;
+    const [a, b] = rangeOf(Math.min(s.lmin, nl), Math.max(s.lmax, nl));
+    let others = Infinity;
+    for (let l = a; l <= b; l++) {
+      const line = s.lines.get(l);
+      if (line) others = Math.min(others, lineEnd(line));
+    }
+    const nlActive = nl >= a && nl <= b;
+    if (others === pv && !nlActive) return null;
+    const branchOk = (m) => m.from[0] !== skip && (m.to[0] !== m.from[0] || m.to[1] !== m.from[1])
+      && lineEnd(s.lines.get(m.to[0])) !== m.to[1] && (others !== pv || m.to[1] + 1 < pv);
+    for (const m of order(seatMoves(s, seat, branchOk))) {
+      const r = rec(applyMove(s, m), true, null);
+      if (r) return [m, ...r];
+    }
+    return null;
+  };
+  try {
+    return rec(st, false, null);
+  } catch (e) {
+    if (e === SEARCH_OUT) return 'unknown';
+    throw e;
+  }
+}
+const SEARCH_OUT = { searchOut: true };
+
+// ------------------------------------------------------------------ game flow
+
+function endTeams(st, winTeam, reason) {
+  if (st.over) return;
+  const seats = [...st.alive.keys()];
+  st.over = { reason, winners: winTeam === null ? [] : seats.filter((s) => st.teams[s] === winTeam), draw: winTeam === null };
+}
+
+function ranking(st) {
+  return [...st.alive.keys()].sort((a, b) => (st.scoring ? st.points[b] - st.points[a] : 0)
+    || (st.alive[b] - st.alive[a]) || (st.outOrder[b] - st.outOrder[a]));
+}
+
+function checkLastStanding(st, reason = 'last') {
+  if (st.over || st.teams) return;
+  if (st.alive.filter(Boolean).length <= 1) {
+    const r = ranking(st);
+    st.over = { reason, ranking: r, winners: [r[0]], draw: false };
+  }
+}
+
+/**
+ * Start the turn of the present's owner: pass eliminated seats' boards, and end the turn of a
+ * player without a legal turn (checkmate or stalemate) at once. Returns the new position.
+ */
+export function beginTurn(st, opts = {}) {
+  const s1 = cloneState(st);
+  for (let guard = 0; guard < 2 * seatCount(st); guard++) {
+    skipDead(s1);
+    if (s1.over) return s1;
+    const seat = toMove(s1);
+    if (findLegalTurn(s1, seat, opts)) return s1; // a turn, or 'unknown': assume one exists
+    const check = inCheck(s1, seat);
+    if (check) {
+      const by = check.by;
+      eliminate(s1, seat, 'checkmate', by);
+      if (s1.teams) { endTeams(s1, s1.teams[by], 'checkmate'); return s1; }
+      if (s1.scoring) s1.points[by] += MATE_POINTS;
+    } else if (s1.rs.stalemate === 'win' && !s1.teams) {
+      // Duck chess: a player without a legal turn wins.
+      s1.over = { reason: 'stalemate', winners: [seat], draw: false };
+      return s1;
+    } else {
+      eliminate(s1, seat, 'stalemate');
+      if (s1.teams || s1.rs.stalemate === 'draw') {
+        s1.over = { reason: 'stalemate', winners: [], draw: true };
+        return s1;
+      }
+      if (s1.scoring) s1.points[seat] += STALEMATE_POINTS;
+    }
+    checkLastStanding(s1);
+  }
+  return s1;
+}
+
+/** Submit `seat`'s turn: points for attacking several kings, then the next turn begins. */
+export function submitTurn(st, seat, opts = {}) {
+  const s1 = cloneState(st);
+  if (!s1.over && s1.scoring) {
+    const hit = new Set(projectedAttacks(s1, seat, (pc) => pc.s !== seat).map((m) => m.cap.s));
+    if (MULTI_CHECK[hit.size]) {
+      s1.points[seat] += MULTI_CHECK[hit.size];
+      s1.events.push({ type: 'multicheck', seat, n: hit.size });
+    }
+  }
+  return beginTurn(s1, opts);
+}
+
+/** `seat` leaves the game (resignation or flag). */
+export function leave(st, seat, how) {
+  const s1 = cloneState(st);
+  if (s1.over || !s1.alive[seat]) return s1;
+  s1.pending = [];
+  eliminate(s1, seat, how);
+  if (s1.teams) {
+    const other = s1.teams.find((t) => t !== s1.teams[seat]);
+    endTeams(s1, other, how);
+    return s1;
+  }
+  checkLastStanding(s1, how);
+  return s1;
+}
+
+/** Whether `seat` may claim the win: two players left and a lead of 21 or more (FFA scoring). */
+export function canClaim(st, seat) {
+  if (st.over || !st.scoring || !st.alive[seat]) return false;
+  const left = [...st.alive.keys()].filter((s) => st.alive[s]);
+  if (left.length !== 2) return false;
+  const other = left.find((s) => s !== seat);
+  return st.points[seat] >= st.points[other] + 21;
+}
+
+export function claim(st, seat) {
+  if (!canClaim(st, seat)) return st;
+  const s1 = cloneState(st);
+  const r = ranking(s1);
+  s1.over = { reason: 'claim', ranking: r, winners: [r[0]], draw: false };
+  s1.events.push({ type: 'claim', seat });
+  return s1;
+}
+
+/** Agreed draw (all living players). */
+export function agreeDraw(st) {
+  const s1 = cloneState(st);
+  if (!s1.over) s1.over = { reason: 'agreement', winners: [], draw: true };
+  return s1;
+}
+
+// ------------------------------------------------------------------ records and notation
+
+/** A step as a record entry: a move [l, v, x, y, l2, v2, x2, y2], a placement [l, v, x, y]. */
+export const stepRecord = (m) => (m.place ? m.place.slice() : [...m.from, ...m.to]);
+
+/** Apply one recorded step (a move or a placement) of `seat`; throws if it is not legal. */
+export function playStep(st, seat, r) {
+  if (st.over) throw new Error('The game is over');
+  if (r.length === 4) {
+    const s1 = place(st, r);
+    if (!s1) throw new Error('Illegal placement ' + r.join(','));
+    return s1;
+  }
+  const m = findMove(st, seat, r.slice(0, 4), r.slice(4, 8));
+  if (!m) throw new Error('Illegal move ' + r.join(','));
+  return applyMove(st, m);
+}
+
+/** Play one recorded turn {seat, moves} or {seat, event}; throws if it is not legal. */
+export function playTurn(st, t, opts = {}) {
+  if (st.over) throw new Error('The game is over');
+  if (t.event === 'resign' || t.event === 'flag') return beginTurn(leave(st, t.seat, t.event), opts);
+  if (t.event === 'claim') {
+    if (!canClaim(st, t.seat)) throw new Error('No win to claim');
+    return claim(st, t.seat);
+  }
+  if (t.event === 'draw') return agreeDraw(st);
+  const seat = toMove(st);
+  if (t.seat !== seat) throw new Error(`${st.rs.seats[t.seat].name} is not to move`);
+  let s = st;
+  for (const r of t.moves) s = playStep(s, seat, r);
+  if (s.over) return s;
+  const status = submitStatus(s, seat);
+  if (!status.ok) throw new Error(status.reason);
+  return submitTurn(s, seat, opts);
+}
+
+/** The positions of a record {turns}: [start, after turn 1, ...] (throws on an illegal turn). */
+export function replay(rs, rec, opts = {}) {
+  let st = beginTurn(initialState(rs, rec.mode), opts);
+  const out = [st];
+  for (const t of rec.turns) {
+    st = playTurn(st, t, opts);
+    out.push(st);
+  }
+  return out;
+}
+
+export const squareName = (st, x, y) => st.rs.files[x] + (y + 1);
+const lineName = (l) => (l > 0 ? '+' + l : String(l));
+export const boardName = (st, l, v) => `(${lineName(l)}T${turnOf(st, v)}${st.rs.seats[seatOf(st, v)].letter})`;
+
+/** A move in 5D notation with seat letters, e.g. (0T3y)Nd14e12, (+1T4r)Qg7>>(0T2r)g5. */
+export function moveText(st, m) {
+  if (m.place) return `@${boardName(st, m.place[0], m.place[1])}${squareName(st, m.place[2], m.place[3])}`;
+  const [l, v, x, y] = m.from, [l2, v2, x2, y2] = m.to;
+  const pc = boardAt(st, l, v).sq[sqIndex(st, x, y)];
+  if (m.castle) return boardName(st, l, v) + (Math.abs(m.castle.from[0] - x) + Math.abs(m.castle.from[1] - y) === 3 ? 'O-O' : 'O-O-O');
+  const p = pc.k === 'p' ? '' : pc.k.toUpperCase();
+  const x_ = m.cap ? 'x' : '';
+  if (l === l2 && v === v2) return `${boardName(st, l, v)}${p}${squareName(st, x, y)}${x_}${squareName(st, x2, y2)}`;
+  const branches = lineEnd(st.lines.get(l2)) !== v2;
+  return `${boardName(st, l, v)}${p}${squareName(st, x, y)}${branches ? '>>' : '>'}${x_}${boardName(st, l2, v2)}${squareName(st, x2, y2)}`;
+}

@@ -1292,6 +1292,9 @@ html[data-theme="light"] .home { --hero-top: #646464; --hero-bottom: #111; }
 .og-actions { display: flex; align-items: center; border-top: 1px solid var(--border); }
 .og-actions .ctrl-text:disabled { opacity: .4; cursor: default; }
 .og-actions a.ctrl-text { text-decoration: none; }
+/* Blindfold's Peek: held down to see the pieces. */
+#og-peek { touch-action: none; user-select: none; -webkit-user-select: none; }
+#og-peek.on { background: var(--accent); color: #fff; }
 .og-actions .ctrl-text.confirming { color: #fff; background: linear-gradient(180deg, #d0553f, #a63a28); }
 #og-draw.confirming { background: linear-gradient(180deg, #9c7a52, #7a5c38); }
 .og-draw-offer { animation: attention-pulse 1.8s ease-in-out infinite; }

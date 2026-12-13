@@ -21,6 +21,7 @@ import { initHeader } from './header.js';
 import { CommunityPage } from './community.js';
 import { Home } from './home.js';
 import { OnlineGame } from './online.js';
+import { VariantsPage } from './variants/page.js';
 import { reportCrash } from './crash.js';
 import { Puzzles, PuzzleThemes } from './puzzles.js';
 import { setRules } from './static-api.js';
@@ -230,7 +231,7 @@ async function main() {
   account.onChange(() => refreshAdminBadge());
   setInterval(() => refreshAdminBadge(), 5 * 60 * 1000);
   app.server = await serverInfo();
-  app.pages = { analysis: new Analysis(app), play: new Play(app), editor: new Editor(app), games: new Games(app), openings: new Openings(app), practice: new Practice(app), tutorial: new Tutorial(app), player: new PlayerPage(app), admin: new AdminPage(app), community: new CommunityPage(app), home: new Home(app), game: new OnlineGame(app), puzzles: new Puzzles(app), puzzlethemes: new PuzzleThemes(app), rules: rulesPage() };
+  app.pages = { analysis: new Analysis(app), play: new Play(app), editor: new Editor(app), games: new Games(app), openings: new Openings(app), practice: new Practice(app), tutorial: new Tutorial(app), player: new PlayerPage(app), admin: new AdminPage(app), community: new CommunityPage(app), home: new Home(app), game: new OnlineGame(app), puzzles: new Puzzles(app), puzzlethemes: new PuzzleThemes(app), variants: new VariantsPage(app), rules: rulesPage() };
   try {
     await app.pages.analysis.init();
     setRules(app.pages.analysis.rules);

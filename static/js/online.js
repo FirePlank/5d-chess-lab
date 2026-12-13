@@ -11,6 +11,7 @@ import { sounds } from './sound.js';
 import { moveText } from './notation.js';
 import { preview } from './openings.js';
 import { lanText } from './input.js';
+import { gameView, setGameView } from './prefs.js';
 import { sb, rpc, query, edge, pid, tab, live, setPresence, serverNow, syncClock, onConnection, onPing, intent, isOutstanding, report } from './net.js';
 import { tcLabel, tcText, speed, clockText } from './tc.js';
 import { account, ratingText, profileHref, refreshAccount } from './account.js';
@@ -110,6 +111,13 @@ export class OnlineGame {
     $('#og-claim-win').onclick = () => this.act('claim', 'game_claim', { p_draw: false }, () => this.live());
     $('#og-claim-draw').onclick = () => this.act('claim', 'game_claim', { p_draw: true }, () => this.live());
     $('#og-rematch').onclick = (e) => this.graced(e) || this.rematch();
+    // Blindfold's Peek: the pieces show while the button is held; each press is counted.
+    const peek = $('#og-peek');
+    peek.addEventListener('pointerdown', (e) => { e.preventDefault(); this.peek(true); });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) peek.addEventListener(ev, () => this.peek(false));
+    peek.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); this.peek(true); } });
+    peek.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') this.peek(false); });
+    window.addEventListener('blur', () => this.peek(false));
     $('#og-chat-form').onsubmit = (e) => { e.preventDefault(); this.say(); };
     $('#og-chat-input').oninput = () => $('#og-chat-error').classList.add('hidden');
     $('#og-chat-tab-players').onclick = () => { this.chatRoom = 'players'; this.renderChat(); };
@@ -158,6 +166,9 @@ export class OnlineGame {
     this.active = false;
     fairplay.gameOver();
     this.turnOn = false;
+    this.peeking = false;
+    // The board is shared with the other pages: they show everything.
+    this.board.setVisibility({ mode: 'normal' });
     this.loading(false);
     this.close();
     $('#challenge').classList.add('hidden');
@@ -183,7 +194,10 @@ export class OnlineGame {
       signKey: null, channelSend: null, ahead: null, queued: null,
       // When this page saw the turn it is now ours to play ({ply, at}): the think time sent for lag compensation.
       turnSeen: null,
+      // Blindfold's Peek held down.
+      peeking: false,
     });
+    this.board.setVisibility({ mode: 'normal' });
   }
 
   async open(id) {
@@ -876,6 +890,9 @@ export class OnlineGame {
       const build = this.app.build && this.app.build.engine ? this.app.build.engine.sha.slice(0, 7) : null;
       const r = await rpc('game_rematch', { p_tab: tab, p_id: this.id, p_version: build });
       if (r && r.id) {
+        // A rematch keeps the game's view (blindfold), with no peeks yet.
+        const view = gameView(this.id);
+        if (view) setGameView(r.id, { mode: view.mode, peeks: 0 });
         sounds.play('start');
         location.hash = `#/game/${r.id}`;
       }
@@ -1288,12 +1305,42 @@ export class OnlineGame {
     this.renderChat();
     this.renderMeta();
     this.board.setOverlay({ readonly: !this.myTurn(), pv: [] });
+    this.applyView();
     this.renderMoves();
     if (this.tree) {
       try { this.input.refresh(true); } catch (e) { /* redrawn on the next change */ }
     }
     $('#eval-bar').classList.add('hidden');
     this.flashTitle();
+  }
+
+  /**
+   * Blindfold (the game options' View, kept in this browser by game id): while you play the game
+   * the board shows no pieces nor marks, unless Peek is held; once it is over, everything.
+   */
+  blindfold() {
+    const view = gameView(this.id);
+    return !!(view && view.mode === 'blindfold' && this.role && this.live());
+  }
+
+  applyView() {
+    const blind = this.blindfold();
+    if (!blind) this.peeking = false;
+    this.board.setVisibility({ mode: blind ? 'blindfold' : 'normal', reveal: blind && this.peeking });
+    $('#og-peek').classList.toggle('hidden', !blind);
+    $('#og-peek').classList.toggle('on', blind && this.peeking);
+  }
+
+  /** Peek on (counted) or off. */
+  peek(on) {
+    if (on === !!this.peeking || (on && !this.blindfold())) return;
+    this.peeking = on;
+    if (on) {
+      const view = gameView(this.id);
+      setGameView(this.id, { ...view, peeks: (view.peeks || 0) + 1 });
+      this.renderMeta();
+    }
+    this.applyView();
   }
 
   /** The opponent's absence: a countdown to the claim, then Claim victory / Call a draw. */
@@ -1327,9 +1374,13 @@ export class OnlineGame {
     const tc = { base_ms: g.base_ms, inc_ms: g.inc_ms, delay_ms: g.delay_ms, tl_delay_ms: g.tl_delay_ms };
     const mins = Math.round((Date.now() - Date.parse(g.created_at)) / 60000);
     const ago = mins < 1 ? 'just now' : mins < 60 ? `${mins} minute${mins === 1 ? '' : 's'} ago` : `${Math.round(mins / 60)} h ago`;
+    // Blindfold, and how many times the player peeked (this browser's own record).
+    const view = this.role ? gameView(this.id) : null;
+    const peeks = view && view.peeks ? ` · ${view.peeks} peek${view.peeks === 1 ? '' : 's'}` : '';
     $('#og-meta').replaceChildren(
       el('div', { class: 'og-meta-line' }, el('b', { text: g.variant }), ` · ${speed(tc)} ${tcLabel(tc)}`,
-        (this.row && this.row.engine_color) ? ' · Against Kairos' : g.rated ? ' · Rated' : ' · Casual', g.private ? ' · Private' : ''),
+        (this.row && this.row.engine_color) ? ' · Against Kairos' : g.rated ? ' · Rated' : ' · Casual', g.private ? ' · Private' : '',
+        view && view.mode === 'blindfold' ? ` · Blindfold${peeks}` : ''),
       el('div', { class: 'og-meta-line muted', title: tcText(tc), text: `Started ${ago}` }));
     $('#og-watchers').classList.toggle('hidden', !this.spectators);
     $('#og-watchers-n').textContent = this.spectators;

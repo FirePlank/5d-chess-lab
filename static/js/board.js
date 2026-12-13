@@ -101,6 +101,8 @@ export class MultiverseView {
     this.leaving = []; // {b, t0, dur, dy, off, alpha}: boards sliding out
     this.lastStep = 0;
     this.overlay = { selected: null, targets: [], pv: [], hint: [], hover: null, readonly: false, lesson: null };
+    // What the player is shown (a display mode: see `setVisibility` and `sees`).
+    this.visibility = { mode: 'normal', reveal: false };
     // Checks: those shown by clicking a "!" badge (by `checkKey`), the badges drawn last frame
     // (for clicks), and the badge under the pointer.
     this.revealed = new Set();
@@ -474,6 +476,41 @@ export class MultiverseView {
     return true;
   }
 
+  /**
+   * The display mode: `mode` 'normal' or 'blindfold' (no pieces, no move, check or engine marks:
+   * the squares, frames, present and timelines stay), and `reveal` to show everything for a
+   * moment (a peek). The rules and the input are unchanged: only what is drawn.
+   */
+  setVisibility(v) {
+    const next = { mode: 'normal', reveal: false, ...v };
+    if (next.mode === this.visibility.mode && next.reveal === this.visibility.reveal) return;
+    this.visibility = next;
+    this.hoverKey = null;
+    this.redraw();
+  }
+
+  /**
+   * Whether square (x, y) of board (l, v) is shown to the player: its piece, and the marks on it
+   * (last action, selection, targets, checks, engine arrows). The one place that decides what a
+   * display mode hides; the user's own markers are always drawn.
+   */
+  sees(l, v, x, y) {
+    const vis = this.visibility;
+    if (vis.reveal || vis.mode === 'normal') return true;
+    return false; // blindfold
+  }
+
+  /** Whether a move or check from square [l, t, x, y] to another, on boards of colour c, is shown. */
+  seesMove(from, to, c) {
+    return this.sees(from[0], 2 * from[1] + c, from[2], from[3]) && this.sees(to[0], 2 * to[1] + c, to[2], to[3]);
+  }
+
+  /** The position's checks whose both ends are shown. */
+  visibleChecks() {
+    const checks = (this.view && this.view.checks) || [];
+    return checks.filter((ch) => this.seesMove(ch.from, ch.to, ch.c));
+  }
+
   setOverlay(o) {
     Object.assign(this.overlay, o);
     this.redraw();
@@ -573,7 +610,7 @@ export class MultiverseView {
       if (key !== this.hoverKey) {
         this.hoverKey = key;
         this.overlay.hover = sq;
-        cv.classList.toggle('pointing', badge != null || (!!sq && ((!this.overlay.readonly && this.isInteresting(sq)) || this.isPeekable(sq))));
+        cv.classList.toggle('pointing', badge != null || (!!sq && this.sees(sq.l, sq.v, sq.x, sq.y) && ((!this.overlay.readonly && this.isInteresting(sq)) || this.isPeekable(sq))));
         if (this.onHover) this.onHover(sq);
         this.redraw();
       }
@@ -667,7 +704,7 @@ export class MultiverseView {
   /** A piece on a board of its own colour (its side's turn there): its moves can be shown. */
   isPeekable(sq) {
     const pc = this.pieceAt(sq);
-    return !!pc && (pc.p === pc.p.toLowerCase() ? 1 : 0) === sq.c;
+    return !!pc && this.sees(sq.l, sq.v, sq.x, sq.y) && (pc.p === pc.p.toLowerCase() ? 1 : 0) === sq.c;
   }
 
   /** Squares worth a pointer cursor: own pieces on playable boards and move targets. */
@@ -762,7 +799,7 @@ export class MultiverseView {
     }
     let tiles = null;
     if (this.classic) {
-      this.classicChecks = checkBoards(this);
+      this.classicChecks = checkBoards(this, this.visibleChecks());
       tiles = drawClassicBackground(this, ctx, visible, [vx0, vy0, vx1, vy1]);
     } else {
       // Timeline lanes: every other line faintly shaded, like table rows.
@@ -935,7 +972,7 @@ export class MultiverseView {
       for (let y = 0; y < bh; y++) {
         for (let x = 0; x < bw; x++) {
           const pc = b.squares[y * bw + x];
-          if (!pc) continue;
+          if (!pc || !this.sees(b.l, b.v, x, y)) continue;
           const col = this.flipped ? bw - 1 - x : x;
           const r = this.flipped ? y : bh - 1 - y;
           const img = pieces.get(pc.p, s * this.dpr);
@@ -946,7 +983,7 @@ export class MultiverseView {
       for (let y = 0; y < bh; y++) {
         for (let x = 0; x < bw; x++) {
           const pc = b.squares[y * bw + x];
-          if (!pc) continue;
+          if (!pc || !this.sees(b.l, b.v, x, y)) continue;
           const col = this.flipped ? bw - 1 - x : x;
           const r = this.flipped ? y : bh - 1 - y;
           ctx.fillStyle = pc.p === pc.p.toLowerCase() ? '#111' : '#fff';
@@ -965,7 +1002,7 @@ export class MultiverseView {
   drawHighlights() {
     const { ctx, colors: C, view: v, overlay: o, classic } = this;
     const fill = (l, vv, x, y, color) => {
-      if (!this.boards.has(`${l},${vv}`)) return;
+      if (!this.boards.has(`${l},${vv}`) || !this.sees(l, vv, x, y)) return;
       const [x0, y0] = this.squareRect(l, vv, x, y);
       const a = this.anims.size ? this.anims.get(`${l},${vv}`) : null;
       const tl = this.timelines.get(l);
@@ -1104,7 +1141,7 @@ export class MultiverseView {
     for (const t of o.targets) {
       const vv = 2 * t[1] + tc;
       const b = this.boards.get(`${t[0]},${vv}`);
-      if (!b) continue;
+      if (!b || !this.sees(t[0], vv, t[2], t[3])) continue;
       const [cx, cy] = this.squareCenter(t[0], vv, t[2], t[3]);
       ctx.fillStyle = o.peek ? C.peek : C.target;
       if (b.squares[t[3] * this.bw + t[2]]) {
@@ -1135,15 +1172,17 @@ export class MultiverseView {
       this.drawClassicArrows(s, width);
       return;
     }
-    for (const m of v.last || []) this.arrow(m.from, m.to, m.c, C.arMove, width);
-    for (const m of v.draft || []) this.arrow(m.from, m.to, v.player, C.arDraft, width);
+    const shown = (m, c = m.c) => this.seesMove(m.from, m.to, c);
+    for (const m of v.last || []) if (shown(m)) this.arrow(m.from, m.to, m.c, C.arMove, width);
+    for (const m of v.draft || []) if (shown(m, v.player)) this.arrow(m.from, m.to, v.player, C.arDraft, width);
     // Engine lines: the best one on top, weaker ones fainter beneath it.
     for (const m of [...(o.pv || [])].reverse()) {
+      if (!shown(m)) continue;
       this.ctx.globalAlpha = m.alpha ?? 1;
       this.arrow(m.from, m.to, m.c, C.arPv, width);
     }
     this.ctx.globalAlpha = 1;
-    for (const m of o.best || []) this.arrow(m.from, m.to, m.c, BEST_ARROW, width);
+    for (const m of o.best || []) if (shown(m)) this.arrow(m.from, m.to, m.c, BEST_ARROW, width);
     for (const ch of this.shownChecks()) this.arrow(ch.from, ch.to, ch.c, C.arCheck, width * 0.85);
     // The user's arrows, and the one being dragged.
     const marks = [...this.marks.arrows.values()];
@@ -1169,6 +1208,7 @@ export class MultiverseView {
     const grow = Math.max(1, (width / 0.3125) * 0.9);
     const travel = (m) => m.from[0] !== m.to[0] || m.from[1] !== m.to[1];
     const draw = (from, to, c, fill, stroke) => {
+      if (!this.seesMove(from, to, c)) return;
       const [x0, y0] = this.squareCenter(from[0], 2 * from[1] + c, from[2], from[3]);
       const [x1, y1] = this.squareCenter(to[0], 2 * to[1] + c, to[2], to[3]);
       classicArrow(this, x0, y0, x1, y1, from[0] === to[0] && from[1] === to[1], fill, stroke, c, grow);
@@ -1199,7 +1239,7 @@ export class MultiverseView {
    */
   shownChecks() {
     const v = this.view;
-    const checks = (v && v.checks) || [];
+    const checks = this.visibleChecks();
     // At checkmate every check is shown, to see why and how it is mate; in the editor, always.
     if ((v.draft && v.draft.length) || v.status === 'checkmate' || v.allChecks) return checks;
     return checks.filter((ch) => this.revealed.has(checkKey(ch)));
@@ -1207,7 +1247,7 @@ export class MultiverseView {
 
   /** The checks timeline `l`'s "!" badge stands for. */
   badgeChecks(l) {
-    return ((this.view && this.view.checks) || []).filter((ch) => this.checkLines(ch).includes(l));
+    return this.visibleChecks().filter((ch) => this.checkLines(ch).includes(l));
   }
 
   /**
@@ -1241,7 +1281,7 @@ export class MultiverseView {
     const { ctx, view: v } = this;
     this.badges = [];
     if (!v || (v.draft && v.draft.length) || v.status === 'checkmate' || v.allChecks) return;
-    const lines = [...new Set((v.checks || []).flatMap((ch) => this.checkLines(ch)))];
+    const lines = [...new Set(this.visibleChecks().flatMap((ch) => this.checkLines(ch)))];
     // The badges standing for the same checks as the one under the pointer light up with it.
     const same = (l) => this.badgeChecks(l).map(checkKey).sort().join(' ');
     const hovered = this.hoverBadge != null ? same(this.hoverBadge) : null;

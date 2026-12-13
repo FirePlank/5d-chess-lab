@@ -28,6 +28,7 @@
 </script>
 <script src="js/page.js"></script>
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/variants.css">
 <script src="vendor/supabase-2.118.0.js"></script>
 <script type="module" src="js/main.js"></script>
 </head>
@@ -40,6 +41,7 @@
     <a class="nav-link" href="#/" data-route="home">Play</a>
     <a class="nav-link" href="#/analysis" data-route="analysis">Analysis</a>
     <a class="nav-link" href="#/puzzles/themes" data-route="puzzles">Puzzles</a>
+    <a class="nav-link" href="#/variants" data-route="variants">Variants</a>
     <div class="nav-group">
       <button type="button" class="nav-top" aria-haspopup="true">Learn<svg class="nav-caret" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <div class="nav-drop">
@@ -102,6 +104,7 @@
           <button class="lobby-btn primary" id="btn-create-game" type="button"><svg aria-hidden="true"><use href="#i-globe"/></svg><span>Create online game</span></button>
           <button class="lobby-btn" id="btn-challenge-friend" type="button"><svg aria-hidden="true"><use href="#i-friend"/></svg><span>Challenge a friend</span></button>
           <button class="lobby-btn" id="btn-play-ai" type="button"><svg aria-hidden="true"><use href="#i-chip"/></svg><span>Play against computer</span></button>
+          <a class="lobby-btn" id="btn-variants" href="#/variants"><svg aria-hidden="true"><use href="#i-users"/></svg><span>Rule variants</span></a>
         </div>
         <section class="lobby" aria-label="Lobby">
           <div class="lobby-head">
@@ -211,6 +214,9 @@
     </div>
   </section>
   <!-- ============================== Board workspace (Analysis and Play) -->
+  <!-- ============================== Rule variants (variants/page.js builds it) -->
+  <section class="variants hidden" id="variants" aria-label="Rule variants"></section>
+
   <section class="workspace" id="workspace">
     <!-- Checkmate practice: the list of practice positions, over the board until one is chosen. -->
     <section class="practice-select hidden" id="practice-select" aria-label="Checkmate practice">
@@ -421,6 +427,7 @@
             <button class="ctrl-text" type="button" id="og-draw" title="Offer draw"><svg><use href="#i-half"/></svg><span>Offer draw</span></button>
             <button class="ctrl-text" type="button" id="og-abort" title="Abort"><svg><use href="#i-x"/></svg><span>Abort</span></button>
             <button class="ctrl-text" type="button" id="og-resign" title="Resign"><svg><use href="#i-flag"/></svg><span>Resign</span></button>
+            <button class="ctrl-text hidden" type="button" id="og-peek" title="Blindfold: hold to see the pieces (each peek is counted)"><svg><use href="#i-eye"/></svg><span>Peek</span></button>
           </div>
           <div class="og-actions og-draw-offer hidden" id="og-actions-draw">
             <span class="og-draw-q">Accept draw offer?</span>
@@ -1020,6 +1027,10 @@
         <button type="button" data-v="r" title="Random"><img src="pieces/king-white.svg" alt="" class="half"><img src="pieces/king-black.svg" alt="Random" class="half"></button>
         <button type="button" data-v="b" title="Black"><img src="pieces/king-black.svg" alt="Black"></button>
       </div>
+    </div>
+    <div class="field setup-view" id="setup-view-row" title="Blindfold: the pieces are not drawn (the moves are listed; hold Peek to see the board). Kairos plays as usual.">
+      <span>View</span>
+      <div class="seg" id="setup-view"><button type="button" data-v="normal">Normal</button><button type="button" data-v="blindfold">Blindfold</button></div>
     </div>
     <div class="field book-row setup-human" id="setup-rated-row">
       <label class="switch"><input type="checkbox" id="setup-rated" aria-label="Rated"><span></span></label>

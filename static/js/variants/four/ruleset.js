@@ -1,0 +1,52 @@
+// Four-player 5D chess (docs/design/four_player_5d.md): the 4-player chess cross, Red, Blue,
+// Yellow and Green clockwise, free-for-all with points or Teams (opposite seats).
+
+const ARMY = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'];
+
+export const four = {
+  id: 'four',
+  width: 14,
+  height: 14,
+  files: 'abcdefghijklmn',
+  onBoard: (x, y) => !((x < 3 || x > 10) && (y < 3 || y > 10)),
+  seats: [
+    { name: 'Red', letter: 'r', color: '#bf3b43', fwd: [0, 1], ldir: -1, side: 1 },
+    { name: 'Blue', letter: 'b', color: '#4185bf', fwd: [1, 0], ldir: 1, side: -1 },
+    { name: 'Yellow', letter: 'y', color: '#c09526', fwd: [0, -1], ldir: -1, side: 1 },
+    { name: 'Green', letter: 'g', color: '#4e9161', fwd: [-1, 0], ldir: 1, side: -1 },
+  ],
+  /** Each army R N B Q K B N R from its owner's left: Qg1 Kh1, Qa8 Ka7, Qh14 Kg14, Qn7 Kn8. */
+  setup() {
+    const out = [];
+    for (let i = 0; i < 8; i++) {
+      out.push({ x: 3 + i, y: 0, s: 0, k: ARMY[i] }, { x: 3 + i, y: 1, s: 0, k: 'p' });
+      out.push({ x: 0, y: 10 - i, s: 1, k: ARMY[i] }, { x: 1, y: 10 - i, s: 1, k: 'p' });
+      out.push({ x: 10 - i, y: 13, s: 2, k: ARMY[i] }, { x: 10 - i, y: 12, s: 2, k: 'p' });
+      out.push({ x: 13, y: 3 + i, s: 3, k: ARMY[i] }, { x: 12, y: 3 + i, s: 3, k: 'p' });
+    }
+    return out;
+  },
+  /** The 8th rank from the seat's own side. */
+  promotes: (s, x, y) => (s === 0 ? y === 7 : s === 1 ? x === 7 : s === 2 ? y === 6 : x === 6),
+  castling: true,
+  check: 'next',
+  stalemate: 'out',
+  teams: [0, 1, 0, 1],
+  scoring: true,
+};
+
+export const meta = {
+  id: 'four',
+  name: '4-player 5D',
+  players: 4,
+  modes: [{ id: 'ffa', name: 'Free-for-all', note: 'Everyone for themselves; points decide.' }, { id: 'teams', name: 'Teams', note: 'Red and Yellow against Blue and Green.' }],
+  tagline: 'Four armies on the 4-player chess cross, all travelling through the same multiverse.',
+  rules: [
+    'The 4-player chess cross (14x14 without its corners). Red, Blue, Yellow and Green move in turn, clockwise.',
+    'Boards cycle through the four seats; one step back in time is one full round, so pieces only land on boards of their own colour.',
+    'You must move on every active timeline whose latest board is the present, as in 5D. Red and Yellow branch to L+, Blue and Green to L−.',
+    'Check is the next player\'s threat: you may not leave a king the next player could take. Attacks by the others are threats: shown in orange, legal, and a king left to them can be captured.',
+    'Checkmated, stalemated, king captured, resigned or flagged players are out; their pieces turn grey and block.',
+    'Free-for-all: captures score 1/3/5/5/9, a king or a checkmate 20, attacking two or three kings at once 5 or 20. Teams: the first player out loses for their team.',
+  ],
+};
