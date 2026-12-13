@@ -42,6 +42,11 @@ function startPositions() {
   return positionsP;
 }
 
+/** The start positions variant `v` can be played from (Standard first). */
+async function startsFor(v) {
+  return (await startPositions()).filter((p) => p.name === 'Standard' || withPosition(v.ruleset, p.name, p.position));
+}
+
 /** The ruleset a record is played with: the variant's, from the record's start position if any. */
 export function rulesetOf(v, rec) {
   if (rec && rec.start && rec.start.name !== 'Standard') return withPosition(v.ruleset, rec.start.name, rec.start.text) || v.ruleset;
@@ -87,7 +92,7 @@ export class VariantsPage {
     this.game = null;
     this.keys = (e) => this.key(e);
     // Online play (rooms, the lobby, games against other players): online.js.
-    this.onlinePlay = new OnlineVariants(this, { Table, toast, resultText, fmtClock, seatRot, SAVED, MAX_SAVED });
+    this.onlinePlay = new OnlineVariants(this, { Table, toast, resultText, fmtClock, seatRot, SAVED, MAX_SAVED, VariantPicker, startPositions: startsFor });
   }
 
   async activate(params) {
@@ -118,7 +123,7 @@ export class VariantsPage {
     this.root.replaceChildren(el('div', { class: 'vr-list' },
       el('header', { class: 'vr-hero' },
         el('h1', { text: 'Rule variants' }),
-        el('p', { class: 'muted', text: 'The variants on the Play page are start positions with the normal rules. These change the rules themselves: more players, a duck, hidden pieces, explosions, drops. Two-player ones can start from any of those positions. Play them here on one device (hot-seat) or online, each player on their own device; every game is saved so you can step through it afterwards. Kairos does not play them yet.' })),
+        el('p', { class: 'muted', text: 'The variants on the Play page are start positions with the normal rules. These change the rules themselves: more players, a duck, hidden pieces, explosions, drops. Two-player ones can start from any of those positions. Play online (create a game, others join from the list below or by its link), or pass & play: everyone on this one device, taking turns. Every game is saved so you can step through it afterwards. Kairos does not play them yet.' })),
       current && !current.over ? el('a', { class: 'vr-resume panel', href: `#/variants/${current.variant}` },
         el('span', { text: `Continue your ${(all.find((v) => v.id === current.variant) || {}).meta?.name || current.variant} game` }), el('span', { class: 'muted', text: `${current.turns.length} turn${current.turns.length === 1 ? '' : 's'}` })) : null,
       el('div', { class: 'vr-cards' }, all.map((v) => this.card(v))),
@@ -147,9 +152,9 @@ export class VariantsPage {
       el('p', { class: 'vr-tagline', text: m.tagline }),
       el('div', { class: 'vr-card-actions' },
         modes.map((md, i) => el('button', {
-          class: 'btn' + (i === 0 ? ' primary' : ''), type: 'button', title: md.note || '',
+          class: 'btn' + (i === 0 ? ' primary' : ''), type: 'button', title: md.note || 'Everyone plays on this device, taking turns',
           onclick: () => this.setup(v, md.id),
-        }, modes.length > 1 ? md.name : 'Play')),
+        }, modes.length > 1 ? md.name : 'Pass & play')),
         el('button', { class: 'btn vr-rules-btn', type: 'button', onclick: () => showRules(v) }, el('span', { class: 'vr-q', text: '?' }), el('span', { text: 'Rules' }))),
       v.tags.includes('Online') ? el('button', { class: 'btn vr-online-btn', type: 'button', text: 'Create online game', title: 'A room other players join from the lobby or by its link', onclick: () => this.onlinePlay.setupOnline(v) }) : null);
   }
@@ -160,7 +165,7 @@ export class VariantsPage {
     if (!(store(RULES_SEEN) || {})[v.id]) { showRules(v, { then: () => this.setup(v, mode), action: 'Set up a game' }); return; }
     const n = v.ruleset.seats.length;
     // Two players: any of the site's start positions this variant can be played from.
-    const starts = n === 2 ? (await startPositions()).filter((p) => p.name === 'Standard' || withPosition(v.ruleset, p.name, p.position)) : [];
+    const starts = n === 2 ? await startsFor(v) : [];
     const prev = store('variantSetup') || {};
     const names = v.ruleset.seats.map((s, i) => el('input', { class: 'input', value: (prev.names && prev.names[n] && prev.names[n][i]) || s.name, maxlength: 20, 'aria-label': `${s.name}'s name` }));
     const minutes = el('select', { class: 'input' }, ['none', 1, 3, 5, 10, 15, 30, 60].map((x) => el('option', { value: x, text: x === 'none' ? 'Unlimited' : `${x} min`, selected: String(prev.minutes ?? 10) === String(x) })));

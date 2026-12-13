@@ -8,6 +8,7 @@
 // POST {action: 'variant_view', token, tab, id}   (hidden information: this player's view)
 import * as R from '../_shared/variants/core/rules.js';
 import { viewOf } from '../_shared/variants/core/view.js';
+import { parsePosition, withPosition } from '../_shared/variants/core/positions.js';
 import { four, meta as fourMeta } from '../_shared/variants/four/ruleset.js';
 import { duck, meta as duckMeta } from '../_shared/variants/duck/ruleset.js';
 import { fog, meta as fogMeta } from '../_shared/variants/fog/ruleset.js';
@@ -40,12 +41,27 @@ function remember(id: string, ply: number, st: any) {
   if (CACHE.size > CACHE_MAX) CACHE.delete(CACHE.keys().next().value!);
 }
 
+/** Game g's ruleset: its variant's, from the game's start position if it has one. */
+export function rulesetOf(g: Json) {
+  const v = VARIANTS[g.variant];
+  return g.start ? withPosition(v.rs, g.start.name, g.start.text) : v.rs;
+}
+
+/** A start position a player asks for: {name, text} if the variant can be played from it, else null. */
+export function startOf(rs: any, s: unknown): Json | null {
+  if (!s || typeof s !== 'object') return null;
+  const { name, text } = s as Json;
+  if (typeof name !== 'string' || typeof text !== 'string' || name.length > 80 || text.length > 4000) return null;
+  const p = parsePosition(text);
+  if (!p || p.width > 16 || p.height > 16 || p.boards.length > 24) return null;
+  return withPosition(rs, name, text) ? { name, text } : null;
+}
+
 /** The position of game g (its whole record), from the cache or by replaying the record. */
 export function positionOf(g: Json) {
-  const v = VARIANTS[g.variant];
   const c = CACHE.get(g.id);
   if (c && c.ply === g.ply) return c.st;
-  const st = R.replay(v.rs, { mode: g.mode, turns: g.turns }).at(-1);
+  const st = R.replay(rulesetOf(g), { mode: g.mode, turns: g.turns }).at(-1);
   remember(g.id, g.ply, st);
   return st;
 }
@@ -110,10 +126,13 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
       const seat = body.seat ?? 0;
       if (!Number.isInteger(seat) || seat < 0 || seat >= seats) refuse('Choose a seat.');
       const tc = timeControl({ base_ms: body.base_ms, inc_ms: body.inc_ms });
+      const start = body.start == null ? null : startOf(v.rs, body.start);
+      if (body.start != null && !start) refuse('That start position cannot be played in this variant.');
       return db.rpc('variant_create', {
         p_token: token, p_tab: tab, p_variant: body.variant, p_mode: mode, p_seats: seats,
         p_hidden: !!(v.rs.hooks && v.rs.hooks.visibility), p_private: body.private === true,
         p_base_ms: tc.base_ms, p_inc_ms: tc.inc_ms, p_seat: seat,
+        ...(start ? { p_start: start } : {}),
       });
     }
     case 'variant_turn': {
