@@ -1,0 +1,158 @@
+// Online rule variants in the `game` edge function: the plain-JS rules core of the Variants page
+// (copied into _shared/variants by scripts/sync_variants_server.sh; tests/variants-online.mjs
+// checks the copies match) replays a game's record and checks each new turn before the database
+// takes it (public.variant_apply). See docs/design/rule_variants.md, section 4.
+//
+// POST {action: 'variant_create', token, tab, variant, mode, base_ms, inc_ms, private, seat}
+// POST {action: 'variant_turn', token, tab, id, ply, turn: {seat, moves} | {seat, event}, think_ms}
+// POST {action: 'variant_view', token, tab, id}   (hidden information: this player's view)
+import * as R from '../_shared/variants/core/rules.js';
+import { viewOf } from '../_shared/variants/core/view.js';
+import { four, meta as fourMeta } from '../_shared/variants/four/ruleset.js';
+import { duck, meta as duckMeta } from '../_shared/variants/duck/ruleset.js';
+import { fog, meta as fogMeta } from '../_shared/variants/fog/ruleset.js';
+
+type Json = Record<string, any>;
+
+/** The variants that can be played online: id -> {ruleset, meta}. */
+export const VARIANTS: Record<string, { rs: any; meta: any }> = {
+  four: { rs: four, meta: fourMeta },
+  duck: { rs: duck, meta: duckMeta },
+  fog: { rs: fog, meta: fogMeta },
+};
+
+export interface VariantDb {
+  rpc(fn: string, args: Json): Promise<Json>;
+}
+
+/** The last position of a few games, by id (a worker often takes a game's next turn too). */
+const CACHE = new Map<string, { ply: number; st: any }>();
+const CACHE_MAX = 64;
+function remember(id: string, ply: number, st: any) {
+  CACHE.delete(id);
+  CACHE.set(id, { ply, st });
+  if (CACHE.size > CACHE_MAX) CACHE.delete(CACHE.keys().next().value!);
+}
+
+/** The position of game g (its whole record), from the cache or by replaying the record. */
+export function positionOf(g: Json) {
+  const v = VARIANTS[g.variant];
+  const c = CACHE.get(g.id);
+  if (c && c.ply === g.ply) return c.st;
+  const st = R.replay(v.rs, { mode: g.mode, turns: g.turns }).at(-1);
+  remember(g.id, g.ply, st);
+  return st;
+}
+
+/** The end of a position for the database: winners, a draw, why, and the points or ranking. */
+function resultOf(st: any): Json | null {
+  const o = st.over;
+  if (!o) return null;
+  return {
+    winners: o.winners, draw: !!o.draw, reason: o.reason,
+    ...(o.ranking ? { ranking: o.ranking } : {}), ...(st.scoring ? { points: st.points } : {}),
+  };
+}
+
+/**
+ * What flags of the seats to move would do, in turn from position st: [{seat, next, result}],
+ * until one ends the game (the database lets a flag fall with it, without the rules).
+ */
+export function flagsFrom(st: any) {
+  const out: Json[] = [];
+  let s = st;
+  for (let i = 0; i < R.seatCount(st) && !s.over; i++) {
+    const seat = R.toMove(s);
+    s = R.playTurn(s, { seat, event: 'flag' });
+    out.push({ seat, next: s.over ? null : R.toMove(s), result: resultOf(s) });
+  }
+  return out;
+}
+
+/** A turn from a page, checked for shape: {seat, moves: [[8 ints] | [4 ints]]} or {seat, event}. */
+export function turnShape(t: unknown, seat: number): Json | null {
+  if (!t || typeof t !== 'object' || Array.isArray(t)) return null;
+  const x = t as Json;
+  if (x.seat !== seat) return null;
+  if (x.event != null) return x.event === 'resign' || x.event === 'claim' ? { seat, event: x.event } : null;
+  if (!Array.isArray(x.moves) || x.moves.length < 1 || x.moves.length > 64) return null;
+  for (const m of x.moves) {
+    if (!Array.isArray(m) || (m.length !== 8 && m.length !== 4) || !m.every((c) => Number.isInteger(c) && Math.abs(c) < 10000)) return null;
+  }
+  return { seat, moves: x.moves.map((m: number[]) => m.slice()) };
+}
+
+/** A player's id: the SHA-256 of their token, in hex. */
+async function playerId(token: string) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function handleVariant(body: Json, db: VariantDb, token: string, tab: string, timeControl: (b: Json) => Json, refuse: (m: string) => never): Promise<Json> {
+  switch (body.action) {
+    case 'variant_create': {
+      const v = VARIANTS[body.variant];
+      if (!v) refuse('Choose a variant.');
+      const modes = (v.meta.modes || [{ id: 'ffa' }]).map((m: Json) => m.id);
+      const mode = body.mode ?? modes[0];
+      if (!modes.includes(mode)) refuse('Choose a mode.');
+      const seats = v.rs.seats.length;
+      const seat = body.seat ?? 0;
+      if (!Number.isInteger(seat) || seat < 0 || seat >= seats) refuse('Choose a seat.');
+      const tc = timeControl({ base_ms: body.base_ms, inc_ms: body.inc_ms });
+      return db.rpc('variant_create', {
+        p_token: token, p_tab: tab, p_variant: body.variant, p_mode: mode, p_seats: seats,
+        p_hidden: !!(v.rs.hooks && v.rs.hooks.visibility), p_private: body.private === true,
+        p_base_ms: tc.base_ms, p_inc_ms: tc.inc_ms, p_seat: seat,
+      });
+    }
+    case 'variant_turn': {
+      // The turn's time is when it reached the server: its replay below isn't the player's.
+      const receivedAt = new Date().toISOString();
+      if (typeof body.id !== 'string' || body.id.length > 16) refuse('Missing game id.');
+      const g = await db.rpc('variant_get', { p_id: body.id });
+      if (!g) return { error: 'gone' };
+      if (g.status === 'over') return { error: 'over' };
+      if (g.status !== 'playing') return { error: 'not started' };
+      const seat = (g.players as (string | null)[]).indexOf(await playerId(token));
+      if (seat < 0) return { error: 'not a player' };
+      if (body.ply !== g.ply) return { error: 'resync' };
+      const t = turnShape(body.turn, seat);
+      if (!t) return { error: 'illegal', message: 'That turn cannot be read.' };
+      if (!t.event && seat !== g.to_move) return { error: 'resync' };
+      const st = positionOf(g);
+      let next;
+      try {
+        if (t.event && !st.alive[seat]) throw new Error('You are out of the game');
+        next = R.playTurn(st, t);
+      } catch (e) {
+        return { error: 'illegal', message: (e as Error).message };
+      }
+      const think = Number(body.think_ms);
+      const r = await db.rpc('variant_apply', {
+        p_token: token, p_id: g.id, p_ply: g.ply, p_turn: t, p_next: next.over ? null : R.toMove(next),
+        p_result: resultOf(next), p_flags: next.over ? [] : flagsFrom(next),
+        ...(Number.isFinite(think) && think >= 0 && think < 86_400_000 ? { p_think_ms: Math.round(think) } : {}),
+        p_received_at: receivedAt,
+      });
+      if (r && r.ok) remember(g.id, r.ply, next);
+      return r;
+    }
+    case 'variant_view': {
+      if (typeof body.id !== 'string' || body.id.length > 16) refuse('Missing game id.');
+      const g = await db.rpc('variant_get', { p_id: body.id });
+      if (!g) return { error: 'gone' };
+      // Nothing hidden (any more): the whole record.
+      if (!g.hidden || g.status === 'over') return { ply: g.ply, turns: g.turns };
+      const seat = (g.players as (string | null)[]).indexOf(await playerId(token));
+      const st = positionOf(g);
+      const vis = VARIANTS[g.variant].rs.hooks.visibility;
+      // A spectator of a hidden game sees the boards but nothing on them until the end.
+      const view = viewOf(st, seat, seat >= 0 ? vis : () => () => false);
+      const turns = (g.turns as Json[]).map((t) => (t.seat === seat || t.event ? t
+        : { seat: t.seat, n: (t.moves || []).filter((m: number[]) => m.length === 8).length, ...(t.clk != null ? { clk: t.clk } : {}) }));
+      return { ply: g.ply, seat, view, turns };
+    }
+  }
+  return refuse('Unknown action.');
+}

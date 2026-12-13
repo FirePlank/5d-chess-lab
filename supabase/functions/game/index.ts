@@ -7,7 +7,10 @@
 // POST {action: 'create_engine_game', token, tab, variant, base_ms, inc_ms, delay_ms, tl_delay_ms, color, level, version, book}
 // POST {action: 'move', token, tab, id, ply, lan, signals}   (signals: what the page saw during the turn)
 // `variant` is a built-in variant's name or a 5DUCI position.
+// The rule variants (4-player, Duck, Fog of war: the plain-JS rules core) are variants.ts's:
+// POST {action: 'variant_create' | 'variant_turn' | 'variant_view', ...}
 import { call, playAction, positionKey, rules, startOf } from '../_shared/rules.ts';
+import { handleVariant } from './variants.ts';
 
 type Json = Record<string, any>;
 
@@ -85,6 +88,9 @@ function str(v: unknown, what: string, max = 128) {
 export async function handle(body: Json, db: Db): Promise<Json> {
   const token = str(body.token, 'player token');
   const tab = str(body.tab, 'tab', 16);
+  if (typeof body.action === 'string' && body.action.startsWith('variant_')) {
+    return handleVariant(body, db, token, tab, timeControl, (m) => { throw new UserError(m); });
+  }
   switch (body.action) {
     case 'create_seek': {
       const s = await start(body.variant);

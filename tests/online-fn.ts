@@ -100,4 +100,125 @@ await db.exec('delete from private.recent');
 const s2 = await handle({ action: 'create_seek', token: B, tab: 'tabB3', private: true, variant: 'Standard - Turn Zero', color: 2, base_ms: null }, Db)
   .catch((x) => ({ error: x.message }));
 assert(s2.id, 'private seek ' + JSON.stringify(s2));
-console.log('online-fn: seeks, games against Kairos and actions checked with the rules core passed');
+
+// ---- Rule variants (variants.ts): rooms, turns checked with the plain-JS rules core, flags worked
+// out ahead, and hidden information (each player gets their own view).
+{
+  const R = await import('../supabase/functions/_shared/variants/core/rules.js');
+  const { stateFromView } = await import('../supabase/functions/_shared/variants/core/view.js');
+  const { VARIANTS } = await import('../supabase/functions/game/variants.ts');
+  const T = ['tokenVAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'tokenVBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', 'tokenVCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC', 'tokenVDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD'];
+  const tabs = ['vtabA', 'vtabB', 'vtabC', 'vtabD'];
+  const vh = (who: number, body: Record<string, unknown>) => handle({ token: T[who], tab: tabs[who], ...body }, Db);
+  const rng = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+  const vrow = async (id: string) => (await db.query('select * from public.variant_games where id = $1', [id])).rows[0] as any;
+  const flood = () => db.exec('delete from private.recent');
+
+  await rejects(vh(0, { action: 'variant_create', variant: 'nope' }), /Choose a variant/);
+  await rejects(vh(0, { action: 'variant_create', variant: 'four', mode: 'nope' }), /Choose a mode/);
+  await rejects(vh(0, { action: 'variant_create', variant: 'duck', seat: 2 }), /Choose a seat/);
+  await rejects(vh(0, { action: 'variant_create', variant: 'duck', base_ms: 7 * 60000 + 1 }), /not offered/);
+
+  // A 4-player game: four seats, then turns found by the rules core's own search.
+  const room = await vh(0, { action: 'variant_create', variant: 'four', mode: 'ffa', base_ms: 600000, inc_ms: 5000 });
+  let g = await vrow(room.id);
+  assert(g.seats === 4 && g.hidden === false && g.base_ms === 600000, 'room ' + JSON.stringify(g));
+  for (let s = 1; s < 4; s++) await Db.rpc('variant_join', { p_token: T[s], p_tab: tabs[s], p_id: room.id, p_seat: s });
+  assert((await vrow(room.id)).status === 'playing', 'started');
+  const random = rng(42);
+  let st = R.beginTurn(R.initialState(VARIANTS.four.rs, 'ffa'));
+  for (let ply = 0; ply < 6; ply++) {
+    const seat = R.toMove(st);
+    const turn = R.findLegalTurn(st, seat, { random, budget: 4000 });
+    assert(Array.isArray(turn), 'a legal turn');
+    const moves = turn.map(R.stepRecord);
+    if (ply === 0) {
+      // Out of turn, stale, someone else's seat, an illegal move: refused.
+      assert((await vh(1, { action: 'variant_turn', id: room.id, ply, turn: { seat: 1, moves } })).error === 'resync', 'out of turn');
+      assert((await vh(0, { action: 'variant_turn', id: room.id, ply: 1, turn: { seat: 0, moves } })).error === 'resync', 'stale');
+      assert((await vh(0, { action: 'variant_turn', id: room.id, ply, turn: { seat: 1, moves } })).error === 'illegal', 'not your seat');
+      const bad = await vh(0, { action: 'variant_turn', id: room.id, ply, turn: { seat: 0, moves: [[0, 0, 6, 1, 0, 0, 6, 5]] } });
+      assert(bad.error === 'illegal' && /Illegal move/.test(bad.message), 'illegal ' + JSON.stringify(bad));
+      assert((await vh(0, { action: 'variant_turn', id: room.id, ply, turn: { seat: 0, moves: [] } })).error === 'illegal', 'empty turn');
+    }
+    const r = await vh(seat, { action: 'variant_turn', id: room.id, ply, turn: { seat, moves }, think_ms: 1500 });
+    assert(r.ok && r.ply === ply + 1, `turn ${ply} ` + JSON.stringify(r));
+    let d = st;
+    for (const m of moves) d = R.playStep(d, seat, m);
+    st = d.over ? d : R.submitTurn(d, seat);
+  }
+  g = await vrow(room.id);
+  assert(g.ply === 6 && g.turns.length === 6 && g.to_move === R.toMove(st), 'the record ' + g.to_move);
+  assert(g.ticking === true && Math.abs(Number(g.clocks[0]) - 605000) < 1000 && Number(g.clocks[2]) === 600000, 'clocks run after the first round ' + g.clocks);
+  // What the next seats' flags would do, in turn (FFA: each flag puts one player out).
+  assert(g.flags.length === 3 && g.flags[0].seat === g.to_move && g.flags[2].result && g.flags[2].result.winners.length === 1, 'flags ' + JSON.stringify(g.flags));
+  // A resignation by a seat not to move: the game goes on (FFA).
+  const res = await vh(1, { action: 'variant_turn', id: room.id, ply: 6, turn: { seat: 1, event: 'resign' } });
+  assert(res.ok, 'resign ' + JSON.stringify(res));
+  g = await vrow(room.id);
+  assert(g.status === 'playing' && g.turns.at(-1).event === 'resign', 'still on');
+  assert((await vh(1, { action: 'variant_turn', id: room.id, ply: 7, turn: { seat: 1, event: 'resign' } })).error === 'illegal', 'out already');
+  assert((await vh(2, { action: 'variant_turn', id: room.id, ply: 7, turn: { seat: 2, event: 'claim' } })).error === 'illegal', 'no win to claim');
+  // A new edge worker (no cache) replays the record to the same position.
+  const again = R.replay(VARIANTS.four.rs, { mode: 'ffa', turns: g.turns }).at(-1);
+  assert(R.toMove(again) === g.to_move && again.alive[1] === false, 'replayed');
+
+  // Duck: a turn is a move and its duck placement.
+  await flood();
+  const dr = await vh(0, { action: 'variant_create', variant: 'duck', base_ms: null });
+  await Db.rpc('variant_join', { p_token: T[1], p_tab: tabs[1], p_id: dr.id });
+  const ds = R.beginTurn(R.initialState(VARIANTS.duck.rs, 'ffa'));
+  const dt = R.findLegalTurn(ds, 0, { random });
+  const dmoves = dt.map(R.stepRecord);
+  assert(dmoves.some((m: number[]) => m.length === 4), 'a placement in the turn');
+  assert((await vh(0, { action: 'variant_turn', id: dr.id, ply: 0, turn: { seat: 0, moves: dmoves.filter((m: number[]) => m.length === 8) } })).error === 'illegal', 'the duck must be placed');
+  assert((await vh(0, { action: 'variant_turn', id: dr.id, ply: 0, turn: { seat: 0, moves: dmoves } })).ok, 'move and duck');
+
+  // Fog of war: the record is secret; each player gets their own view.
+  await flood();
+  const fr = await vh(2, { action: 'variant_create', variant: 'fog', base_ms: 300000, inc_ms: 0 });
+  assert((await vrow(fr.id)).hidden === true, 'hidden');
+  await Db.rpc('variant_join', { p_token: T[3], p_tab: tabs[3], p_id: fr.id });
+  let fs = R.beginTurn(R.initialState(VARIANTS.fog.rs, 'ffa'));
+  for (let ply = 0; ply < 4; ply++) {
+    const seat = R.toMove(fs);
+    const moves = R.findLegalTurn(fs, seat, { random }).map(R.stepRecord);
+    assert((await vh(2 + seat, { action: 'variant_turn', id: fr.id, ply, turn: { seat, moves } })).ok, 'fog turn');
+    let d = fs;
+    for (const m of moves) d = R.playStep(d, seat, m);
+    fs = R.submitTurn(d, seat);
+  }
+  assert((await vrow(fr.id)).turns.length === 0, 'no turns on the public row');
+  const view = await vh(2, { action: 'variant_view', id: fr.id });
+  assert(view.seat === 0 && view.ply === 4, 'view ' + view.seat);
+  assert(view.turns[0].moves && !view.turns[1].moves && view.turns[1].n >= 1, 'the opponent\'s turns are counted, not shown');
+  const { st: vs, visible } = stateFromView(VARIANTS.fog.rs, view.view);
+  const see = VARIANTS.fog.rs.hooks.visibility(fs, 0);
+  let shown = 0, hidden = 0;
+  for (const line of fs.lines.values()) {
+    line.boards.forEach((b: any, i: number) => {
+      const v = line.start + i;
+      const vb = R.boardAt(vs, line.l, v);
+      for (let q = 0; q < 64; q++) {
+        const x = q % 8, y = (q - x) / 8;
+        const pc = b.sq[q], mine = pc && pc.s === 0;
+        const ok = mine || see(line.l, v, x, y);
+        assert(visible(line.l, v, x, y) === ok, 'the view\'s fog is the ruleset\'s');
+        const got = vb.sq[q];
+        if (ok) { assert(JSON.stringify(got) === JSON.stringify(pc ?? null), 'a visible square as it is'); if (pc && pc.s === 1) shown++; }
+        else { assert(got === null, 'nothing under the fog'); if (pc) hidden++; }
+      }
+    });
+  }
+  assert(hidden > 0, 'some enemy pieces are hidden (' + hidden + ', ' + shown + ' shown)');
+  // A spectator sees no pieces until the end.
+  const spec = await handle({ token: 'tokenVSPECTATORSPECTATORSPECTATOR00', tab: 'vspec', action: 'variant_view', id: fr.id }, Db);
+  assert(spec.seat === -1 && spec.view.lines.every((l: any) => l.boards.every((b: any) => b.pcs.length === 0)), 'spectator');
+  // The end reveals everything.
+  assert((await vh(3, { action: 'variant_turn', id: fr.id, ply: 4, turn: { seat: 1, event: 'resign' } })).ok, 'fog resign');
+  const end = await vh(2, { action: 'variant_view', id: fr.id });
+  assert(end.turns.length === 5 && end.turns[1].moves && !end.view, 'revealed');
+  const fg = await vrow(fr.id);
+  assert(fg.status === 'over' && fg.result.winners[0] === 0 && fg.result.reason === 'resign', 'result ' + JSON.stringify(fg.result));
+}
+console.log('online-fn: seeks, games against Kairos, actions checked with the rules core, and rule-variant rooms, turns and views passed');

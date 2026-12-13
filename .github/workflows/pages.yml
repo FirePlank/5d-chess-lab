@@ -116,6 +116,7 @@ jobs:
         run: |
           npm install --no-save --prefix .tools @electric-sql/pglite@0.5.11
           node tests/online-sql.mjs
+          node tests/variants-sql.mjs
           node tests/puzzles-sql.mjs
           node tests/accounts-sql.mjs
           node tests/profiles-sql.mjs
@@ -139,6 +140,7 @@ jobs:
         if: steps.engine.outputs.skip != 'true'
         run: |
           node tests/four.mjs
+          node tests/variants-online.mjs
           node tests/variants-duck.mjs
           node tests/variants-fog.mjs
           node tests/variants-classic.mjs
