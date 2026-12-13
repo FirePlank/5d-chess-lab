@@ -163,6 +163,7 @@ export class Home {
       const [rooms, all] = await Promise.all([query('variant_rooms'), loadAll()]);
       this.ruleVariants = Object.fromEntries(all.map((v) => [v.id, v]));
       this.rooms = (rooms || []).filter((r) => r.status === 'open');
+      this.variantGames = (rooms || []).filter((r) => r.status === 'playing');
       // Our room: someone took the last seat, so the game is on (as an accepted seek); or it is gone.
       const myRoom = store('variantMyRoom');
       const mine = myRoom && (rooms || []).find((r) => r.id === myRoom);
@@ -174,8 +175,9 @@ export class Home {
           return;
         }
       }
-    } catch (e) { this.rooms = []; }
+    } catch (e) { this.rooms = []; this.variantGames = []; }
     this.renderSeeks();
+    this.renderGames();
   }
 
   refresh() {
@@ -412,7 +414,10 @@ export class Home {
   renderGames() {
     const now = Date.now();
     const playing = [...this.games.values()].filter((g) => !g.private && !g.result);
-    $('#featured-title').textContent = `${playing.length} Active Game${playing.length === 1 ? '' : 's'}`;
+    // The rule variants' games count too (their cards fill the places the standard games leave).
+    const variants = this.variantGames || [];
+    const total = playing.length + variants.length;
+    $('#featured-title').textContent = `${total} Active Game${total === 1 ? '' : 's'}`;
     const keep = this.featured.filter((id) => {
       const g = this.games.get(id);
       return g && !g.private && (!g.result || now - Date.parse(g.ended_at) < HOLD_MS);
@@ -421,8 +426,50 @@ export class Home {
     const candidates = playing.filter((g) => !keep.includes(g.id))
       .sort((a, b) => rank(a) - rank(b) || (a.updated_at < b.updated_at ? 1 : -1));
     this.featured = [...keep, ...candidates.map((g) => g.id)].slice(0, MAX_FEATURED);
-    $('#featured-grid').replaceChildren(...this.featured.map((id) => this.card(this.games.get(id))));
+    const cards = this.featured.map((id) => this.card(this.games.get(id)));
+    for (const r of variants.slice(0, Math.max(0, MAX_FEATURED - cards.length))) cards.push(this.variantCard(r));
+    $('#featured-grid').replaceChildren(...cards);
     this.tickClocks();
+  }
+
+  /**
+   * A rule variant's game being played: its players with their seat colours, the board where the
+   * game is now (none for hidden information: fog of war), the variant, start and clock.
+   */
+  variantCard(r) {
+    const v = (this.ruleVariants || {})[r.variant];
+    const seats = v ? v.ruleset.seats : [];
+    const names = r.names || [];
+    const bar = (i) => el('div', { class: 'fg-bar' }, el('i', { class: 'vr-dot', style: `background:${seats[i] ? seats[i].color : '#888'}` }),
+      el('span', { class: 'fg-name', text: names[i] || 'Anonymous' }));
+    const board = el('div', { class: 'fg-board fg-variant-board' });
+    const name = v ? v.meta.name : r.variant;
+    const tc = { base_ms: r.base_ms, inc_ms: r.inc_ms, delay_ms: r.delay_ms || 0, tl_delay_ms: 0 };
+    const meta = [name, r.start && r.start !== 'Standard' ? r.start.replace(/^Standard - /, '') : null, r.mode === 'teams' ? 'Teams' : null,
+      r.base_ms ? tcLabel(tc) : 'Unlimited', `${r.ply} turn${r.ply === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+    const top = seats.length > 2 ? [0, 1] : [1], bottom = seats.length > 2 ? [2, 3] : [0];
+    const card = el('a', { class: 'featured-card', href: `#/variants/online/${r.id}`, dataset: { variant: r.id }, title: `${name} · watch` },
+      ...top.map(bar), board, ...bottom.map(bar), el('div', { class: 'fg-meta', text: meta }));
+    if (v) this.variantBoard(r, v, board);
+    return card;
+  }
+
+  /** Fill `box` with the game's board where it is now (its record from the database). */
+  async variantBoard(r, v, box) {
+    try {
+      const [{ data }, R, B, page] = await Promise.all([
+        sb().from('variant_games').select('turns,start,mode,hidden').eq('id', r.id).maybeSingle(),
+        import('./variants/core/rules.js'), import('./variants/board.js'), import('./variants/page.js')]);
+      if (!data || data.hidden) { box.append(el('div', { class: 'fg-fog', text: 'Fog of war' })); return; }
+      const rec = { mode: data.mode, start: data.start, turns: data.turns || [] };
+      const rs = page.rulesetOf(v, rec);
+      const st = R.replay(rs, rec).pop();
+      const seat = R.toMove(st);
+      const p = R.playable(st, seat);
+      const l = p.must.length ? p.must[0] : 0;
+      const line = st.lines.get(l) || st.lines.get(0);
+      box.replaceChildren(B.boardThumb(st, line.l, line.start + line.boards.length - 1, 240));
+    } catch (e) { /* the card shows no board */ }
   }
 
   card(g) {

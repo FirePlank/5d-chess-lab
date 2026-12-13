@@ -840,6 +840,43 @@ export class VariantBoard {
   }
 }
 
+/**
+ * A still picture of board (l, v) of `st` on a canvas `px` CSS pixels wide (the home page's game
+ * cards). The pieces appear once their images have loaded.
+ */
+export function boardThumb(st, l, v, px = 180) {
+  const W = st.rs.width, H = st.rs.height, dpr = window.devicePixelRatio || 1;
+  const c = document.createElement('canvas');
+  c.width = Math.round(px * dpr);
+  c.height = Math.round(px * H / W * dpr);
+  c.style.width = `${px}px`;
+  c.style.height = `${px * H / W}px`;
+  const css = getComputedStyle(document.documentElement);
+  const light = css.getPropertyValue('--sq-light').trim() || '#f0d9b5', dark = css.getPropertyValue('--sq-dark').trim() || '#b58863';
+  const draw = () => {
+    const g = c.getContext('2d'), q = c.width / W;
+    g.clearRect(0, 0, c.width, c.height);
+    const b = boardAt(st, l, v);
+    if (!b) return;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (!onBoard(st, x, y)) continue;
+      const sx = x * q, sy = (H - 1 - y) * q;
+      g.fillStyle = (x + y) % 2 ? light : dark;
+      g.fillRect(sx, sy, q + 0.5, q + 0.5);
+      const pc = b.sq[sqIndex(st, x, y)];
+      if (!pc) continue;
+      if (pc.s < 0) { drawDuck(g, sx, sy, q); continue; }
+      const seat = st.rs.seats[pc.s];
+      const color = !st.alive[pc.s] ? DEAD : seat.sprite || (st.rs.seats.length === 2 ? ['white', 'black'][pc.s] : seat.color);
+      const img = sprites.get(pc.k, color, q);
+      if (img) g.drawImage(img, sx + q * 0.04, sy + q * 0.04, q * 0.92, q * 0.92);
+    }
+  };
+  draw();
+  sprites.ready.then(draw);
+  return c;
+}
+
 /** The duck: a yellow body, a head and an orange beak. */
 function drawDuck(g, x, y, s) {
   g.save();
