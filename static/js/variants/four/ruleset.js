@@ -34,11 +34,17 @@ export const four = {
   /** The rank where pawns promote, for the board's dots: rank r from each seat's side. */
   promoRank: (mode) => (mode === 'teams' ? 11 : 8),
   castling: true,
-  check: 'next',
+  // As chess.com's: a turn may not leave a king that any opponent could take before your next
+  // turn (the next player's from their boards, the others' from theirs and from the present's).
+  check: 'all',
+  // Games created before this keep the earlier rule (check by the next player only).
+  checkAllFrom: '2026-12-13T19:00:00Z',
   stalemate: 'out',
   teams: [0, 1, 0, 1],
   // Free-for-all: each seat counts its own timelines (teams: each team, as a side).
   seatLines: true,
+  // Free-for-all games created before this count timelines by side (their records replay so).
+  seatLinesFrom: '2026-12-13T17:45:00Z',
   scoring: true,
 };
 
@@ -53,7 +59,7 @@ export const meta = {
     'Boards cycle through the four seats; one step back in time is one full round, so pieces only land on boards of their own colour.',
     'You must move on every active timeline whose latest board is the present, as in 5D. Red and Yellow branch to L+, Blue and Green to L−.',
     'Timeline advantage: in free-for-all each player counts their own timelines; your next one is active only while you have made at most one more than the player who has made fewest. In teams each team counts together, as a side in 5D.',
-    'Check is the next player\'s threat: you may not leave a king the next player could take. Attacks by the others are threats: shown in orange, legal, and a king left to them can be captured.',
+    'Check, as on chess.com: you may not leave your king where any opponent could take it before your next turn (your teammate\'s pieces never count). With no turn that escapes every check, you are checkmated.',
     'Checkmated, stalemated, king captured, resigned or flagged players are out; their pieces turn grey and block.',
     'Pawns promote to a queen on the 8th rank in free-for-all (the middle of the board, marked with a dot) and on the 11th in teams. A promoted queen is worth 1 point when captured.',
     'Free-for-all: captures score 1/3/5/5/9, a king or a checkmate 20, attacking two or three kings at once 5 or 20. Teams: the first player out loses for their team.',

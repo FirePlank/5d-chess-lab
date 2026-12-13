@@ -99,12 +99,24 @@ assert.deepEqual(playable(st3, 1).may, [0], 'and may move on L0');
   assert.equal(status.ok, false);
   assert.ok(status.check, 'the check names the capture');
   assert.equal(submitStatus(play(c, 0, at(0, 0, 'h2'), at(0, 0, 'h5')), 0).ok, true);
-  // The same with a Yellow rook (not next): a threat, and the submit is allowed.
+  // The same with a Yellow rook (not next): as chess.com's, a check too (Yellow moves before Red
+  // again, from the present's board once Blue has passed it on).
   c = beginTurn(custom({ Kh1: 0, Rh2: 0, Rh9: 2, Ka7: 1, Kg14: 2, Kn8: 3 }));
   const m2 = play(c, 0, at(0, 0, 'h2'), at(0, 0, 'e2'));
-  assert.equal(submitStatus(m2, 0).ok, true);
-  assert.equal(R.threats(m2, 0).length, 1);
-  assert.equal(R.threats(m2, 0)[0].by, 2);
+  const st2 = submitStatus(m2, 0);
+  assert.equal(st2.ok, false, "Yellow's rook checks");
+  assert.equal(st2.check.by, 2);
+  assert.equal(R.threats(m2, 0).length, 0, 'no threats: every attack is a check');
+  // Games created before the rule keep the next-player check: Yellow's rook is a threat there.
+  const old = R.rulesAt(four, Date.parse('2026-12-01'));
+  assert.equal(old.check, 'next');
+  const s0 = beginTurn({ ...custom({ Kh1: 0, Rh2: 0, Rh9: 2, Ka7: 1, Kg14: 2, Kn8: 3 }), rs: old });
+  const m3 = play(s0, 0, at(0, 0, 'h2'), at(0, 0, 'e2'));
+  assert.equal(submitStatus(m3, 0).ok, true);
+  assert.equal(R.threats(m3, 0)[0].by, 2);
+  // Teams: Yellow is Red's partner, so its rook never checks Red.
+  const t0 = beginTurn(custom({ Kh1: 0, Rh2: 0, Rh9: 2, Ka7: 1, Kg14: 2, Kn8: 3 }, 'teams'));
+  assert.equal(submitStatus(play(t0, 0, at(0, 0, 'h2'), at(0, 0, 'e2')), 0).ok, true, "a partner's rook is no check");
 }
 
 // --- checkmate (FFA): Blue gives it and scores 20; Red's boards pass

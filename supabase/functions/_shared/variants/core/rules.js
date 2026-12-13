@@ -752,15 +752,47 @@ export function royalCapture(st, attacker, defender) {
   return scanCaptures(st, (e) => seatOf(st, e) === attacker, attacker, (q) => q.k === 'k' && q.s === defender);
 }
 
-/** The next player's royal capture after `seat` submits `st`, or null. */
-function nextCaptures(st, seat) {
+/**
+ * A royal capture against `seat` after it submits `st`, or null (with `all`, every one is pushed
+ * there). Check 'next': the next player's, from the boards where they are to move (2-player 5D's
+ * test). Check 'all' (4-player, as chess.com's): any opponent's before `seat` moves again, from
+ * the boards that will be theirs: their own latest boards, and the present's boards once the
+ * players before them have passed them on (the present must move, boards ahead need not).
+ */
+function nextCaptures(st, seat, all = null) {
   if (st.over || st.rs.check === 'none') return null;
   const s1 = cloneState(st);
   skipDead(s1);
   if (s1.over) return null;
-  const next = toMove(s1);
-  if (next === seat) return null;
-  return royalCapture(s1, next, seat);
+  const king = (q) => q.k === 'k' && q.s === seat;
+  if (st.rs.check !== 'all') {
+    const next = toMove(s1);
+    if (next === seat) return null;
+    if (!all) return royalCapture(s1, next, seat);
+    scanCaptures(s1, (e) => seatOf(s1, e) === next, next, king, undefined, all);
+    return all[0] || null;
+  }
+  let s = s1;
+  for (let k = 1; k < seatCount(st); k++) {
+    const a = toMove(s);
+    if (a === seat) break;
+    if (s.alive[a] && !partners(s, a, seat)) {
+      if (!all) {
+        const c = royalCapture(s, a, seat);
+        if (c) return c;
+      } else {
+        const found = [];
+        scanCaptures(s, (e) => seatOf(s, e) === a, a, king, undefined, found);
+        for (const c of found) all.push(c);
+      }
+    }
+    if (k === seatCount(st) - 1) break;
+    s = cloneState(s);
+    passPresent(s);
+    skipDead(s);
+    if (s.over) break;
+  }
+  return all ? all[0] || null : null;
 }
 
 /**
@@ -776,7 +808,7 @@ export function passChecks(st, seat = toMove(st)) {
   const next = toMove(s1);
   if (next === seat) return [];
   const all = [];
-  scanCaptures(s1, (e) => seatOf(s1, e) === next, next, (q) => q.k === 'k' && q.s === seat, undefined, all);
+  nextCaptures(s1, seat, all);
   // The passed boards are copies: point at the boards that stand.
   const real = (p) => (boardAt(st, p[0], p[1]) ? p : [p[0], Math.min(p[1], lineEnd(st.lines.get(p[0]))), p[2], p[3]]);
   return all.map((c) => ({ ...c, from: real(c.from), to: real(c.to) }));
@@ -819,6 +851,8 @@ export function nextAlive(st, seat) {
  */
 export function threats(st, seat) {
   const out = [];
+  // Check 'all': every opponent's attack that can land is a check already.
+  if (st.rs.check === 'all') return out;
   // Hidden information: attacks are not the player's to see.
   if (st.over || !st.alive[seat] || (st.rs.hooks && st.rs.hooks.visibility)) return out;
   const s1 = cloneState(st);
@@ -1076,6 +1110,20 @@ export function leave(st, seat, how) {
   }
   checkLastStanding(s1, how);
   return s1;
+}
+
+/**
+ * The ruleset a game is played under: a game keeps the rules it was created with, so its record
+ * replays. 4-player games created before chess.com's check rule (rs.checkAllFrom) keep check by
+ * the next player only; before own timeline counts (rs.seatLinesFrom), counts by side.
+ */
+export function rulesAt(rs, created) {
+  if (created == null) return rs;
+  let out = rs;
+  if (rs.check === 'all' && rs.checkAllFrom && created < Date.parse(rs.checkAllFrom)) out = { ...out, check: 'next' };
+  // Free-for-all games created before each seat counted its own timelines count them by side.
+  if (rs.seatLines && rs.seatLinesFrom && created < Date.parse(rs.seatLinesFrom)) out = { ...out, seatLines: false };
+  return out;
 }
 
 /** Whether `seat` may claim the win: two players left and a lead of 21 or more (FFA scoring). */

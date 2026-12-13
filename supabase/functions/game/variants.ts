@@ -45,7 +45,8 @@ function remember(id: string, ply: number, st: any) {
 /** Game g's ruleset: its variant's, from the game's start position if it has one. */
 export function rulesetOf(g: Json) {
   const v = VARIANTS[g.variant];
-  return g.start ? withPosition(v.rs, g.start.name, g.start.text) : v.rs;
+  const rs = g.start ? withPosition(v.rs, g.start.name, g.start.text) : v.rs;
+  return R.rulesAt(rs, g.created_at ? Date.parse(g.created_at) : null);
 }
 
 /** A start position a player asks for: {name, text} if the variant can be played from it, else null. */
