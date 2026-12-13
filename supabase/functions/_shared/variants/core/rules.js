@@ -665,7 +665,7 @@ function reaches(st, l, v, x, y, pc, t) {
  * The first royal capture by a piece of `seat` on a latest board that `fromOk(v)` accepts, onto
  * a board `toOk(v)` accepts, of a royal `isTarget` accepts: {from, to, cap, by}, or null.
  */
-function scanCaptures(st, fromOk, seat, isTarget, toOk = fromOk) {
+function scanCaptures(st, fromOk, seat, isTarget, toOk = fromOk, all = null) {
   const targets = royalTargets(st, toOk, isTarget);
   if (!targets.length) return null;
   // Leapers reach at most two timelines away: they only test the royals there.
@@ -688,13 +688,13 @@ function scanCaptures(st, fromOk, seat, isTarget, toOk = fromOk) {
       const r = pc.k === 'n' ? 2 : pc.k === 'k' || pc.k === 'p' || pc.k === 'c' ? 1 : -1;
       if (r < 0) {
         for (const t of targets) {
-          if (reaches(st, l, e, x, y, pc, t)) return { from: [l, e, x, y], to: [t.l, t.v, t.x, t.y], cap: t.pc, by: seat };
+          if (reaches(st, l, e, x, y, pc, t)) { const c = { from: [l, e, x, y], to: [t.l, t.v, t.x, t.y], cap: t.pc, by: seat }; if (!all) return c; all.push(c); }
         }
         continue;
       }
       for (let l2 = l - r; l2 <= l + r; l2++) {
         for (const t of byLine.get(l2) || NONE) {
-          if (reaches(st, l, e, x, y, pc, t)) return { from: [l, e, x, y], to: [t.l, t.v, t.x, t.y], cap: t.pc, by: seat };
+          if (reaches(st, l, e, x, y, pc, t)) { const c = { from: [l, e, x, y], to: [t.l, t.v, t.x, t.y], cap: t.pc, by: seat }; if (!all) return c; all.push(c); }
         }
       }
     }
@@ -717,6 +717,25 @@ function nextCaptures(st, seat) {
   const next = toMove(s1);
   if (next === seat) return null;
   return royalCapture(s1, next, seat);
+}
+
+/**
+ * Every check `seat` is in at the start of its turn (as the standard game's "!" badges): the
+ * royal captures the next player would have if `seat` passed, on the boards as they stand.
+ */
+export function passChecks(st, seat = toMove(st)) {
+  if (st.rs.check === 'none' || st.over) return [];
+  const s1 = cloneState(st);
+  passPresent(s1);
+  skipDead(s1);
+  if (s1.over) return [];
+  const next = toMove(s1);
+  if (next === seat) return [];
+  const all = [];
+  scanCaptures(s1, (e) => seatOf(s1, e) === next, next, (q) => q.k === 'k' && q.s === seat, undefined, all);
+  // The passed boards are copies: point at the boards that stand.
+  const real = (p) => (boardAt(st, p[0], p[1]) ? p : [p[0], p[1] - 1, p[2], p[3]]);
+  return all.map((c) => ({ ...c, from: real(c.from), to: real(c.to) }));
 }
 
 /** Whether `seat` is in check at the start of its turn: if it passed, the next player could take a royal. */

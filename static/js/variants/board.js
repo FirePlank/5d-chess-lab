@@ -7,7 +7,9 @@ import { boardAt, lineEnd, seatOf, turnOf, presentV, isActive, sqIndex, onBoard 
 
 const PIECE_FILES = { k: 'king', q: 'queen', b: 'bishop', n: 'knight', r: 'rook', p: 'pawn', u: 'unicorn', d: 'dragon', s: 'princess', c: 'commonking' };
 const DEAD = '#8d8d8d';
-const MARK = 'rgba(155, 89, 182, 0.75)'; // the user's marks, as the standard board's
+const MARK = 'rgba(155, 89, 182, 0.75)';
+const CHECK_ARROW = 'rgba(170, 30, 30, .82)'; // the standard board's --ar-check
+const checkKey = (c) => `${c.from}>${c.to}`; // the user's marks, as the standard board's
 const samePt = (a, b) => !!a && !!b && a.every((c, i) => c === b[i]);
 const FADE_MS = 260;
 const BOOM_MS = 750;
@@ -119,6 +121,9 @@ export class VariantBoard {
     this.bind();
     this.animUntil = 0;
     this.marks = { squares: new Map(), arrows: new Map() }; // the user's marks, by key
+    this.revealed = new Set(); // the checks shown by a click on a "!" badge
+    this.badges = [];
+    this.hoverBadge = null;
     const loop = (t) => { this.frame(t); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   }
@@ -167,7 +172,13 @@ export class VariantBoard {
     this.dirty = true;
   }
 
-  setOverlay(o) { this.overlay = o || {}; this.dirty = true; }
+  setOverlay(o) {
+    this.overlay = o || {};
+    // Shown checks stay shown while they stand (a new position drops the others).
+    const keys = new Set((this.overlay.badgeChecks || []).map(checkKey));
+    for (const k of this.revealed) if (!keys.has(k)) this.revealed.delete(k);
+    this.dirty = true;
+  }
   setRotation(r) { this.rot = ((r % 4) + 4) % 4; this.dirty = true; }
 
   // ---- geometry (1 unit = 1 square)
@@ -296,6 +307,7 @@ export class VariantBoard {
         this.drag = { right: true, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, p: this.hit(e.clientX, e.clientY), moved: false };
         return;
       }
+      if (e.button === 0 && this.badgeAt(e.clientX, e.clientY) != null) { this.drag = { badge: this.badgeAt(e.clientX, e.clientY), x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false }; return; }
       const p = e.button === 0 ? this.hit(e.clientX, e.clientY) : null;
       const piece = p && this.onDragStart && this.onDragStart(p);
       this.drag = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, p, piece, moved: false, cam: { ...this.cam } };
@@ -310,10 +322,13 @@ export class VariantBoard {
       }
       const d = this.drag;
       if (!d) {
-        const h = this.hit(e.clientX, e.clientY);
-        c.classList.toggle('pointing', !!(h && this.onDragStart && this.onDragStart(h)));
+        const badge = this.badgeAt(e.clientX, e.clientY);
+        if (badge !== this.hoverBadge) { this.hoverBadge = badge; this.dirty = true; }
+        const h = badge == null ? this.hit(e.clientX, e.clientY) : null;
+        c.classList.toggle('pointing', badge != null || !!(h && this.onDragStart && this.onDragStart(h)));
         return;
       }
+      if (d.badge != null) return;
       d.x = e.clientX; d.y = e.clientY;
       if (!d.moved && Math.hypot(d.x - d.x0, d.y - d.y0) > 4) d.moved = true;
       if (!d.moved) return;
@@ -332,6 +347,7 @@ export class VariantBoard {
       c.classList.remove('dragging');
       this.dirty = true;
       if (!d || e.type === 'pointercancel') return;
+      if (d.badge != null) { if (!d.moved) this.toggleBadge(d.badge); return; }
       if (d.right) {
         const to = this.hit(e.clientX, e.clientY);
         if (d.p && to && !samePt(d.p, to)) this.toggleMark('arrows', `${d.p}>${to}`, { from: d.p, to });
@@ -447,14 +463,15 @@ export class VariantBoard {
     }
     // Arrows (the turn's moves, the last turn's travels), then checks and threats.
     for (const a of o.arrows || []) this.drawArrow(a.from, a.to, a.color, a.width || 0.28);
-    for (const c of o.checks || []) {
+    const shown = (o.checks || []).concat((o.badgeChecks || []).filter((c) => this.revealed.has(checkKey(c))));
+    for (const c of shown) {
       const [x, y] = this.center(c.to);
       const r = g.createRadialGradient(x, y, 0, x, y, 0.75);
       r.addColorStop(0, c.color || C.check);
       r.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = r;
       g.fillRect(x - 0.75, y - 0.75, 1.5, 1.5);
-      if (c.from) this.drawArrow(c.from, c.to, c.arrow || 'rgba(170, 30, 30, .8)', 0.22);
+      if (c.from) this.drawArrow(c.from, c.to, c.arrow || CHECK_ARROW, 0.22);
     }
     // The user's marks: squares ringed, arrows (the one being dragged too), in the standard board's purple.
     g.lineWidth = 0.12;
@@ -477,6 +494,72 @@ export class VariantBoard {
       if (pc) this.drawPiece(pc, wx - 0.55, wy - 0.55, 1.1, S);
     }
     this.drawLabels(lmin, lmax, vmin, vmax, pv);
+    this.drawBadges();
+  }
+
+  /**
+   * The "!" badges (as the standard board's): beside the playable board of each timeline where
+   * not moving leaves a king in check (o.badgeChecks, each with its timelines `lines`); a click
+   * shows those checks (this.revealed), hover lights up the badges standing for the same ones.
+   */
+  drawBadges() {
+    const g = this.ctx, st = this.st, dpr = this.dpr;
+    this.badges = [];
+    const checks = this.overlay.badgeChecks || [];
+    if (!checks.length) return;
+    const lines = [...new Set(checks.flatMap((c) => c.lines))];
+    const same = (l) => checks.filter((c) => c.lines.includes(l)).map(checkKey).sort().join(' ');
+    const hovered = this.hoverBadge != null ? same(this.hoverBadge) : null;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    for (const l of lines) {
+      const line = st.lines.get(l);
+      if (!line) continue;
+      const [sx, sy] = this.toScreen(this.boardX(lineEnd(line)) + this.W, this.boardY(l));
+      const r = Math.max(7, Math.min(13, this.cam.s * 0.3 / dpr)) * dpr;
+      const x = sx + r * 0.4, y = sy - r * 0.4;
+      if (x < -r || y < -r || x > this.canvas.width + r || y > this.canvas.height + r) continue;
+      this.badges.push({ l, x, y, r });
+      const on = this.badgeOn(l), hover = hovered != null && same(l) === hovered;
+      g.save();
+      g.shadowColor = 'rgba(0,0,0,.45)';
+      g.shadowBlur = 4 * dpr;
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fillStyle = hover ? 'rgb(92,135,95)' : on ? 'rgb(150,70,52)' : 'rgb(212,105,80)';
+      g.fill();
+      g.shadowColor = 'transparent';
+      g.lineWidth = 1.5 * dpr;
+      g.strokeStyle = hover ? 'rgb(70,110,74)' : 'rgb(184,84,61)';
+      g.stroke();
+      g.fillStyle = '#fff';
+      g.font = `bold ${Math.round(r * 1.4)}px system-ui, sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText('!', x, y + r * 0.05);
+      g.restore();
+    }
+  }
+
+  /** Whether timeline `l`'s badge is on: all of its checks shown. */
+  badgeOn(l) {
+    const cs = (this.overlay.badgeChecks || []).filter((c) => c.lines.includes(l));
+    return cs.length > 0 && cs.every((c) => this.revealed.has(checkKey(c)));
+  }
+
+  /** The badge at client point (px, py), if any: its timeline. */
+  badgeAt(px, py) {
+    const rc = this.canvas.getBoundingClientRect();
+    const x = (px - rc.left) * this.dpr, y = (py - rc.top) * this.dpr;
+    const b = (this.badges || []).find((b) => Math.hypot(b.x - x, b.y - y) <= b.r * 4 / 3);
+    return b ? b.l : null;
+  }
+
+  /** A click on a badge: show its checks, or hide them again. */
+  toggleBadge(l) {
+    const cs = (this.overlay.badgeChecks || []).filter((c) => c.lines.includes(l));
+    const on = this.badgeOn(l);
+    for (const c of cs) { if (on) this.revealed.delete(checkKey(c)); else this.revealed.add(checkKey(c)); }
+    this.dirty = true;
   }
 
   /** Timeline names down the left edge and turn numbers along the top, in screen space (as the 2-player board). */

@@ -182,3 +182,11 @@ A king lost on an inactive timeline (captured in Fog, Duck or 4-player, exploded
 not end anything yet: it waits (`st.sleeping`) and counts the moment that timeline becomes
 active. 4-player points for captures on an inactive timeline wait the same way. Otherwise a
 timeline nobody has to play would decide games.
+
+## Checks
+
+As on the standard board, a "!" badge sits beside each timeline that must move where not moving
+would leave a king in check (`passChecks`: every royal capture the next player would have if the
+seat passed). A click shows those checks as red arrows, across timelines and time too; the
+badges standing for the same checks go on and off together. In 4-player, threats (attacks by the
+players after the next one, legal to leave) sit behind the same badges, in orange.
