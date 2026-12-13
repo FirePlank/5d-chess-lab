@@ -454,7 +454,7 @@ export class VariantBoard {
         const b = line.boards[j];
         const born = BORN.get(b);
         const fade = born == null ? 1 : Math.min(1, (now - born) / FADE_MS);
-        const base = (active ? 1 : 0.5) * (b.pass ? 0.6 : 1);
+        const base = (active ? 1 : 0.5) * (b.pass ? 0.4 : 1); // a skipped board (its seat is out): faded
         g.globalAlpha = base * easeOut(fade);
         const role = v === end ? (must.has(line.l) ? 'must' : may.has(line.l) ? 'may' : null) : null;
         this.drawBoard(b, bx, by + (1 - easeOut(fade)) * H * 0.08, line.l, v, role, S, now);
@@ -650,29 +650,23 @@ export class VariantBoard {
     });
   }
 
-  /** Dots at the square corners along each seat's promotion line. */
+  /**
+   * As chess.com's board: one dot at the centre, where the four 8th ranks meet (free-for-all's
+   * promotion line runs through it). Teams promote on the 11th rank, which has no mark.
+   */
   promoDots(bx, by) {
-    const g = this.ctx, st = this.st, r = st.rs.promoRank(st.mode), W = st.rs.width, H = st.rs.height;
-    const pts = new Set();
-    // Each seat's line, as square-corner coordinates: red and yellow across, blue and green down.
-    for (const y of [r - 1, H + 1 - r]) for (let x = 1; x < W; x++) pts.add(`${x},${y}`);
-    for (const x of [r - 1, W + 1 - r]) for (let y = 1; y < H; y++) pts.add(`${x},${y}`);
-    g.fillStyle = 'rgba(20, 20, 20, .55)';
-    for (const p of pts) {
-      const [px, py] = p.split(',').map(Number);
-      // Only inside the board: all four squares round the corner on it.
-      if (![[px - 1, py - 1], [px, py - 1], [px - 1, py], [px, py]].every(([x, y]) => onBoard(st, x, y))) continue;
-      const [ax, ay] = this.cell(px - 1, py - 1), [cx, cy] = this.cell(px, py);
-      g.beginPath();
-      g.arc(bx + (ax + cx) / 2 + 0.5, by + (ay + cy) / 2 + 0.5, 0.1, 0, Math.PI * 2);
-      g.fill();
-    }
+    const g = this.ctx, st = this.st;
+    if (st.rs.promoRank(st.mode) !== 8) return;
+    g.fillStyle = 'rgba(20, 20, 20, .45)';
+    g.beginPath();
+    g.arc(bx + this.W / 2, by + this.H / 2, 0.11, 0, Math.PI * 2);
+    g.fill();
   }
 
   drawBoard(b, bx, by, l, v, role, S, now) {
     const g = this.ctx, st = this.st, o = this.overlay, C = this.colors;
     const px = this.dpr / S;
-    const color = st.rs.seats[seatOf(st, v)].color;
+    const color = b.pass ? DEAD : st.rs.seats[seatOf(st, v)].color;
     // The frame: thin, in the colour of the seat to move on this board (as the 2-player board).
     const fr = Math.max(0.1, Math.min(0.28, 4 * px));
     g.fillStyle = color;
@@ -755,15 +749,6 @@ export class VariantBoard {
       g.lineWidth = lw;
       g.lineCap = 'butt';
       if (role === 'may') { g.save(); g.globalAlpha *= 0.6; g.setLineDash([5 * px, 4 * px]); g.stroke(); g.restore(); } else g.stroke();
-    }
-    if (b.pass) {
-      g.fillStyle = 'rgba(0,0,0,.3)';
-      this.eachSquare((cx, cy) => g.fillRect(bx + cx, by + cy, 1.02, 1.02));
-      g.fillStyle = '#fff';
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.font = `700 ${this.W * 0.1}px Inter, system-ui, sans-serif`;
-      g.fillText('pass', bx + this.W / 2, by + this.H / 2);
     }
   }
 

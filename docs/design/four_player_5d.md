@@ -129,7 +129,7 @@ stalemate is a draw. No points.
 - **Castling** along the back line: the king goes two squares toward a rook that has not moved,
   when the squares between them are empty and the king's square, the square it crosses and the
   square it lands on are not attacked on that board by a living opponent.
-- **Promotion** (as chess.com's) on the 8th rank counted from your own side in free-for-all (just past the middle, marked by dots), the 11th in teams, always to a
+- **Promotion** (as chess.com's) on the 8th rank counted from your own side in free-for-all (just past the middle, marked by a dot at the centre, as chess.com's), the 11th in teams, always to a
   queen (the 5D Chess app's rule). Captured, that queen scores 1.
 - **No en passant.** With pawns moving in four directions and through timelines it would add
   rules for almost no games.
