@@ -704,20 +704,29 @@ class Table {
       let hint = ss.ok ? 'Ready: submit the turn' : ss.reason;
       d.hint.classList.toggle('bad', !!ss.check);
       if (ss.check) overlay.checks.push({ from: ss.check.from, to: ss.check.to });
-      // Threats (4 players): attacks by players after the next one.
-      if (this.rs.check !== 'none' && this.n > 2) {
-        const th = R.threats(this.cur, this.seat);
-        for (const t of th) overlay.checks.push({ from: t.from, to: t.to, color: 'rgba(240,150,30,.9)', arrow: 'rgba(240,150,30,.75)' });
-        if (th.length && ss.ok) hint = `Ready. Threat: ${[...new Set(th.map((t) => names[t.by]))].join(', ')} attacks your king`;
-      }
-      d.hint.textContent = hint;
       const p = R.playable(this.cur, this.seat);
       overlay.must = new Set(p.must);
       overlay.may = new Set(p.may);
+      // As the standard board: a "!" beside each timeline that must move where not moving leaves
+      // a king in check; a click shows the check. Four players add threats (attacks by the
+      // players after the next one, legal to leave), in orange, behind the same badges.
+      overlay.badgeChecks = [];
+      const own = (c) => [...new Set([c.from[0], c.to[0]])].filter((l) => overlay.must.has(l) || overlay.may.has(l));
       if (!this.draft.length && this.rs.check !== 'none') {
-        const ch = R.inCheck(this.committed, this.seat);
-        if (ch) overlay.checks.push({ from: ch.from, to: ch.to });
+        for (const c of R.passChecks(this.committed, this.seat)) {
+          const lines = [...new Set([c.from[0], c.to[0]])].filter((l) => overlay.must.has(l));
+          if (lines.length) overlay.badgeChecks.push({ from: c.from, to: c.to, lines });
+        }
       }
+      if (this.rs.check !== 'none' && this.n > 2) {
+        const th = R.threats(this.cur, this.seat);
+        for (const t of th) {
+          const lines = own(t).length ? own(t) : [t.to[0]];
+          overlay.badgeChecks.push({ from: t.from, to: t.to, lines, color: 'rgba(240,150,30,.9)', arrow: 'rgba(240,150,30,.75)' });
+        }
+        if (th.length && ss.ok) hint = `Ready. Threat: ${[...new Set(th.map((t) => names[t.by]))].join(', ')} attacks your king (the ! shows it)`;
+      }
+      d.hint.textContent = hint;
       if (this.cur.pending.length) overlay.targets = R.placeOptions(this.cur);
       else if (this.dropKind) overlay.targets = R.seatMoves(this.cur, this.seat, (m) => m.drop === this.dropKind).map((m) => m.to);
       else if (this.selected) {
