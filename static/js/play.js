@@ -125,7 +125,8 @@ export class Play {
       const c = e.target.closest('[data-id]');
       if (c) {
         const id = +c.dataset.id;
-        this.goto(id);
+        if (id === this.cur) this.board.focusAction(); // again: to its boards
+        else this.goto(id);
       }
     });
     this.preview();

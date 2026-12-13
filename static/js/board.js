@@ -444,6 +444,36 @@ export class MultiverseView {
     if (last) this.showBoards([last], true);
   }
 
+  /**
+   * Centre the camera on the boards of the action shown (the boards it was played on and the ones
+   * it made), even if they are in view already: clicking the current move in a move list.
+   */
+  focusAction() {
+    const v = this.view;
+    if (!v || !(v.last || []).length) return;
+    const list = [];
+    for (const m of v.last) {
+      const c = m.c ?? v.player;
+      const vf = 2 * m.from[1] + c, vt = 2 * m.to[1] + c;
+      const br = (v.branches || []).find((b) => b[1] === m.to[0] && 2 * b[2] + b[3] === vt + 1);
+      const sameBoard = m.from[0] === m.to[0] && m.from[1] === m.to[1];
+      list.push([m.from[0], vf], [m.from[0], vf + 1], [br && !sameBoard ? br[0] : m.to[0], vt + 1]);
+    }
+    const on = list.filter((b) => this.boards.has(`${b[0]},${b[1]}`));
+    if (!on.length) return;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const [l, vv] of on) {
+      const x = this.boardX(vv), y = this.boardY(l);
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x + this.bw);
+      y0 = Math.min(y0, y); y1 = Math.max(y1, y + this.bh);
+    }
+    const c = this.target || this.cam, top = 24;
+    const fit = Math.min(this.w / (x1 - x0 + this.bw), (this.h - top) / (y1 - y0 + this.bh));
+    // Keep the zoom unless the boards do not fit; then zoom out, but not below readable.
+    const s = Math.min(c.s, Math.max(fit, Math.min(c.s, MultiverseView.FOLLOW_MIN_SCALE)));
+    this.moveTo({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 - top / 2 / s, s });
+  }
+
   /** Square size (px) below which following an action would make the boards unreadable. */
   static get FOLLOW_MIN_SCALE() { return 10; }
 

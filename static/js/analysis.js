@@ -1604,7 +1604,8 @@ export class Analysis {
   bindUi() {
     $('#moves').addEventListener('click', (e) => {
       const c = e.target.closest('[data-id]');
-      if (c) this.goto(+c.dataset.id);
+      // The move shown already: clicked again, the camera goes to its boards.
+      if (c) { if (+c.dataset.id === this.cur && !this.input.active) this.board.focusAction(); else this.goto(+c.dataset.id); }
     });
     $('#moves').addEventListener('contextmenu', (e) => {
       const c = e.target.closest('[data-id]');

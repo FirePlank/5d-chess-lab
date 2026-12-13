@@ -88,7 +88,7 @@ export class Practice {
     $('#practice-back').onclick = () => this.openList();
     $('#practice-moves').addEventListener('click', (e) => {
       const c = e.target.closest('[data-id]');
-      if (c) this.goto(+c.dataset.id);
+      if (c) { if (+c.dataset.id === this.cur) this.board.focusAction(); else this.goto(+c.dataset.id); } // again: to its boards
     });
   }
 
