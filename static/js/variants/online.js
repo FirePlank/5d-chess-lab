@@ -124,7 +124,19 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       this.render();
       this.board.goPresent();
       this.saveFinished();
-      if (row.mode === 'teams' && seat >= 0) this.joinTeam();
+      this.syncTeam();
+    }
+
+    /** Teams: be on the channel of this player's team (a seat taken or changed after loading too). */
+    syncTeam() {
+      const o = this.online;
+      const seat = o.row.mode === 'teams' && o.seat >= 0 ? o.seat : -1;
+      if (seat === this.teamSeat) return;
+      this.teamSeat = seat;
+      if (this.teamOff) { this.teamOff(); this.teamOff = null; }
+      this.board.onMarks = null;
+      this.board.setTeamMarks(null);
+      if (seat >= 0) this.joinTeam();
     }
 
     /**
@@ -133,8 +145,9 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
      */
     async joinTeam() {
       let r;
+      const asked = this.teamSeat;
       try { r = await edge('variant_team', { id: this.online.id }); } catch (e) { return; }
-      if (!r || !r.channel || this.stopped) return;
+      if (!r || !r.channel || this.stopped || this.teamSeat !== asked || r.seat !== asked) return;
       const mate = this.rs.teams.findIndex((t, s) => t === r.team && s !== this.online.seat);
       const send = () => { if (this.teamOff) this.teamOff.send('marks', { seat: this.online.seat, ...this.board.marksData() }); };
       this.teamOff = live(r.channel, {
@@ -202,6 +215,7 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       if (!force && Date.parse(row.updated_at) < Date.parse(prev.updated_at)) return;
       o.row = row;
       o.seat = row.players.indexOf(o.me);
+      this.syncTeam();
       if (o.pending != null && (row.ply > o.pending || row.status !== 'playing')) o.pending = null;
       this.rec.names = OnlineTable.names(this.v, row);
       this.rec.clocks = row.clocks ? row.clocks.map(Number) : null;
