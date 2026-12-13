@@ -469,10 +469,13 @@ export class VariantBoard {
         // passed copy after it, marked `pass`, is the next seat's to play.)
         const next = line.boards[j + 1];
         const skipped = !!(next && next.pass);
-        const base = (active ? 1 : 0.5) * (skipped ? 0.4 : 1);
-        g.globalAlpha = base * easeOut(fade);
+        // Inactive timelines and skipped boards are dimmed by one veil over the whole board
+        // after it is drawn, not by drawing its squares translucent: the squares overlap a
+        // little, and translucent overlaps showed as a grid of darker seams.
+        const dim = 1 - (active ? 1 : 0.5) * (skipped ? 0.4 : 1);
+        g.globalAlpha = easeOut(fade);
         const role = v === end ? (must.has(line.l) ? 'must' : may.has(line.l) ? 'may' : null) : null;
-        this.drawBoard(b, bx, by + (1 - easeOut(fade)) * H * 0.08, line.l, v, role, S, now, skipped);
+        this.drawBoard(b, bx, by + (1 - easeOut(fade)) * H * 0.08, line.l, v, role, S, now, skipped, dim);
         g.globalAlpha = 1;
       }
     }
@@ -693,7 +696,7 @@ export class VariantBoard {
     g.fill();
   }
 
-  drawBoard(b, bx, by, l, v, role, S, now, skipped = false) {
+  drawBoard(b, bx, by, l, v, role, S, now, skipped = false, dim = 0) {
     const g = this.ctx, st = this.st, o = this.overlay, C = this.colors;
     const px = this.dpr / S;
     const color = skipped ? DEAD : st.rs.seats[seatOf(st, v)].color;
@@ -770,6 +773,16 @@ export class VariantBoard {
       grad.addColorStop(1, 'rgba(200, 40, 10, 0)');
       g.fillStyle = grad;
       g.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
+    // The veil: one path over the board and its frame, filled once (see the caller).
+    if (dim > 0) {
+      g.beginPath();
+      this.eachSquare((cx, cy) => g.rect(bx + cx - fr, by + cy - fr, 1 + 2 * fr, 1 + 2 * fr));
+      const a = g.globalAlpha;
+      g.globalAlpha = a * dim;
+      g.fillStyle = C.bg;
+      g.fill();
+      g.globalAlpha = a;
     }
     // Boards the player can play: an accent outline, solid when it must be played (as the 2-player board).
     if (role) {
