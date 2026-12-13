@@ -372,7 +372,8 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       const mine = o.seat >= 0;
       d.room.classList.toggle('hidden', !open);
       if (open) this.renderRoom();
-      d.draft.classList.toggle('hidden', !this.myTurn);
+      // As the standard game's: only once the turn has a move (blindfolded, also for the peek).
+      d.draft.classList.toggle('hidden', !this.myTurn || (!this.draft.length && !this.rec.blind));
       d.resign.classList.toggle('hidden', !(r.status === 'playing' && mine && this.committed.alive[o.seat]));
       d.claim.classList.toggle('hidden', !(r.status === 'playing' && mine && R.canClaim(this.committed, o.seat)));
       d.drawBtn.classList.add('hidden');
