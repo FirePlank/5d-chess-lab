@@ -397,7 +397,7 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
       } else if (this.engineActs) text = a.role === 'hand' ? `Kairos is moving the ${named}…` : 'Kairos is choosing a piece…';
       else text = a.role === 'hand' ? `${who} (${side ? 'Black' : 'White'} hand) moves the ${named}.` : `${who} (${side ? 'Black' : 'White'} brain) is choosing a piece.`;
       const named2 = name && !(this.actsNow && ph === 'hand') ? el('div', { class: 'vr-hb-named', text: `Named: ${named}` }) : null;
-      d.hb.replaceChildren(el('div', { class: 'vr-hb-text', text }), named2, actions.length ? el('div', { class: 'vr-hb-actions' }, ...actions) : null);
+      d.hb.replaceChildren(...[el('div', { class: 'vr-hb-text', text }), named2, actions.length ? el('div', { class: 'vr-hb-actions' }, ...actions) : null].filter(Boolean));
       if (this.me && this.me.side === side && !this.engineActs) d.status.textContent = this.actsNow ? 'Your step' : 'Your teammate\'s step';
       this.paintOverlay();
     }
@@ -405,7 +405,6 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
     /** The teams' bars: each side's brain and hand, and the side's clock (the base tick updates it). */
     renderTeams() {
       const r = this.online.row, d = this.dom;
-      if (r.status === 'open') return;
       const a = this.acting;
       const bars = [0, 1].map((side) => {
         const seatRow = (i) => el('div', { class: 'vr-hb-seat' + (this.online.seat === i ? ' me' : '') + (a && a.seat === i ? ' acting' : '') },

@@ -206,7 +206,8 @@ const grants = await q(`select p.proname, has_function_privilege('anon', p.oid, 
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'variant%'`);
 const anon = Object.fromEntries(grants.map((x) => [x.proname, x.anon]));
 assert.deepEqual(anon, { variant_create: false, variant_get: false, variant_apply: false, variant_join: true, variant_leave: true, variant_rooms: true, variant_check: true,
-  variant_hb_engine: true, variant_hb_swap: true, variant_hb_start: true, variant_hb_step: false });
+  variant_hb_engine: true, variant_hb_swap: true, variant_hb_start: true, variant_hb_step: false,
+  variant_chat: true, variant_say: true, variant_chat_report: true });
 assert.equal((await one(`select has_table_privilege('anon', 'private.variant_turns', 'select') as x`)).x, false);
 rooms = await call('variant_rooms', {});
 assert.ok(!rooms.some((x) => x.id === h || x.id === a), 'finished games are not in the lobby');
@@ -264,5 +265,30 @@ assert.ok((await step(T[1], 1, 0, null, { p_turn: { seat: 0, event: 'resign' }, 
 g = await game(hb);
 assert.equal(g.status, 'over');
 assert.equal(g.turns.at(-1).event, 'resign');
+
+// ---- chat: everyone's, a team's own (4-player Teams), the spectators'
+await noFlood();
+const ct = (await create(0, { p_mode: 'teams', p_private: true })).id;
+for (const w of [1, 2, 3]) await join(w, ct);
+const say = (who, room, text, tok = T[who]) => call('variant_say', { p_token: tok, p_id: ct, p_room: room, p_text: text });
+const read = (who, tok = T[who]) => call('variant_chat', { p_token: tok, p_id: ct, p_since: 0 });
+await say(0, 'all', 'hello all');
+await say(0, 'team', 'psst partner');
+await say(1, 'team', 'other team');
+await fails(say(0, 'all', 'hello all'), /just said/);
+await fails(say(0, 'spec', 'hi'), /Players can't/);
+const spect = 'tokenEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE';
+await fails(say(0, 'all', 'x', spect), /Only the players/);
+await fails(say(0, 'spec', 'x', spect), /Sign in/);
+assert.deepEqual((await read(0)).map((c) => c.message), ['hello all', 'psst partner'], 'seat 0 reads everyone\'s and team 0\'s');
+assert.deepEqual((await read(2)).map((c) => c.message), ['hello all', 'psst partner'], 'its teammate (seat 2) too');
+assert.deepEqual((await read(1)).map((c) => c.message), ['hello all', 'other team'], 'the other team reads its own');
+assert.deepEqual(await read(0, spect), [], 'spectators read the spectators\' chat only');
+assert.equal((await game(ct)).chat_count, 3);
+await fails(call('variant_chat_report', { p_token: T[1], p_id: ct, p_idx: 1 }), /No such message/, 'a line it can\'t read');
+await call('variant_chat_report', { p_token: T[2], p_id: ct, p_idx: 0 });
+assert.equal((await one(`select count(*)::int as n from private.chat_reports where room = 'variant' and game_id = $1`, [ct])).n, 1);
+// Hand and Brain has no team chat.
+await fails(call('variant_say', { p_token: T[1], p_id: hb, p_room: 'team', p_text: 'take the knight' }), /no team chat/);
 
 console.log('variants-sql: rooms, seats, turns, clocks, lag, events, flags, hidden records, aborts and the lobby passed');

@@ -155,8 +155,9 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
 .vr-note { padding: var(--s1) var(--s3) 0; font-size: 13px; color: #e0b050; }
 
 /* Hand and Brain: the room's seat actions, the teams' bars, the step under the status. */
-.vr-room-seat:has(.vr-room-seat-actions) { grid-template-columns: 14px 86px 1fr auto; }
-.vr-room-seat-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.vr-room-seat:has(.vr-room-seat-actions) { grid-template-columns: 14px 92px 1fr; row-gap: 4px; padding: 4px 0; border-top: 1px solid var(--border); }
+.vr-room-seat-actions { grid-column: 2 / -1; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.vr-room-seat-actions:empty { display: none; }
 .vr-hb-level { font: inherit; font-size: 12.5px; padding: 2px 4px; background: var(--bg-2, #262421); color: var(--strong); border: 1px solid var(--line, #3a3835); border-radius: 4px; }
 .vr-hb-team { align-items: center; }
 .vr-hb-seats { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
@@ -171,3 +172,4 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
 .vr-hb-kind { font-size: 18px; line-height: 1; padding: 3px 8px; }
 .vr-hb-kind.on { outline: 2px solid #7fb2ff; }
 .seat-pick .seat-role { display: block; font-size: 10px; margin-top: 2px; color: var(--muted); }
+.vr-chat .chat-line .vr-dot { width: 8px; height: 8px; margin-right: 4px; vertical-align: 1px; }
