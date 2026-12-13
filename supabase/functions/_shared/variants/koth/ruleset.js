@@ -17,7 +17,7 @@
 //   could have moved on but left still counts (they had the turn to stop it).
 
 import { classic } from '../classic/ruleset.js';
-import { endGame, inCheck, isActive, lineEnd, boardAt, squareName } from '../core/rules.js';
+import { endGame, inCheck, isActive, lineEnd, boardAt, squareName, boardName } from '../core/rules.js';
 
 /** The hill of the standard board: d4, e4, d5, e5 as [x, y] (x = file index, y = rank - 1). */
 export const HILL = [[3, 3], [4, 3], [3, 4], [4, 4]];
@@ -58,6 +58,18 @@ const hooks = {
     const k = held[0];
     st.vars = { ...st.vars, hill: { seat, l: k.l, v: k.v, sq: squareName(st, k.x, k.y) } };
     endGame(st, [seat], 'hill');
+  },
+  /** A line under the status: whose king stands on the hill, and what the player to move must do. */
+  note(st, seat, names) {
+    if (st.over || seat == null) return '';
+    for (let s = 0; s < st.rs.seats.length; s++) {
+      const k = hillKings(st, s)[0];
+      if (!k) continue;
+      const where = `${boardName(st, k.l, k.v)}${squareName(st, k.x, k.y)}`;
+      if (s !== seat) return `${names[s]}'s king is on the hill at ${where}: capture it, drive it off or give check this turn, or ${names[s]} wins.`;
+      return `Your king is on the hill at ${where} but in check: answer the check first.`;
+    }
+    return '';
   },
 };
 

@@ -307,6 +307,7 @@ class Table {
     d.title = el('div', { class: 'vr-title' });
     d.bars = el('div', { class: 'vr-bars' });
     d.status = el('div', { class: 'play-status' });
+    d.note = el('div', { class: 'vr-note hidden' });
     d.moves = el('div', { class: 'moves play-moves vr-moves' });
     const ctrl = (icon, title, fn) => el('button', { class: 'ctrl', type: 'button', title, 'aria-label': title, onclick: fn }, svg(icon));
     d.nav = el('div', { class: 'controls og-nav', role: 'toolbar' },
@@ -317,13 +318,14 @@ class Table {
     d.resign = act('i-flag', 'Resign', () => this.resign());
     d.claim = act('i-trophy', 'Claim win', () => this.claim());
     d.drawBtn = act('i-half', 'Draw', () => this.draw());
-    d.newGame = act('i-plus', this.analysis ? 'Clear board' : 'Analysis board', () => (this.analysis ? this.resetAnalysis() : (location.hash = `#/variants/${this.v.id}`)));
+    d.newGame = this.analysis ? act('i-plus', 'Clear board', () => this.resetAnalysis())
+      : act('i-search', 'Analysis', () => this.analyse());
     d.online = act('i-globe', 'Play online', () => this.page.playOnline(this.v));
     d.tools = el('div', { class: 'vr-tools' });
     d.back = el('a', { class: 'ctrl-text', href: '#/variants' }, svg('i-chevron-left'), el('span', { text: 'Variants' }));
     d.actions = el('div', { class: 'og-actions vr-actions' }, d.resign, d.claim, d.drawBtn, d.newGame, d.online, d.back);
     const side = el('aside', { class: 'vr-side' },
-      el('div', { class: 'panel play-live vr-live' }, d.title, d.tools, d.bars, d.status, d.moves, d.nav, d.result, d.actions));
+      el('div', { class: 'panel play-live vr-live' }, d.title, d.tools, d.bars, d.status, d.note, d.moves, d.nav, d.result, d.actions));
     if (this.analysis) this.buildTools();
     this.page.root.append(el('div', { class: 'vr-game' }, area, side));
     void r;
@@ -436,6 +438,17 @@ class Table {
     };
     if (!this.rec.turns.length) return go();
     confirmDialog('Clear the board?', { text: 'The moves on the board are cleared.', ok: 'Clear' }).then((ok) => { if (ok) go(); });
+  }
+
+  /** This game on the analysis board: step back to any turn and play on from there. */
+  analyse() {
+    const turns = this.rec.turns.map((t) => (t.event ? { seat: t.seat, event: t.event } : { seat: t.seat, moves: t.moves }));
+    // A resignation or a flag at the end is not a position: play on from the last move.
+    while (turns.length && turns[turns.length - 1].event) turns.pop();
+    const rec = { ...analysisRecord(this.v, { start: this.rec.start, mode: this.rec.mode }),
+      names: this.rec.names.slice(), turns, date: this.rec.date || Date.now() };
+    store(ANALYSIS, { ...(store(ANALYSIS) || {}), [this.v.id]: rec });
+    location.hash = `#/variants/${this.v.id}`;
   }
 
   /** Pick a piece from the hand (Crazyhouse): its drops show on every board it can go to. */
@@ -682,6 +695,9 @@ class Table {
     else if (this.seat != null) status = `${names[this.seat]} to move`;
     d.status.textContent = status;
     d.status.style.color = !this.over && !viewing && this.seat != null && this.n > 2 ? seats[this.seat].color : '';
+    const note = !this.over && !viewing && this.rs.hooks && this.rs.hooks.note ? this.rs.hooks.note(this.committed, this.seat, names) : '';
+    d.note.textContent = note;
+    d.note.classList.toggle('hidden', !note);
     this.renderMoves();
     d.result.classList.toggle('hidden', !this.over);
     d.result.textContent = this.over ? resultText(this.committed, names) : '';
