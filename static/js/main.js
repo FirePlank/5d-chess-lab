@@ -66,14 +66,21 @@ function route() {
   if (name === 'puzzlethemes' && !location.hash.startsWith('#/puzzles/themes')) history.replaceState(null, '', '#/puzzles/themes');
   if (app.route !== name) {
     const prev = app.pages[app.route];
-    if (prev && prev.deactivate) prev.deactivate();
+    if (prev && prev.deactivate && !failedPages.has(app.route)) prev.deactivate();
   }
   app.route = name;
   kairosShow(name);
   delete document.documentElement.dataset.boot;
   if (BOARD_PAGES.includes(name)) app.board.resize();
+  if (failedPages.has(name)) {
+    toast('This page could not start in this browser (not enough memory for its Kairos core). Reloading may help.', { error: true, ms: 8000 });
+    return;
+  }
   app.pages[name].activate(params);
 }
+
+/** Pages whose init failed (main): they are not activated, so the others keep working. */
+const failedPages = new Set();
 
 /** The saved theme: 'system' (the device's), 'light' or 'dark' (the default). */
 function themePref() {
@@ -240,15 +247,17 @@ async function main() {
     toast('Could not start the Kairos core: ' + e.message, { error: true, ms: 15000 });
     return;
   }
-  await app.pages.play.init();
-  app.pages.games.init();
-  app.pages.editor.init();
-  await app.pages.practice.init();
-  await app.pages.tutorial.init();
-  await app.pages.puzzles.init();
-  app.pages.puzzlethemes.init();
-  await app.pages.home.init();
-  await app.pages.game.init();
+  // One page that fails to start must not take the others with it: the routing below is what
+  // makes every link and button that changes the address work.
+  for (const name of ['play', 'games', 'editor', 'practice', 'tutorial', 'puzzles', 'puzzlethemes', 'home', 'game']) {
+    try {
+      await app.pages[name].init();
+    } catch (e) {
+      console.error(`${name}:`, e);
+      failedPages.add(name);
+      reportCrash({ message: `${name} page: ${e.message || e}`, stage: 'start' }, { notify: false });
+    }
+  }
   window.addEventListener('hashchange', route);
   route();
   // Warm up the engine worker in the background.
