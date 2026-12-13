@@ -115,8 +115,11 @@ offered yet. A record keeps `start: {name, text}`, so it replays without the Kai
   game" and "Challenge a friend") has a Rules row (Standard, then every rule variant online), and
   for a rule variant shows the start positions it can use, the mode, the clock (no per-timeline
   delay), the side (a seat by colour for four players) and casual only. Rooms are listed in the
-  home lobby beside the seeks (variant, start, seats taken, clock) and on the Variants page; the
-  room page lists every detail until each seat is taken.
+  home lobby beside the seeks (variant, start, seats taken, clock). A two-player room behaves as a
+  seek: the creator stays in the lobby, a click on their own row cancels it, leaving the lobby
+  cancels it, and when someone accepts, both go to the game. Only four-player rooms (and a
+  friend's private room, for its link) have a waiting room, which lists every detail until each
+  seat is taken.
 
 ## 3. Records
 

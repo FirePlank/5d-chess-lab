@@ -218,8 +218,9 @@ export class GameSetup {
     try {
       let r;
       if (rv) {
-        // A rule variant: a room (variants/online.js) that opens at once; the game starts when
-        // every seat is taken (from the lobby, or the link for a friend).
+        // A rule variant: a room (variants/online.js). Two players: a lobby row like a seek (a click
+        // cancels it; the game opens when someone accepts). A friend, or four players: the room's
+        // page (the link to share, the seats filling up).
         const n = rv.ruleset.seats.length;
         const seat = n > 2 ? (this.o.seat >= 0 ? this.o.seat : Math.floor(Math.random() * n))
           : color === 1 ? 0 : color === 2 ? 1 : Math.floor(Math.random() * 2);
@@ -229,7 +230,11 @@ export class GameSetup {
         r = await edge('variant_create', { variant: rv.id, mode: rv.meta.modes ? this.o.vmode : undefined, base_ms: tc.base_ms, inc_ms: tc.base_ms ? tc.inc_ms : 0, private: this.mode === 'friend', seat, start });
         store('variantMyRoom', r.id);
         this.dialog.close();
-        location.hash = `#/variants/online/${r.id}`;
+        if (n === 2 && this.mode === 'online') {
+          if (location.hash !== '#/' && location.hash !== '') location.hash = '#/';
+          const home = this.app.pages.home;
+          if (home && home.loadRooms) home.loadRooms();
+        } else location.hash = `#/variants/online/${r.id}`;
         return;
       }
       if (this.mode === 'computer') {
