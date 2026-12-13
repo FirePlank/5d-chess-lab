@@ -50,8 +50,8 @@ async function startsFor(v) {
 
 /** The ruleset a record is played with: the variant's, from the record's start position if any. */
 export function rulesetOf(v, rec) {
-  if (rec && rec.start && rec.start.name !== 'Standard') return withPosition(v.ruleset, rec.start.name, rec.start.text) || v.ruleset;
-  return v.ruleset;
+  const rs = rec && rec.start && rec.start.name !== 'Standard' ? withPosition(v.ruleset, rec.start.name, rec.start.text) || v.ruleset : v.ruleset;
+  return R.rulesAt(rs, rec ? rec.date : null);
 }
 
 /** The rules of a variant in a modal; `then` (optional) runs after it closes. */

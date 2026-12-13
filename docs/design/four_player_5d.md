@@ -87,17 +87,23 @@ Two modes, as in 4-player chess:
 
 ### Check
 
-**Check is the next player's threat.** You may not submit a turn that leaves any of your
-royals capturable by the player who moves next (from a board where that player is to move:
-exactly 2-player 5D's test). Attacks by the other opponents are **threats**: legal, shown on the
-board in orange and named in the action bar. If a threat still stands when that player's turn
-comes, they can capture your king.
+**Check, as chess.com's.** You may not submit a turn that leaves any of your royals capturable
+by any opponent (a teammate never counts) before you move again (`check: 'all'`): by the next
+player from the boards where they are to move (2-player 5D's test), and by each later opponent
+from their own latest boards and from the present's boards once the players before them have
+passed them on. If no turn escapes every check, you are checkmated, credited to the player whose
+capture it is.
 
-Why not forbid every attacked king, as 4-player chess does: in 5D another player can move on a
-board ahead of the present and attack your king there, on a board where you are not to move. You
-could not answer it, so a rule that forbade leaving it would leave you without a legal turn
-through no move of yours. As a threat it keeps every position playable, and it is the 5D form of
-4-player chess's "a discovered check lets an earlier player take the king".
+Why those boards: the present's boards must move, so they reach each opponent in turn; a board
+ahead of the present need not move, so an attack from one only counts once it is the attacker's
+own board. That keeps the 5D case of an opponent attacking you from a board you cannot answer
+from turning into a mate out of nowhere.
+
+Before 2026-12-13 19:00 UTC the rule was check by the next player only, other opponents' attacks
+being threats (legal to leave, and a king left to them could be captured). It allowed a turn
+that escapes the next player and walks into a later one's capture. Games created before then
+keep that rule (`rulesAt`, `checkAllFrom`), so their records replay; the same goes for the own
+timeline counts of free-for-all (`seatLinesFrom`).
 
 ### Elimination
 
