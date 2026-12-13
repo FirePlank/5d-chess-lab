@@ -147,16 +147,61 @@ function rangeOf(lmin, lmax, even = false) {
   return [-Math.min(n, p + 1), Math.min(p, n + 1)];
 }
 
+/** Whether each seat has its own timeline count (4-player free-for-all), not its side's. */
+const seatLines = (st) => !!st.rs.seatLines && !st.teams;
+
+/**
+ * The active timelines (a Set of l). By side (2 players, teams): each side's timelines beyond the
+ * other side's count plus one are inactive. By seat (free-for-all): a seat's own k-th timeline is
+ * active while k is at most the fewest any other living seat has made, plus one; the timelines
+ * the game starts with always are. `extra`: a timeline {l, creator} as if it were made.
+ */
+function activeSet(st, extra = null) {
+  if (!seatLines(st)) {
+    const lmin = extra ? Math.min(st.lmin, extra.l) : st.lmin, lmax = extra ? Math.max(st.lmax, extra.l) : st.lmax;
+    const [a, b] = rangeOf(lmin, lmax, st.rs.even);
+    const out = new Set();
+    for (let l = a; l <= b; l++) if (st.lines.has(l) || (extra && extra.l === l)) out.add(l);
+    return out;
+  }
+  const out = new Set(), by = new Map();
+  const add = (l, c) => {
+    if (c < 0) { out.add(l); return; }
+    if (!by.has(c)) by.set(c, []);
+    by.get(c).push(l);
+  };
+  for (const line of st.lines.values()) add(line.l, line.creator);
+  if (extra) add(extra.l, extra.creator);
+  const count = (s) => (by.get(s) || []).length;
+  for (const [c, ls] of by) {
+    // In the order made: away from 0 on the seat's side.
+    ls.sort((a, b) => Math.abs(a) - Math.abs(b));
+    let fewest = Infinity;
+    for (let t = 0; t < st.alive.length; t++) if (t !== c && st.alive[t]) fewest = Math.min(fewest, count(t));
+    ls.forEach((l, i) => { if (i + 1 <= fewest + 1) out.add(l); });
+  }
+  return out;
+}
+
+// activeSet of a position, kept while its timelines and living seats stay the same.
+const ACTIVE = new WeakMap();
+function active(st) {
+  const key = `${st.lines.size}|${st.alive}`;
+  const c = ACTIVE.get(st.lines);
+  if (c && c.key === key) return c.set;
+  const set = activeSet(st);
+  ACTIVE.set(st.lines, { key, set });
+  return set;
+}
+
 export function isActive(st, l) {
-  const [a, b] = activeRange(st);
-  return l >= a && l <= b;
+  return active(st).has(l);
 }
 
 /** The present: the earliest latest board among the active timelines. */
 export function presentV(st) {
-  const [a, b] = activeRange(st);
   let p = Infinity;
-  for (let l = a; l <= b; l++) {
+  for (const l of active(st)) {
     const line = st.lines.get(l);
     if (line) p = Math.min(p, lineEnd(line));
   }
@@ -569,8 +614,7 @@ export function place(st, p) {
 /** Pass the present's boards of a seat (an eliminated one, or a phantom pass). */
 function passPresent(st) {
   const pv = presentV(st);
-  const [a, b] = activeRange(st);
-  for (let l = a; l <= b; l++) {
+  for (const l of [...active(st)]) {
     const line = st.lines.get(l);
     if (line && lineEnd(line) === pv) {
       const nb = copyBoard(line.boards[line.boards.length - 1]);
@@ -734,7 +778,7 @@ export function passChecks(st, seat = toMove(st)) {
   const all = [];
   scanCaptures(s1, (e) => seatOf(s1, e) === next, next, (q) => q.k === 'k' && q.s === seat, undefined, all);
   // The passed boards are copies: point at the boards that stand.
-  const real = (p) => (boardAt(st, p[0], p[1]) ? p : [p[0], p[1] - 1, p[2], p[3]]);
+  const real = (p) => (boardAt(st, p[0], p[1]) ? p : [p[0], Math.min(p[1], lineEnd(st.lines.get(p[0]))), p[2], p[3]]);
   return all.map((c) => ({ ...c, from: real(c.from), to: real(c.to) }));
 }
 
@@ -913,13 +957,13 @@ export function findLegalTurn(st, seat, { budget = SEARCH_BUDGET, random = null 
     // starts earlier (its first board follows the one the branch lands on).
     const pv = presentV(s);
     const nl = s.rs.seats[seat].side > 0 ? s.lmax + 1 : s.lmin - 1;
-    const [a, b] = rangeOf(Math.min(s.lmin, nl), Math.max(s.lmax, nl), s.rs.even);
+    const act = activeSet(s, { l: nl, creator: seat });
     let others = Infinity;
-    for (let l = a; l <= b; l++) {
+    for (const l of act) {
       const line = s.lines.get(l);
       if (line) others = Math.min(others, lineEnd(line));
     }
-    const nlActive = nl >= a && nl <= b;
+    const nlActive = act.has(nl);
     if (others === pv && !nlActive) return null;
     const branchOk = (m) => m.from && m.from[0] !== skip && (m.to[0] !== m.from[0] || m.to[1] !== m.from[1])
       && lineEnd(s.lines.get(m.to[0])) !== m.to[1] && (others !== pv || m.to[1] + 1 < pv);
@@ -1023,6 +1067,13 @@ export function leave(st, seat, how) {
     endTeams(s1, other, how);
     return s1;
   }
+  // As chess.com's: leaving when two are left gives the other their king's 20 points, so a
+  // player ahead by less than 21 can't win by resigning or letting the clock run out.
+  const left = [...s1.alive.keys()].filter((t) => s1.alive[t]);
+  if (s1.scoring && left.length === 1) {
+    s1.points[left[0]] += VALUES.k;
+    s1.events.push({ type: 'kingpoints', seat: left[0], from: seat });
+  }
   checkLastStanding(s1, how);
   return s1;
 }
@@ -1039,6 +1090,9 @@ export function canClaim(st, seat) {
 export function claim(st, seat) {
   if (!canClaim(st, seat)) return st;
   const s1 = cloneState(st);
+  // A claim is a resignation that still wins: the other gets the king's 20 points.
+  const other = [...s1.alive.keys()].find((t) => s1.alive[t] && t !== seat);
+  s1.points[other] += VALUES.k;
   const r = ranking(s1);
   s1.over = { reason: 'claim', ranking: r, winners: [r[0]], draw: false };
   s1.events.push({ type: 'claim', seat });

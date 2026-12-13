@@ -51,9 +51,14 @@ and its owner moves next: the rule is "the present's owner moves", never a fixed
 ## 3. Timelines
 
 **One timeline axis, two sides.** Red and Yellow create new timelines on the positive side
-(L+1, L+2, ...), Blue and Green on the negative side. Activation is 2-player 5D's rule per
-side: a side's timelines are active up to one more than the other side has. Each timeline's label
-carries the colour of the seat that created it.
+(L+1, L+2, ...), Blue and Green on the negative side. Each timeline's label carries the colour
+of the seat that created it.
+
+**Activation.** In Teams it is 2-player 5D's rule per side (each team counts together): a side's
+timelines are active up to one more than the other side has. In free-for-all each player counts
+their own: a player's k-th timeline is active while k is at most the fewest timelines any other
+living player has made, plus one (`seatLines`). Sharing a count with the player across the board,
+a rival, would let one player's branches use up the other's advantage.
 
 Why pair the seats this way: opposite seats are partners in Teams, so in Teams this is exactly
 2-player 5D's White/Black split; in free-for-all each player shares a side with the player across
