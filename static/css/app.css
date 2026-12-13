@@ -690,6 +690,24 @@ table.games { width: 100%; border-collapse: collapse; font-size: 13px; }
   html, body { height: 100%; overscroll-behavior: none; }
   #app { height: calc(100% - var(--header-h)); height: calc(100dvh - var(--header-h)); }
   button, a, .mv, .variant-display, label.switch { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  /* iOS zooms into any field under 16 px when it takes focus. */
+  .input, .input.sm, select, textarea, input[type="text"], input[type="search"], input[type="email"], input[type="password"], input[type="number"] { font-size: 16px; }
+  .input.sm, select { height: 38px; }
+  /* Thumb-sized targets (lichess and the platform guides: about 44 px). */
+  .site-logo { min-height: 44px; display: inline-flex; align-items: center; padding: 0 4px; }
+  .acct-btn { min-height: 38px; }
+  .icon-btn.sm { width: 38px; height: 38px; }
+  label.switch { position: relative; }
+  label.switch::after { content: ''; position: absolute; inset: -13px -8px; }
+  input[type="checkbox"]:not(.switch input) { width: 20px; height: 20px; }
+  .pzh-presets button { min-height: 38px; }
+  .tc-presets button { min-height: 38px; }
+  .seg a { min-height: 40px; display: inline-flex; align-items: center; }
+  #ed-copy-fen, #ed-copy-uci { min-height: 36px; }
+  #pzh-min, #pzh-max { height: 38px; }
+  .pz-back { display: inline-flex; align-items: center; min-height: 40px; }
+  .nav-drop a { min-height: 40px; display: inline-flex; align-items: center; }
+  .home-foot a, footer a { display: inline-block; padding: 10px 4px; }
 
   .site-header { gap: 6px; padding: 0 2px 0 var(--s3); }
   .site-logo .logo-name, .build, #btn-help { display: none; }
@@ -757,7 +775,7 @@ table.games { width: 100%; border-collapse: collapse; font-size: 13px; }
   .games td.num:not(:empty)::after { content: attr(data-unit); }
   .games td.date-cell { order: 4; flex-basis: 100%; font-size: 11.5px; }
   .games .notes { max-width: none; white-space: normal; }
-  .games td.empty-state { flex: 1; text-align: center; padding: var(--s4) 0; }
+  .games td.empty-state { flex: 1; min-width: 0; text-align: center; padding: var(--s4) 0; white-space: normal; }
   .rules { padding: 0; }
   .rules-doc { padding: var(--s2) var(--s4) var(--s5); }
   .rules-doc h1 { font-size: 22px; }
@@ -870,6 +888,7 @@ table.games { width: 100%; border-collapse: collapse; font-size: 13px; }
   .ed-palette button { padding: 1px; }
   .ed-tools button { height: 42px; }
   .ed-hint { min-height: 0; }
+  #ed-fen { white-space: pre-wrap; word-break: break-all; overflow-x: hidden; font-size: 16px; }
 }
 .keys-head { margin: var(--s4) 0 var(--s1); font-size: 14px; color: var(--strong); }
 .openings { height:100%; overflow-y:auto; padding:24px; }

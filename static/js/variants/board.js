@@ -147,8 +147,12 @@ export class VariantBoard {
     this.canvas.height = Math.max(1, Math.round(r.height * dpr));
     this.dpr = dpr;
     this.dirty = true;
-    // The first real size: show the present.
+    // The first real size: show the present. A big change of size (a phone turned, a room's small
+    // board growing when the game starts) shows it again rather than a cut-off view.
+    const last = this.lastSize;
+    this.lastSize = [r.width, r.height];
     if (this.st && !this.fitted && r.width > 50) { this.fitted = true; this.goPresent(true); }
+    else if (this.st && last && r.width > 50 && (Math.abs(r.width - last[0]) > last[0] * 0.25 || Math.abs(r.height - last[1]) > last[1] * 0.25)) this.goPresent(true);
   }
 
   /** Show position `st` (from the core), keeping the camera. */
@@ -333,7 +337,7 @@ export class VariantBoard {
     }, { passive: false });
     c.addEventListener('contextmenu', (e) => e.preventDefault());
     c.addEventListener('pointerdown', (e) => {
-      c.setPointerCapture(e.pointerId);
+      try { c.setPointerCapture(e.pointerId); } catch (err) { /* a pointer that is already gone */ }
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (this.pointers.size > 1) { this.drag = null; this.pinch = this.pinchInfo(); return; }
       if (e.button === 2) {
@@ -351,7 +355,10 @@ export class VariantBoard {
       if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (this.pinch && this.pointers.size > 1) {
         const p = this.pinchInfo();
+        // Two fingers: spread to zoom about their middle, move together to pan.
         this.zoomAt(p.d / this.pinch.d, p.x * this.dpr, p.y * this.dpr);
+        this.cam = { ...this.cam, x: this.cam.x - ((p.x - this.pinch.x) * this.dpr) / this.cam.s, y: this.cam.y - ((p.y - this.pinch.y) * this.dpr) / this.cam.s };
+        this.dirty = true;
         this.pinch = p;
         return;
       }

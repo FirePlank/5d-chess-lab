@@ -553,6 +553,9 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       const open = r.status === 'open';
       const mine = o.seat >= 0;
       d.room.classList.toggle('hidden', !open);
+      // Phones: a small board while the room fills, so its seats come first.
+      const game = this.page.root.querySelector('.vr-game');
+      if (game) game.classList.toggle('vr-waiting', open);
       if (open) this.renderRoom();
       // As the standard game's: only once the turn has a move (blindfolded, also for the peek).
       d.draft.classList.toggle('hidden', !this.myTurn || (!this.draft.length && !this.rec.blind));
