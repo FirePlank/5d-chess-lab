@@ -97,7 +97,7 @@ export class OnlineGame {
     this.engine.on((m) => this.onEngine(m));
     $('#og-moves').addEventListener('click', (e) => {
       const c = e.target.closest('[data-id]');
-      if (c) this.goto(+c.dataset.id);
+      if (c) { if (+c.dataset.id === this.cur) this.board.focusAction(); else this.goto(+c.dataset.id); } // again: to its boards
     });
     $('#og-nav-first').onclick = () => this.step('first');
     $('#og-nav-prev').onclick = () => this.step('prev');

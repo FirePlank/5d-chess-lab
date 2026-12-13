@@ -440,6 +440,16 @@ class Table {
     confirmDialog('Clear the board?', { text: 'The moves on the board are cleared.', ok: 'Clear' }).then((ok) => { if (ok) go(); });
   }
 
+  /** The camera on the boards of turn `t`: where its moves were played and the boards they made. */
+  focusTurn(t) {
+    const list = [];
+    for (const r of t.moves || []) {
+      list.push([r[0], r[1]], [r[0], r[1] + 1]);
+      if (r.length === 8) list.push([r[4], r[5]], [r[4], r[5] + 1]);
+    }
+    this.board.focus(list);
+  }
+
   /** This game on the analysis board: step back to any turn and play on from there. */
   analyse() {
     const turns = this.rec.turns.map((t) => (t.event ? { seat: t.seat, event: t.event } : { seat: t.seat, moves: t.moves }));
@@ -805,7 +815,7 @@ class Table {
         if (n > 2) row.append(el('div', { class: 'vr-cell' }));
       }
       const cur = this.viewAt === i + 1 || (this.viewAt == null && i === this.rec.turns.length - 1);
-      const mv = el('div', { class: 'mv' + (cur ? ' cur' : '') + (this.hidden && !this.over ? ' vr-hidden' : ''), title: this.rec.names[t.seat], onclick: () => this.go(i + 1) },
+      const mv = el('div', { class: 'mv' + (cur ? ' cur' : '') + (this.hidden && !this.over ? ' vr-hidden' : ''), title: this.rec.names[t.seat], onclick: () => (cur ? this.focusTurn(t) : this.go(i + 1)) },
         n > 2 ? el('i', { class: 'vr-dot', style: `background:${seats[t.seat].color}` }) : null, text);
       (n > 2 ? row.lastChild : row).append(mv);
     });

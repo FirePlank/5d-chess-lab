@@ -277,6 +277,20 @@ export class VariantBoard {
     const s = Math.min(this.canvas.width / (x1 - x0 + this.gapX * 2), this.canvas.height / (y1 - y0 + this.gapY * 2.5), 56 * this.dpr);
     this.moveTo({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, s: Math.max(s, 3) }, now);
   }
+  /** Centre on boards [[l, v], ...] (a move clicked again in the list), zooming out only to fit them. */
+  focus(list) {
+    if (!this.st) return;
+    const on = list.filter(([l, v]) => boardAt(this.st, l, v));
+    if (!on.length) return;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const [l, v] of on) {
+      x0 = Math.min(x0, this.boardX(v)); x1 = Math.max(x1, this.boardX(v) + this.W);
+      y0 = Math.min(y0, this.boardY(l)); y1 = Math.max(y1, this.boardY(l) + this.H);
+    }
+    const fit = Math.min(this.canvas.width / (x1 - x0 + this.W * 0.4), this.canvas.height / (y1 - y0 + this.H * 0.4));
+    const s = Math.min(this.cam.s, Math.max(fit, Math.min(this.cam.s, 6 * this.dpr)));
+    this.moveTo({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, s });
+  }
   /** Pan (keeping the zoom) so board (l, v) is in view, if it is not. */
   show(l, v) {
     if (!this.st) return;
@@ -726,9 +740,13 @@ export class VariantBoard {
       g.fillRect(bx + cx - 1.2, by + cy - 1.2, 3.4, 3.4);
     }
     // Highlights: the move that made this board, the selection.
-    if (b.mv && !o.blind) {
+    // A passed board (the seat before was out) shows the move it was passed on from too, so the
+    // last move played reads on the board now to play, not only on the faded one.
+    let mv = b.mv;
+    for (let u = v - 1, p = b; !mv && p && p.pass; u--) { p = boardAt(st, l, u); mv = p && p.mv; }
+    if (mv && !o.blind) {
       g.fillStyle = C.last;
-      for (const s of [b.mv.from, b.mv.to]) if (s && (!vis || vis(l, v, s[0], s[1]))) { const [cx, cy] = this.cell(s[0], s[1]); g.fillRect(bx + cx, by + cy, 1, 1); }
+      for (const s of [mv.from, mv.to]) if (s && (!vis || vis(l, v, s[0], s[1]))) { const [cx, cy] = this.cell(s[0], s[1]); g.fillRect(bx + cx, by + cy, 1, 1); }
     }
     const sel = o.selected;
     if (sel && sel[0] === l && sel[1] === v) { const [cx, cy] = this.cell(sel[2], sel[3]); g.fillStyle = C.select; g.fillRect(bx + cx, by + cy, 1, 1); }
