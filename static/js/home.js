@@ -129,6 +129,13 @@ export class Home {
     this.unsubscribe();
     // Leaving the lobby takes our public seek away (as closing it does).
     setPresence(null);
+    // And our two-player variant seek (a four-player room keeps filling on its own page).
+    const myRoom = store('variantMyRoom');
+    const room = myRoom && this.rooms.find((r) => r.id === myRoom);
+    if (room && room.seats === 2) {
+      store('variantMyRoom', null);
+      rpc('variant_leave', { p_id: myRoom }).catch(() => {});
+    }
   }
 
   // ---------------------------------------------------------------- live data
@@ -156,6 +163,17 @@ export class Home {
       const [rooms, all] = await Promise.all([query('variant_rooms'), loadAll()]);
       this.ruleVariants = Object.fromEntries(all.map((v) => [v.id, v]));
       this.rooms = (rooms || []).filter((r) => r.status === 'open');
+      // Our room: someone took the last seat, so the game is on (as an accepted seek); or it is gone.
+      const myRoom = store('variantMyRoom');
+      const mine = myRoom && (rooms || []).find((r) => r.id === myRoom);
+      if (myRoom && (!mine || mine.status !== 'open')) {
+        store('variantMyRoom', null);
+        if (mine && mine.status === 'playing' && this.active) {
+          sounds.play('start');
+          location.hash = `#/variants/online/${mine.id}`;
+          return;
+        }
+      }
     } catch (e) { this.rooms = []; }
     this.renderSeeks();
   }
@@ -291,8 +309,9 @@ export class Home {
       const who = r.names.find(Boolean) || 'Anonymous';
       const tc = { base_ms: r.base_ms, inc_ms: r.inc_ms, delay_ms: 0, tl_delay_ms: 0 };
       const taken = r.taken.filter(Boolean).length;
+      const waits = seats.length > 2; // four players: a waiting room fills its seats
       const row = el('div', { class: 'seek-row variant-room' + (mine ? ' ours' : ''), role: 'row', tabindex: '0',
-        title: mine ? 'Your room: open it' : `Join (${taken} of ${r.seats} seats taken)` },
+        title: mine ? (waits ? 'Your room: open it' : 'Cancel seek') : waits ? `Join (${taken} of ${r.seats} seats taken)` : 'Accept seek' },
       el('span', { role: 'cell', class: 'seek-player' }, mine ? '(You)' : who,
         el('span', { class: 'seek-seats', title: seats.map((s, i) => `${s.name}: ${r.taken[i] ? r.names[i] || 'taken' : 'open'}`).join(' · ') },
           seats.map((s, i) => el('i', { style: `border-color:${s.color};background:${r.taken[i] ? s.color : 'transparent'}` })))),
@@ -301,9 +320,17 @@ export class Home {
       el('span', { role: 'cell', class: 'seek-time', title: `${r.base_ms ? `${speed(tc)} · ${tcText(tc)}` : 'Unlimited'} · Casual` },
         r.base_ms ? el('span', { class: 'speed', text: speed(tc) }) : null, r.base_ms ? tcLabel(tc) : '∞'));
       const go = async () => {
-        if (mine) { location.hash = `#/variants/online/${r.id}`; return; }
         try {
+          if (mine && waits) { location.hash = `#/variants/online/${r.id}`; return; }
+          if (mine) {
+            await rpc('variant_leave', { p_id: r.id });
+            store('variantMyRoom', null);
+            this.loadRooms();
+            return;
+          }
+          if (this.ingame) return toast("You're already in a game.");
           await rpc('variant_join', { p_tab: tab, p_id: r.id, p_seat: null });
+          if (!waits) sounds.play('start');
           location.hash = `#/variants/online/${r.id}`;
         } catch (e) { report(e); this.loadRooms(); }
       };
