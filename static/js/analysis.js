@@ -882,12 +882,15 @@ export class Analysis {
     else if (ext && !ext.online) stats = 'Waiting for the desktop app';
     else if (!info) stats = running ? 'Starting…' : 'Waiting';
     else stats = null;
-    if (stats != null) $('#engine-stats').textContent = stats;
+    if (stats != null) { $('#engine-stats').textContent = stats; $('#engine-stats').title = stats; }
     else {
       // "nodes/s" becomes "n/s" in a narrow column (app.css), so the speed is never cut off.
+      // The speed shortens, then goes, as the column narrows (app.css); the title keeps it.
+      const nps = info.nps ? `${fmtNodes(info.nps)} nodes/s` : '';
       $('#engine-stats').replaceChildren(`Depth ${info.depth}/${this.targetDepth()}`, ...(info.nps
-        ? [` · ${fmtNodes(info.nps)} `, el('span', { class: 'u-long', text: 'nodes/s' }), el('span', { class: 'u-short', text: 'n/s', title: 'nodes per second' })]
+        ? [el('span', { class: 'st-nps' }, ` · ${fmtNodes(info.nps)} `, el('span', { class: 'u-long', text: 'nodes/s' }), el('span', { class: 'u-short', text: 'n/s' }))]
         : []));
+      $('#engine-stats').title = nps;
     }
     $('#engine-progress').style.width = this.engineOn && info ? `${Math.min(100, (info.depth / this.targetDepth()) * 100)}%` : '0%';
     $('#engine-deeper').classList.toggle('hidden', !this.engineOn || this.targetDepth() >= MAX_DEPTH);
