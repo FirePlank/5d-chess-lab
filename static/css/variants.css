@@ -1,0 +1,78 @@
+/* Rule variants (static/js/variants/page.js): the list, the game table, the setup dialog. */
+.variants { height: 100%; overflow: hidden; }
+.vr-list { height: 100%; overflow-y: auto; padding: var(--s5) var(--s4) 48px; max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--s4); }
+.vr-hero h1 { margin: 0 0 var(--s1); font-size: 28px; color: var(--strong); font-weight: 600; }
+.vr-hero p { margin: 0; max-width: 760px; }
+.vr-resume { display: flex; justify-content: space-between; align-items: center; padding: var(--s3) var(--s4); text-decoration: none; color: var(--strong); font-weight: 600; border: 1px solid var(--accent); }
+.vr-resume:hover { background: var(--hover); }
+.vr-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--s3); }
+.vr-card { padding: var(--s4); display: flex; flex-direction: column; gap: var(--s2); }
+.vr-card-head { display: flex; flex-direction: column; gap: var(--s1); }
+.vr-card h2 { margin: 0; font-size: 19px; color: var(--strong); }
+.vr-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.vr-tag { font-size: 11.5px; font-weight: 600; padding: 1px 7px; border-radius: 10px; background: var(--inset); color: var(--muted); }
+.vr-tagline { margin: 0; color: var(--text); }
+.vr-rules summary { cursor: pointer; color: var(--accent-text); font-weight: 600; font-size: 13px; }
+.vr-rules ul { margin: var(--s2) 0 0; padding-left: 18px; font-size: 13px; display: grid; gap: 4px; }
+.vr-card-actions { display: flex; gap: var(--s2); margin-top: auto; padding-top: var(--s2); }
+.vr-card-actions .btn { flex: 1; height: 36px; }
+.vr-saved { padding: var(--s4); }
+.vr-saved h2 { margin: 0 0 var(--s2); font-size: 16px; color: var(--strong); }
+.vr-saved p { margin: 0; }
+.vr-saved-rows { display: flex; flex-direction: column; }
+.vr-saved-row { display: grid; grid-template-columns: 140px 60px 1fr auto; gap: var(--s3); padding: 6px var(--s2); border-radius: var(--r-sm); color: var(--text); text-decoration: none; font-size: 13px; }
+.vr-saved-row:nth-child(odd) { background: var(--zebra); }
+.vr-saved-row:hover { background: var(--hover); color: var(--strong); }
+.vr-saved-name { font-weight: 600; color: var(--strong); }
+.vr-more { font-size: 13px; }
+
+/* The game table: the board and the side panel, as the board workspace. */
+.vr-game { display: flex; height: 100%; }
+.vr-area { flex: 1; }
+.vr-canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; cursor: grab; }
+.vr-canvas.dragging { cursor: grabbing; }
+.vr-canvas.pointing { cursor: pointer; }
+.vr-side { width: var(--side-w); flex: none; overflow-y: auto; background: var(--page); padding: var(--s2); display: flex; flex-direction: column; }
+.vr-live { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow: hidden; }
+.vr-title { padding: var(--s2) var(--s3); font-size: 13px; color: var(--strong); border-bottom: 1px solid var(--border); }
+.vr-bars { display: flex; flex-direction: column; gap: 1px; }
+.vr-bar { min-height: 40px; }
+.vr-bar .clock { font-size: 20px; min-width: 92px; }
+.vr-bar .pname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--strong); }
+.vr-bar.out .pname { color: var(--faint); text-decoration: line-through; }
+.vr-points { font-weight: 700; font-size: 15px; color: var(--strong); font-variant-numeric: tabular-nums; min-width: 28px; text-align: right; }
+.vr-out { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--faint); }
+.vr-team { font-size: 11px; font-weight: 700; }
+.vr-moves { flex: 1; min-height: 120px; overflow-y: auto; border-top: 1px solid var(--border); margin-top: var(--s2); font-size: 13px; }
+.vr-turn { display: flex; gap: var(--s2); align-items: baseline; width: 100%; text-align: left; border: 0; background: none; padding: 4px var(--s3); color: var(--text); }
+.vr-turn:nth-child(odd) { background: var(--zebra); }
+.vr-turn:hover { background: var(--hover); }
+.vr-turn.cur { background: var(--accent-soft); color: var(--strong); }
+.vr-turn-n { flex: none; width: 64px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vr-turn-moves { font-family: var(--mono); font-size: 12px; word-break: break-word; }
+.vr-event { padding: 2px var(--s3) 2px 34px; font-size: 12px; color: var(--warn); font-style: italic; }
+.vr-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; display: inline-block; border: 1px solid rgba(0, 0, 0, .25); }
+.vr-actions { flex-wrap: wrap; border-top: 1px solid var(--border); }
+.vr-actions .ctrl-text { flex: 1 1 30%; text-decoration: none; }
+.vr-draft { bottom: var(--s3); }
+.vr-curtain { position: absolute; inset: 0; display: grid; place-items: center; background: var(--mv-bg); z-index: 5; }
+.vr-curtain-card { padding: var(--s5); display: flex; flex-direction: column; gap: var(--s3); align-items: center; font-size: 16px; color: var(--strong); }
+.vr-curtain-card p { margin: 0; }
+
+/* The setup dialog. */
+.vr-setup .modal-body { min-width: min(420px, 92vw); display: flex; flex-direction: column; gap: var(--s3); }
+.vr-names { display: grid; gap: var(--s2); }
+.vr-name { display: flex; align-items: center; gap: var(--s2); }
+.vr-name .vr-dot { width: 14px; height: 14px; }
+.vr-name .input { flex: 1; }
+.vr-row { display: flex; align-items: center; gap: var(--s2); font-size: 13.5px; }
+.vr-row > span:first-child { min-width: 48px; }
+.vr-row select { flex: 1; }
+
+@media (max-width: 800px) {
+  .vr-game { flex-direction: column; }
+  .vr-area { flex: none; height: 58vh; }
+  .vr-side { width: 100%; flex: 1; }
+}
+.vr-bar.running { box-shadow: inset 3px 0 0 var(--accent); }
+.vr-bar.running .pname { color: var(--accent-text); }

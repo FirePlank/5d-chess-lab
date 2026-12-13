@@ -1,13 +1,15 @@
 // The "Game options" dialog behind the home page's three buttons (after infinitechess.org's):
 // variant, time (timed with minutes, increment and the 5D per-timeline delay, or unlimited), side,
 // rated or casual against people (rated needs an account, a clock and a rated variant), and
-// against Kairos its strength and opening book. The last choices are remembered. Submitting
+// against Kairos its strength and opening book, and against Kairos or a friend the view (Normal
+// or Blindfold, this browser's display only). The last choices are remembered. Submitting
 // creates a lobby seek, a private challenge (and opens its page), a challenge to a player (from
 // their profile; they see it in their header), or a game against Kairos.
 import { VariantPicker } from './variant-picker.js';
 import { edge, report } from './net.js';
 import { MINUTES, INCREMENTS, TL_DELAYS, PRESETS, tcLabel } from './tc.js';
 import { account } from './account.js';
+import { setGameView } from './prefs.js';
 import { nativePlay, setNativePlay } from './external-engine.js';
 import { $, $$, el, store, toast } from './util.js';
 
@@ -15,7 +17,7 @@ import { $, $$, el, store, toast } from './util.js';
 export const RATED_VARIANTS = ['Standard', 'Standard - Turn Zero'];
 
 const SUBMIT = { online: 'Create online game', friend: 'Challenge a friend', computer: 'Play against computer' };
-const DEFAULTS = { variant: 'Standard - Turn Zero', timed: true, minutes: 5, inc: 0, tl: 3, side: 'r', level: 4, book: true, rated: true };
+const DEFAULTS = { variant: 'Standard - Turn Zero', timed: true, minutes: 5, inc: 0, tl: 3, side: 'r', level: 4, book: true, rated: true, view: 'normal' };
 
 export class GameSetup {
   constructor(app, variants) {
@@ -53,6 +55,7 @@ export class GameSetup {
         el('input', { type: 'radio', name: 'setup-level', value: level, 'aria-label': `Level ${level}`, onchange: () => { this.o.level = level; this.save(); } }),
         el('span', { text: level }));
     }));
+    $$('#setup-view button').forEach((b) => (b.onclick = () => { this.o.view = b.dataset.v; this.save(); }));
     $('#setup-book').onchange = () => { this.o.book = $('#setup-book').checked; this.save(); };
     $('#setup-native').onchange = () => { setNativePlay($('#setup-native').checked); this.render(); };
     app.playEngine.on((m) => { if ((m.type === 'status' || m.type === 'switch') && this.dialog.open) this.render(); });
@@ -90,6 +93,8 @@ export class GameSetup {
     $$('#setup-side button').forEach((b) => b.classList.toggle('on', b.dataset.v === this.o.side));
     $$('#setup-level input').forEach((i) => { i.checked = +i.value === this.o.level; });
     $('#setup-book').checked = this.o.book !== false;
+    $$('#setup-view button').forEach((b) => b.classList.toggle('on', b.dataset.v === (this.o.view || 'normal')));
+    $('#setup-view-row').classList.toggle('hidden', !this.viewable());
     this.renderNative();
     const computer = this.mode === 'computer';
     $$('.setup-computer').forEach((n) => n.classList.toggle('hidden', !computer));
@@ -129,6 +134,9 @@ export class GameSetup {
     return null;
   }
 
+  /** Whether the View choice applies: games against Kairos, and with a friend. */
+  viewable() { return this.mode === 'computer' || this.mode === 'friend'; }
+
   /** Whether the game will be rated. */
   rated() { return this.mode !== 'computer' && !this.unratedReason() && this.o.rated !== false; }
 
@@ -154,6 +162,8 @@ export class GameSetup {
         r = await edge('create_seek', { ...body, private: this.mode !== 'online', rated: this.rated(),
           to_user: this.mode === 'challenge' ? this.target.user_id : undefined });
       }
+      // Blindfold is this browser's display of the game, kept by its id (online.js reads it).
+      if (r && r.id && this.viewable() && this.o.view === 'blindfold') setGameView(r.id, { mode: 'blindfold', peeks: 0 });
       this.dialog.close();
       if (this.onCreated) this.onCreated(this.mode, r);
     } catch (e) {

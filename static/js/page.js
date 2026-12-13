@@ -30,10 +30,15 @@ function kairosPage(hash) {
   if (head === 'player' && id) params.set('id', id);
   // #/players and #/leaderboard: the Community pages.
   if (head === 'players' || head === 'leaderboard') params.set('view', head);
+  // #/variants: the rule variants; #/variants/<id>: a game of one; #/variants/saved/<n>: a saved
+  // game; #/4p: four-player 5D.
+  if (head === '4p') params.set('variant', 'four');
+  if (head === 'variants' && id === 'saved' && color != null) params.set('saved', color);
+  else if (head === 'variants' && id) params.set('variant', id);
   // #/admin: fair play's cases (admins); #/admin/<case id>: one case.
   if (head === 'admin' && id) params.set('case', id);
-  const pages = ['home', 'puzzles', 'analysis', 'editor', 'games', 'rules', 'openings', 'practice', 'tutorial', 'player', 'admin'];
-  let name = pages.includes(head) ? head : head === 'game' && id ? 'game' : head === 'players' || head === 'leaderboard' ? 'community' : 'home';
+  const pages = ['home', 'puzzles', 'analysis', 'editor', 'games', 'rules', 'openings', 'practice', 'tutorial', 'player', 'admin', 'variants'];
+  let name = head === '4p' ? 'variants' : pages.includes(head) ? head : head === 'game' && id ? 'game' : head === 'players' || head === 'leaderboard' ? 'community' : 'home';
   if (head === 'puzzles' && (id === 'themes' || (!id && !params.get('new')))) name = 'puzzlethemes';
   return { name, params };
 }
@@ -62,6 +67,7 @@ function kairosShow(name) {
   toggle('#browser', name !== 'games');
   toggle('#player', name !== 'player');
   toggle('#admin', name !== 'admin');
+  toggle('#variants', name !== 'variants');
   toggle('#community', name !== 'community');
   toggle('#side-analysis', name !== 'analysis');
   toggle('#side-play', name !== 'play');

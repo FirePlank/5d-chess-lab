@@ -393,10 +393,10 @@ function presentIcon(ctx, U, cx, cy, dir, can, border, fill) {
 }
 
 /** Boards with a royal left in check by the action being built: they get a red frame. */
-export function checkBoards(mv) {
+export function checkBoards(mv, checks = mv.view && mv.view.checks) {
   const v = mv.view, out = new Set();
   if (!v || !(v.draft && v.draft.length)) return out;
-  for (const ch of v.checks || []) out.add(`${ch.to[0]},${2 * ch.to[1] + ch.c}`);
+  for (const ch of checks || []) out.add(`${ch.to[0]},${2 * ch.to[1] + ch.c}`);
   return out;
 }
 

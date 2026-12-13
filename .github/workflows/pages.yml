@@ -135,6 +135,15 @@ jobs:
           node tests/openings.mjs
           node tests/records.mjs games/sprt/*.jsonl games/match/*.jsonl
 
+      - name: Checks of the rule variants (the JS rules core; classic against the browser build)
+        if: steps.engine.outputs.skip != 'true'
+        run: |
+          node tests/four.mjs
+          node tests/variants-duck.mjs
+          node tests/variants-fog.mjs
+          node tests/variants-classic.mjs
+          node tests/blindfold.mjs
+
       - name: Commit the new engine pin
         if: steps.engine.outputs.update == 'true'
         run: |

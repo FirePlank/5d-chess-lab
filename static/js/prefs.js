@@ -31,3 +31,24 @@ export function setPref(key, value) {
   store('prefs', prefs);
   window.dispatchEvent(new Event('prefs-change'));
 }
+
+/**
+ * A game's display mode, chosen in its game options ({mode: 'blindfold', peeks}), kept in this
+ * browser by game id (the server knows nothing of it: Kairos plays normal 5D chess). The last
+ * 50 games are kept.
+ */
+export function gameView(id) {
+  const all = store('gameViews') || {};
+  return (id && all[id]) || null;
+}
+
+/** Remember game `id`'s display mode (null forgets it). */
+export function setGameView(id, entry) {
+  if (!id) return;
+  const all = store('gameViews') || {};
+  delete all[id];
+  if (entry) all[id] = entry;
+  const ids = Object.keys(all);
+  for (const k of ids.slice(0, Math.max(0, ids.length - 50))) delete all[k];
+  store('gameViews', all);
+}
