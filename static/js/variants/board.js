@@ -454,10 +454,14 @@ export class VariantBoard {
         const b = line.boards[j];
         const born = BORN.get(b);
         const fade = born == null ? 1 : Math.min(1, (now - born) / FADE_MS);
-        const base = (active ? 1 : 0.5) * (b.pass ? 0.4 : 1); // a skipped board (its seat is out): faded
+        // A skipped board (its seat is out): the one the next board was passed from, faded. (The
+        // passed copy after it, marked `pass`, is the next seat's to play.)
+        const next = line.boards[j + 1];
+        const skipped = !!(next && next.pass);
+        const base = (active ? 1 : 0.5) * (skipped ? 0.4 : 1);
         g.globalAlpha = base * easeOut(fade);
         const role = v === end ? (must.has(line.l) ? 'must' : may.has(line.l) ? 'may' : null) : null;
-        this.drawBoard(b, bx, by + (1 - easeOut(fade)) * H * 0.08, line.l, v, role, S, now);
+        this.drawBoard(b, bx, by + (1 - easeOut(fade)) * H * 0.08, line.l, v, role, S, now, skipped);
         g.globalAlpha = 1;
       }
     }
@@ -663,10 +667,10 @@ export class VariantBoard {
     g.fill();
   }
 
-  drawBoard(b, bx, by, l, v, role, S, now) {
+  drawBoard(b, bx, by, l, v, role, S, now, skipped = false) {
     const g = this.ctx, st = this.st, o = this.overlay, C = this.colors;
     const px = this.dpr / S;
-    const color = b.pass ? DEAD : st.rs.seats[seatOf(st, v)].color;
+    const color = skipped ? DEAD : st.rs.seats[seatOf(st, v)].color;
     // The frame: thin, in the colour of the seat to move on this board (as the 2-player board).
     const fr = Math.max(0.1, Math.min(0.28, 4 * px));
     g.fillStyle = color;

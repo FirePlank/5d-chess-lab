@@ -37,6 +37,8 @@ export const four = {
   check: 'next',
   stalemate: 'out',
   teams: [0, 1, 0, 1],
+  // Free-for-all: each seat counts its own timelines (teams: each team, as a side).
+  seatLines: true,
   scoring: true,
 };
 
@@ -50,9 +52,11 @@ export const meta = {
     'The 4-player chess cross (14x14 without its corners). Red, Blue, Yellow and Green move in turn, clockwise.',
     'Boards cycle through the four seats; one step back in time is one full round, so pieces only land on boards of their own colour.',
     'You must move on every active timeline whose latest board is the present, as in 5D. Red and Yellow branch to L+, Blue and Green to L−.',
+    'Timeline advantage: in free-for-all each player counts their own timelines; your next one is active only while you have made at most one more than the player who has made fewest. In teams each team counts together, as a side in 5D.',
     'Check is the next player\'s threat: you may not leave a king the next player could take. Attacks by the others are threats: shown in orange, legal, and a king left to them can be captured.',
     'Checkmated, stalemated, king captured, resigned or flagged players are out; their pieces turn grey and block.',
     'Pawns promote to a queen on the 8th rank in free-for-all (the middle of the board, marked with a dot) and on the 11th in teams. A promoted queen is worth 1 point when captured.',
     'Free-for-all: captures score 1/3/5/5/9, a king or a checkmate 20, attacking two or three kings at once 5 or 20. Teams: the first player out loses for their team.',
+    'With two players left, whoever resigns or runs out of time gives the other 20 points (their king), as on chess.com; ahead by 21 or more, you can claim the win.',
   ],
 };

@@ -518,7 +518,8 @@ class Table {
       if (e.type === 'out') {
         const how = { checkmate: 'is checkmated', stalemate: 'is stalemated', royal: 'lost a king', explosion: 'lost a king in an explosion', resign: 'resigned', flag: 'ran out of time' }[e.how] || 'is out';
         toast(`${names[e.seat]} ${how}${e.by != null ? ` (${names[e.by]})` : ''}`);
-      } else if (e.type === 'multicheck') toast(`${names[e.seat]} attacks ${e.n} kings: +${e.n === 2 ? 5 : 20}`);
+      } else if (e.type === 'kingpoints') toast(`${names[e.seat]} gets the king's 20 points`);
+      else if (e.type === 'multicheck') toast(`${names[e.seat]} attacks ${e.n} kings: +${e.n === 2 ? 5 : 20}`);
     }
   }
 
