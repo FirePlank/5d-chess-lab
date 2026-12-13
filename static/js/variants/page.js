@@ -21,6 +21,7 @@ function toast(msg, { error = false, ms = 3200 } = {}) {
 }
 
 const CURRENT = 'variantCurrent';
+const ANALYSIS = 'variantAnalysis'; // the analysis board of each variant, {id: record}
 const SAVED = 'variantGames';
 const MAX_SAVED = 60;
 
@@ -62,7 +63,7 @@ export function showRules(v, { then = null, action = 'Got it' } = {}) {
     el('form', { method: 'dialog', class: 'modal-body' },
       el('div', { class: 'vr-rules-head' },
         el('h2', { text: m.name }),
-        el('div', { class: 'vr-tags' }, (v.tags || []).map((t) => el('span', { class: 'vr-tag', text: t })))),
+        el('div', { class: 'vr-tags' }, (v.tags || []).filter((t) => t !== 'Online').map((t) => el('span', { class: 'vr-tag', text: t })))),
       el('p', { class: 'vr-tagline', text: m.tagline }),
       el('ol', { class: 'vr-rules-list' }, m.rules.map((r) => el('li', { text: r }))),
       v.ruleset.seats.length === 2 ? el('p', { class: 'muted vr-rules-note', text: 'Plays from any of the usual start positions (Turn Zero, Two Timelines, the small boards...): pick one when you start a game.' }) : null,
@@ -119,13 +120,10 @@ export class VariantsPage {
     this.onlinePlay.stopLobby();
     const all = await loadAll();
     const saved = store(SAVED) || [];
-    const current = store(CURRENT);
     this.root.replaceChildren(el('div', { class: 'vr-list' },
       el('header', { class: 'vr-hero' },
         el('h1', { text: 'Rule variants' }),
-        el('p', { class: 'muted', text: 'The variants on the Play page are start positions with the normal rules. These change the rules themselves: more players, a duck, hidden pieces, explosions, drops. Two-player ones can start from any of those positions. Play online (create a game, others join from the list below or by its link), or pass & play: everyone on this one device, taking turns. Every game is saved so you can step through it afterwards. Kairos does not play them yet.' })),
-      current && !current.over ? el('a', { class: 'vr-resume panel', href: `#/variants/${current.variant}` },
-        el('span', { text: `Continue your ${(all.find((v) => v.id === current.variant) || {}).meta?.name || current.variant} game` }), el('span', { class: 'muted', text: `${current.turns.length} turn${current.turns.length === 1 ? '' : 's'}` })) : null,
+        el('p', { class: 'muted', text: 'The variants on the Play page are start positions with the normal rules. These change the rules themselves: more players, a duck, hidden pieces, explosions, drops. Play them online like any game (they are in the lobby too), from any start position, or try ideas on an analysis board. Kairos does not play them yet.' })),
       el('div', { class: 'vr-cards' }, all.map((v) => this.card(v))),
       this.onlinePlay.lobbySection(all),
       el('section', { class: 'vr-saved panel' },
@@ -144,77 +142,32 @@ export class VariantsPage {
 
   card(v) {
     const m = v.meta;
-    const modes = m.modes || [{ id: 'ffa', name: 'Play' }];
     return el('article', { class: 'vr-card panel' },
       el('div', { class: 'vr-card-head' },
         el('h2', { text: m.name }),
-        el('div', { class: 'vr-tags' }, v.tags.map((t) => el('span', { class: 'vr-tag', text: t })))),
+        el('div', { class: 'vr-tags' }, v.tags.filter((t) => t !== 'Online').map((t) => el('span', { class: 'vr-tag', text: t })))),
       el('p', { class: 'vr-tagline', text: m.tagline }),
       el('div', { class: 'vr-card-actions' },
-        modes.map((md, i) => el('button', {
-          class: 'btn' + (i === 0 ? ' primary' : ''), type: 'button', title: md.note || 'Everyone plays on this device, taking turns',
-          onclick: () => this.setup(v, md.id),
-        }, modes.length > 1 ? md.name : 'Pass & play')),
-        el('button', { class: 'btn vr-rules-btn', type: 'button', onclick: () => showRules(v) }, el('span', { class: 'vr-q', text: '?' }), el('span', { text: 'Rules' }))),
-      v.tags.includes('Online') ? el('button', { class: 'btn vr-online-btn', type: 'button', text: 'Create online game', title: 'A room other players join from the lobby or by its link', onclick: () => this.onlinePlay.setupOnline(v) }) : null);
+        el('button', { class: 'btn primary', type: 'button', text: 'Play online', title: 'The game options, as for any game: start position, clock, side, open or for a friend', onclick: () => this.playOnline(v) }),
+        el('a', { class: 'btn', href: `#/variants/${v.id}`, text: 'Analysis board', title: 'Move both sides freely (no engine for these rules)' }),
+        el('button', { class: 'btn vr-rules-btn', type: 'button', title: 'Rules', 'aria-label': `${m.name} rules`, onclick: () => showRules(v) }, el('span', { class: 'vr-q', text: '?' }))));
   }
 
-  /** The new-game options: names, time control, view. */
-  async setup(v, mode) {
-    // The first time: the rules, then the options.
-    if (!(store(RULES_SEEN) || {})[v.id]) { showRules(v, { then: () => this.setup(v, mode), action: 'Set up a game' }); return; }
-    const n = v.ruleset.seats.length;
-    // Two players: any of the site's start positions this variant can be played from.
-    const starts = n === 2 ? await startsFor(v) : [];
-    const prev = store('variantSetup') || {};
-    const names = v.ruleset.seats.map((s, i) => el('input', { class: 'input', value: (prev.names && prev.names[n] && prev.names[n][i]) || s.name, maxlength: 20, 'aria-label': `${s.name}'s name` }));
-    const minutes = el('select', { class: 'input' }, ['none', 1, 3, 5, 10, 15, 30, 60].map((x) => el('option', { value: x, text: x === 'none' ? 'Unlimited' : `${x} min`, selected: String(prev.minutes ?? 10) === String(x) })));
-    const inc = el('select', { class: 'input' }, [0, 2, 5, 10, 20, 30].map((x) => el('option', { value: x, text: `+${x} s`, selected: String(prev.inc ?? 5) === String(x) })));
-    const follow = el('input', { type: 'checkbox', checked: prev.follow !== false });
-    const blind = el('input', { type: 'checkbox', checked: !!prev.blind });
-    let startName = (prev.start && prev.start[v.id]) || 'Standard';
-    if (!starts.some((p) => p.name === startName)) startName = 'Standard';
-    const pickerRoot = el('div', { class: 'variant-selector vr-start' });
-    if (starts.length > 1) new VariantPicker(pickerRoot, { variants: starts, value: startName, onChange: (name) => { startName = name; } });
-    const dlg = el('dialog', { class: 'modal vr-setup' },
-      el('form', { method: 'dialog', class: 'modal-body' },
-        el('h2', { class: 'panel-title', text: `${v.meta.name}${v.meta.modes ? ' · ' + v.meta.modes.find((x) => x.id === mode).name : ''}` }),
-        starts.length > 1 ? el('div', { class: 'vr-field' }, el('span', { class: 'vr-label', text: 'Start position' }), pickerRoot) : null,
-        el('div', { class: 'vr-field' }, el('span', { class: 'vr-label', text: 'Players' }),
-          el('div', { class: 'vr-names' }, v.ruleset.seats.map((s, i) => el('label', { class: 'vr-name' }, el('i', { class: 'vr-dot', style: `background:${s.color}` }), names[i])))),
-        el('div', { class: 'vr-field' }, el('span', { class: 'vr-label', text: 'Clock (per player)' }), el('div', { class: 'vr-row' }, minutes, inc)),
-        el('label', { class: 'vr-row' }, follow, el('span', { text: 'Turn the boards to the player to move' })),
-        el('label', { class: 'vr-row' }, blind, el('span', { text: 'Blindfold (pieces hidden; hold Peek to see them)' })),
-        el('div', { class: 'modal-actions' },
-          el('button', { class: 'btn', value: 'cancel', type: 'submit', text: 'Cancel' }),
-          el('button', { class: 'btn primary', value: 'go', type: 'submit', text: 'Start' }))));
-    document.body.append(dlg);
-    dlg.addEventListener('close', () => {
-      dlg.remove();
-      if (dlg.returnValue !== 'go') return;
-      const opts = { names: names.map((x, i) => x.value.trim() || v.ruleset.seats[i].name), minutes: minutes.value, inc: Number(inc.value), follow: follow.checked, blind: blind.checked };
-      store('variantSetup', { ...prev, names: { ...(prev.names || {}), [n]: opts.names }, minutes: opts.minutes, inc: opts.inc, follow: opts.follow, blind: opts.blind, start: { ...(prev.start || {}), [v.id]: startName } });
-      const base = opts.minutes === 'none' ? null : Number(opts.minutes) * 60000;
-      const sp = starts.find((p) => p.name === startName);
-      const start = sp && sp.name !== 'Standard' ? { name: sp.name, text: sp.position } : null;
-      store(CURRENT, { variant: v.id, mode, start, names: opts.names, tc: base ? { base, inc: opts.inc * 1000 } : null, follow: opts.follow, blind: opts.blind, turns: [], clocks: base ? new Array(n).fill(base) : null, date: Date.now() });
-      if (location.hash === `#/variants/${v.id}`) this.openGame(v.id); else location.hash = `#/variants/${v.id}`;
-    });
-    dlg.showModal();
+  /** The site's game dialog (setup.js) with this variant's rules chosen; the rules first, the first time. */
+  playOnline(v, mode = 'online') {
+    if (!(store(RULES_SEEN) || {})[v.id]) { showRules(v, { then: () => this.playOnline(v, mode), action: 'Continue' }); return; }
+    const setup = this.app.pages.home && this.app.pages.home.setup;
+    if (!setup) { toast('Online play is still loading'); return; }
+    setup.open(mode, { rules: v.id });
   }
 
   // ------------------------------------------------------------------ a game
 
+  /** The analysis board of variant `id`: both sides move, no clocks, no engine. */
   async openGame(id) {
     const v = await loadVariant(id);
     if (!v) { toast('That variant could not be loaded', { error: true }); location.hash = '#/variants'; return; }
-    let rec = store(CURRENT);
-    if (!rec || rec.variant !== id || rec.over) {
-      // No game of this variant going on: the options first.
-      this.showList();
-      this.setup(v, (v.meta.modes && v.meta.modes[0].id) || 'ffa');
-      return;
-    }
+    const rec = (store(ANALYSIS) || {})[id] || analysisRecord(v);
     this.mount(v, rec, { live: true });
   }
 
@@ -240,7 +193,13 @@ export class VariantsPage {
   }
 }
 
-/** One game on the page: hot-seat play, the clocks, the record and stepping through it. */
+/** A fresh analysis record of variant v (from start position `start`, in `mode`). */
+function analysisRecord(v, { start = null, mode = null } = {}) {
+  return { variant: v.id, analysis: true, mode: mode || (v.meta.modes ? v.meta.modes[0].id : 'ffa'), start,
+    names: v.ruleset.seats.map((s) => s.name), tc: null, turns: [], clocks: null, date: Date.now() };
+}
+
+/** One game on the page: the analysis board, a saved game, or (online.js) an online game. */
 class Table {
   constructor(page, v, rec, { live, online = null }) {
     this.page = page;
@@ -251,7 +210,15 @@ class Table {
     this.dropKind = null;
     this.rec = rec;
     this.live = live;
-    this.hidden = !!(this.rs.hooks && this.rs.hooks.visibility);
+    this.analysis = !!rec.analysis;
+    this.viewAs = null; // analysis of hidden information: whose view to show (null: everything)
+    this.redo = []; // analysis: the turns after the position stepped back to, until a new move
+    if (this.analysis && rec.redoFrom != null) {
+      this.redo = rec.turns.slice(rec.redoFrom);
+      rec.turns = rec.turns.slice(0, rec.redoFrom);
+      delete rec.redoFrom;
+    }
+    this.hidden = !this.analysis && !!(this.rs.hooks && this.rs.hooks.visibility);
     this.build();
     this.board = new VariantBoard(this.dom.canvas);
     this.board.onSquare = (p) => this.click(p);
@@ -350,23 +317,58 @@ class Table {
     d.resign = act('i-flag', 'Resign', () => this.resign());
     d.claim = act('i-trophy', 'Claim win', () => this.claim());
     d.drawBtn = act('i-half', 'Draw', () => this.draw());
-    d.newGame = act('i-plus', 'New game', () => this.page.setup(this.v, this.rec.mode));
+    d.newGame = act('i-plus', this.analysis ? 'Clear board' : 'Analysis board', () => (this.analysis ? this.resetAnalysis() : (location.hash = `#/variants/${this.v.id}`)));
+    d.online = act('i-globe', 'Play online', () => this.page.playOnline(this.v));
+    d.tools = el('div', { class: 'vr-tools' });
     d.back = el('a', { class: 'ctrl-text', href: '#/variants' }, svg('i-chevron-left'), el('span', { text: 'Variants' }));
-    d.actions = el('div', { class: 'og-actions vr-actions' }, d.resign, d.claim, d.drawBtn, d.newGame, d.back);
+    d.actions = el('div', { class: 'og-actions vr-actions' }, d.resign, d.claim, d.drawBtn, d.newGame, d.online, d.back);
     const side = el('aside', { class: 'vr-side' },
-      el('div', { class: 'panel play-live vr-live' }, d.title, d.bars, d.status, d.moves, d.nav, d.result, d.actions));
+      el('div', { class: 'panel play-live vr-live' }, d.title, d.tools, d.bars, d.status, d.moves, d.nav, d.result, d.actions));
+    if (this.analysis) this.buildTools();
     this.page.root.append(el('div', { class: 'vr-game' }, area, side));
     void r;
   }
 
+  /** Analysis: the start position (2 players), the mode (4 players), whose view (hidden information). */
+  buildTools() {
+    const d = this.dom, v = this.v, rec = this.rec;
+    const rows = [];
+    if (this.rs.seats.length === 2) {
+      const root = el('div', { class: 'variant-selector vr-start' });
+      startsFor(v).then((starts) => {
+        if (starts.length > 1) new VariantPicker(root, { variants: starts, value: rec.start ? rec.start.name : 'Standard', onChange: (name) => {
+          const p = starts.find((x) => x.name === name);
+          this.resetAnalysis({ start: p && p.name !== 'Standard' ? { name: p.name, text: p.position } : null });
+        } });
+      });
+      rows.push(el('div', { class: 'vr-field' }, el('span', { class: 'vr-label', text: 'Start position' }), root));
+    }
+    if (v.meta.modes) {
+      rows.push(el('div', { class: 'vr-field' }, el('span', { class: 'vr-label', text: 'Mode' }),
+        el('div', { class: 'seg' }, v.meta.modes.map((m) => el('button', { type: 'button', class: m.id === rec.mode ? 'on' : '', text: m.name, onclick: () => { if (m.id !== rec.mode) this.resetAnalysis({ mode: m.id }); } })))));
+    }
+    if (this.rs.hooks && this.rs.hooks.visibility) {
+      const seg = el('div', { class: 'seg' });
+      const draw = () => seg.replaceChildren(...[null, ...this.rs.seats.map((_, i) => i)].map((i) => el('button', {
+        type: 'button', class: this.viewAs === i ? 'on' : '', text: i == null ? 'Everything' : this.rs.seats[i].name,
+        onclick: () => { this.viewAs = i; draw(); this.render(); },
+      })));
+      draw();
+      rows.push(el('div', { class: 'vr-field' }, el('span', { class: 'vr-label', text: 'Show' }), seg));
+    }
+    d.tools.replaceChildren(...rows);
+  }
+
   // ---- input
   canDrag(p) {
+    if (this.analysis && this.viewAt != null && p) this.branchHere();
     if (!this.live || this.over || this.viewAt != null || this.curtain || !p) return false;
     const pc = R.pieceAt(this.cur, ...p);
     return !!(pc && pc.s === this.seat && R.movesFrom(this.cur, this.seat, ...p).length);
   }
 
   click(p) {
+    if (this.analysis && this.viewAt != null) this.branchHere();
     if (!this.live || this.over || this.curtain) return;
     if (this.viewAt != null) { this.go(null); return; }
     if (!p) { this.select(null); return; }
@@ -399,6 +401,41 @@ class Table {
     this.selected = p;
     this.dropKind = null;
     this.render();
+  }
+
+  /** Analysis: play on from the position stepped back to (the later turns can come back with →). */
+  branchHere() {
+    const i = this.viewAt;
+    this.redo = this.rec.turns.slice(i).concat(this.redo);
+    this.rec.turns = this.rec.turns.slice(0, i);
+    this.positions = this.positions.slice(0, i + 1);
+    this.viewAt = null;
+    this.startTurn(false);
+    this.board.setState(this.cur);
+  }
+
+  /** Analysis: play the next turn of `redo` (stepping forward past the end). */
+  redoOne() {
+    const t = this.redo.shift();
+    try {
+      this.positions.push(R.playTurn(this.committed, t));
+      this.rec.turns.push(t);
+    } catch (e) { this.redo = []; return false; }
+    this.startTurn(false);
+    return true;
+  }
+
+  /** Analysis: start again, from `start` in `mode` (the record's own when not given). */
+  resetAnalysis({ start = this.rec.start, mode = this.rec.mode } = {}) {
+    const go = () => {
+      this.stop();
+      const rec = analysisRecord(this.v, { start, mode });
+      const all = store(ANALYSIS) || {};
+      store(ANALYSIS, { ...all, [this.v.id]: rec });
+      this.page.mount(this.v, rec, { live: true });
+    };
+    if (!this.rec.turns.length) return go();
+    confirmDialog('Clear the board?', { text: 'The moves on the board are cleared.', ok: 'Clear' }).then((ok) => { if (ok) go(); });
   }
 
   /** Pick a piece from the hand (Crazyhouse): its drops show on every board it can go to. */
@@ -457,6 +494,7 @@ class Table {
     const st = this.cur;
     this.chargeClock(seat, true);
     this.rec.turns.push({ seat, moves: this.draft.map((d) => R.stepRecord(d.step)) });
+    this.redo = [];
     const next = st.over ? st : R.submitTurn(st, seat);
     this.positions.push(next);
     this.afterCommit();
@@ -485,6 +523,7 @@ class Table {
   }
 
   finish() {
+    if (this.analysis) return;
     const st = this.committed;
     this.rec.over = true;
     this.rec.result = resultText(st, this.rec.names);
@@ -496,6 +535,7 @@ class Table {
 
   saveCurrent() {
     if (!this.live) return;
+    if (this.analysis) { store(ANALYSIS, { ...(store(ANALYSIS) || {}), [this.v.id]: { ...this.rec, turns: this.rec.turns.concat(this.redo) , redoFrom: this.rec.turns.length } }); return; }
     if (this.over) { store(CURRENT, null); return; }
     store(CURRENT, this.rec);
   }
@@ -570,6 +610,7 @@ class Table {
 
   // ---- stepping through the game
   go(i) {
+    if (this.analysis && i == null) while (this.redo.length && !this.draft.length && this.redoOne());
     this.viewAt = i == null || i >= this.positions.length - 1 ? null : Math.max(0, i);
     this.selected = null;
     this.board.setState(this.shown);
@@ -578,6 +619,7 @@ class Table {
   step(d) {
     const last = this.positions.length - 1;
     const at = this.viewAt == null ? last : this.viewAt;
+    if (this.analysis && d > 0 && this.viewAt == null && this.redo.length && !this.draft.length) { this.redoOne(); this.go(null); return; }
     this.go(at + d);
   }
 
@@ -604,7 +646,7 @@ class Table {
     const d = this.dom, st = this.shown, seats = this.rs.seats, names = this.rec.names;
     const viewing = this.viewAt != null;
     const playing = this.live && !this.over && !viewing;
-    d.title.replaceChildren(...[el('b', { text: this.v.meta.name }), el('span', { class: 'muted', text: this.v.meta.modes ? ' · ' + this.v.meta.modes.find((m) => m.id === this.rec.mode).name : '' }),
+    d.title.replaceChildren(...[this.analysis ? el('span', { class: 'muted', text: 'Analysis · ' }) : null, el('b', { text: this.v.meta.name }), el('span', { class: 'muted', text: this.v.meta.modes ? ' · ' + this.v.meta.modes.find((m) => m.id === this.rec.mode).name : '' }),
       this.rec.start ? el('span', { class: 'muted', text: ' · ' + this.rec.start.name }) : null,
       this.rec.tc ? el('span', { class: 'muted', text: ` · ${this.rec.tc.base / 60000}+${this.rec.tc.inc / 1000}` }) : null,
       this.rec.blind ? el('span', { class: 'muted', text: ` · Blindfold${this.rec.peeks ? ` (${this.rec.peeks} peeks)` : ''}` }) : null,
@@ -642,10 +684,12 @@ class Table {
     this.renderMoves();
     d.result.classList.toggle('hidden', !this.over);
     d.result.textContent = this.over ? resultText(this.committed, names) : '';
-    d.resign.classList.toggle('hidden', !playing);
-    d.drawBtn.classList.toggle('hidden', !playing);
-    d.claim.classList.toggle('hidden', !(playing && R.canClaim(this.committed, this.seat)));
-    d.newGame.classList.toggle('hidden', this.live && !this.over);
+    d.resign.classList.toggle('hidden', !playing || this.analysis);
+    d.drawBtn.classList.toggle('hidden', !playing || this.analysis);
+    d.claim.classList.toggle('hidden', !(playing && !this.analysis && R.canClaim(this.committed, this.seat)));
+    d.newGame.classList.toggle('hidden', !this.analysis && this.live && !this.over);
+    d.online.classList.toggle('hidden', !!this.online);
+    d.tools.classList.toggle('hidden', !this.analysis);
     // The action bar.
     d.draft.classList.toggle('hidden', !playing);
     d.chips.replaceChildren(...this.draft.map((x) => el('span', { class: 'chip', text: x.text })));
@@ -693,6 +737,7 @@ class Table {
       overlay.visible = this.fog(st, playing, viewing);
       if (!playing) overlay.arrows = [];
     }
+    if (this.analysis && this.viewAs != null) overlay.visible = this.rs.hooks.visibility(st, this.viewAs);
     overlay.blind = !!this.rec.blind && !this.over && !this.peeking;
     if (this.rs.hooks && this.rs.hooks.marks) overlay.marks = this.rs.hooks.marks(st);
     d.curtain.classList.toggle('hidden', !(this.curtain && playing));

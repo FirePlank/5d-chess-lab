@@ -11,13 +11,17 @@ import { MINUTES, INCREMENTS, TL_DELAYS, PRESETS, tcLabel } from './tc.js';
 import { account } from './account.js';
 import { setGameView } from './prefs.js';
 import { nativePlay, setNativePlay } from './external-engine.js';
+import { loadAll } from './variants/registry.js';
+import { withPosition } from './variants/core/positions.js';
 import { $, $$, el, store, toast } from './util.js';
 
 /** The variants rated games are played in (the server's private.rated_variant). */
 export const RATED_VARIANTS = ['Standard', 'Standard - Turn Zero'];
 
 const SUBMIT = { online: 'Create online game', friend: 'Challenge a friend', computer: 'Play against computer' };
-const DEFAULTS = { variant: 'Standard - Turn Zero', timed: true, minutes: 5, inc: 0, tl: 3, side: 'r', level: 4, book: true, rated: true, view: 'normal' };
+const DEFAULTS = { variant: 'Standard - Turn Zero', timed: true, minutes: 5, inc: 0, tl: 3, side: 'r', level: 4, book: true, rated: true, view: 'normal', rules: 'standard', vmode: 'ffa', seat: -1 };
+/** A king in each seat's colour for the 4-player seat buttons. */
+const SEAT_ICON = (color) => `<span class="seat-king" style="--c:${color}"></span>`;
 
 export class GameSetup {
   constructor(app, variants) {
@@ -28,11 +32,10 @@ export class GameSetup {
     if (!INCREMENTS.includes(this.o.inc)) this.o.inc = DEFAULTS.inc;
     if (!TL_DELAYS.includes(this.o.tl)) this.o.tl = DEFAULTS.tl;
     this.custom = null;
-    this.picker = new VariantPicker($('#setup-variant'), {
-      variants,
-      value: variants.some((v) => v.name === this.o.variant) ? this.o.variant : DEFAULTS.variant,
-      onChange: (name) => { if (name !== '__custom') { this.o.variant = name; this.save(); } else this.render(); },
-    });
+    this.variants = variants;
+    this.rulesList = []; // the rule variants (registry.js), once loaded
+    loadAll().then((all) => { this.rulesList = all.filter((v) => v.tags.includes('Online')); if (this.dialog.open) this.render(); });
+    this.makePicker(variants);
     $$('#setup-timed button').forEach((b) => (b.onclick = () => { this.o.timed = b.dataset.v === 'timed'; this.save(); }));
     const slider = (id, list, key) => {
       const input = $(id);
@@ -65,6 +68,62 @@ export class GameSetup {
     $('#setup-form').onsubmit = (e) => { e.preventDefault(); this.submit(); };
   }
 
+  /** The start-position picker, over `list` (all positions, or those a rule variant can use). */
+  makePicker(list) {
+    this.pickerList = list;
+    const value = list.some((v) => v.name === this.o.variant) ? this.o.variant : list.some((v) => v.name === DEFAULTS.variant) ? DEFAULTS.variant : list[0].name;
+    this.picker = new VariantPicker($('#setup-variant'), {
+      variants: list,
+      value,
+      onChange: (name) => { if (name !== '__custom') { this.o.variant = name; this.save(); } else this.render(); },
+    });
+    if (this.custom && list === this.variants) this.picker.setCustom('__custom', 'Custom position');
+  }
+
+  /** The rule variant chosen ({ruleset, meta, ...} from the registry), or null for standard 5D. */
+  ruleVariant() {
+    if (this.mode !== 'online' && this.mode !== 'friend') return null;
+    return this.rulesList.find((v) => v.id === this.o.rules) || null;
+  }
+
+  /** The Rules choice (online games and friends): standard 5D or a rule variant, as chips. */
+  renderRules() {
+    const show = (this.mode === 'online' || this.mode === 'friend') && this.rulesList.length > 0;
+    $('#setup-rules-row').classList.toggle('hidden', !show);
+    const rv = this.ruleVariant();
+    const chip = (id, name, title) => el('button', {
+      type: 'button', class: 'rules-chip' + ((rv ? rv.id : 'standard') === id ? ' on' : ''), role: 'radio',
+      'aria-checked': String((rv ? rv.id : 'standard') === id), title,
+      onclick: () => { this.o.rules = id; this.save(); },
+    }, name);
+    if (show) $('#setup-rules').replaceChildren(chip('standard', 'Standard', 'The normal rules of 5D chess'),
+      ...this.rulesList.map((v) => chip(v.id, v.meta.name.replace(/ 5D$/, ''), v.meta.tagline)));
+    // The start positions: every one for standard 5D, those the rule variant can be played from.
+    const list = !rv ? this.variants : rv.ruleset.seats.length === 2 ? this.variants.filter((p) => p.name === 'Standard' || withPosition(rv.ruleset, p.name, p.position)) : null;
+    $('#setup-variant-row').classList.toggle('hidden', !list);
+    if (list && (list.length !== this.pickerList.length || list[0] !== this.pickerList[0])) this.makePicker(list);
+    // Modes (4-player: free-for-all or teams).
+    const modes = rv && rv.meta.modes;
+    $('#setup-mode-row').classList.toggle('hidden', !modes);
+    if (modes) {
+      if (!modes.some((m) => m.id === this.o.vmode)) this.o.vmode = modes[0].id;
+      $('#setup-mode').replaceChildren(...modes.map((m) => el('button', { type: 'button', class: m.id === this.o.vmode ? 'on' : '', title: m.note || '', text: m.name, onclick: () => { this.o.vmode = m.id; this.save(); } })));
+    }
+    // Sides: more than two seats pick a seat by its colour.
+    const seats = rv && rv.ruleset.seats.length > 2 ? rv.ruleset.seats : null;
+    $('#setup-seat').classList.toggle('hidden', !seats);
+    $('#setup-side').classList.toggle('hidden', !!seats);
+    if (seats) {
+      if (this.o.seat >= seats.length) this.o.seat = -1;
+      const btn = (i, title, html) => { const b = el('button', { type: 'button', class: this.o.seat === i ? 'on' : '', title, 'aria-label': title, onclick: () => { this.o.seat = i; this.save(); } }); b.innerHTML = html; return b; };
+      $('#setup-seat').replaceChildren(...seats.map((s, i) => btn(i, s.name, SEAT_ICON(s.color))),
+        btn(-1, 'Random seat', `<svg viewBox="0 0 24 24" width="30" height="30">${seats.map((s, i) => `<path d="M12 12 L${12 + 9 * Math.cos((i - 1) * Math.PI / 2)} ${12 + 9 * Math.sin((i - 1) * Math.PI / 2)} A9 9 0 0 1 ${12 + 9 * Math.cos(i * Math.PI / 2)} ${12 + 9 * Math.sin(i * Math.PI / 2)} Z" fill="${s.color}"/>`).join('')}</svg>`));
+    }
+    // No per-timeline delay in the variants' clocks.
+    $('#setup-tl-row').classList.toggle('hidden', !!rv);
+    $$('#setup-presets button').forEach((b) => b.classList.toggle('hidden', !!rv && +b.dataset.tl > 0));
+  }
+
   syncSliders() {
     $('#setup-minutes').value = MINUTES.indexOf(this.o.minutes);
     $('#setup-inc').value = INCREMENTS.indexOf(this.o.inc);
@@ -83,6 +142,7 @@ export class GameSetup {
   }
 
   render() {
+    this.renderRules();
     const timed = this.o.timed;
     $$('#setup-timed button').forEach((b) => b.classList.toggle('on', (b.dataset.v === 'timed') === timed));
     $('#setup-clock').classList.toggle('hidden', !timed);
@@ -106,14 +166,16 @@ export class GameSetup {
     $('#setup-submit').textContent = this.mode === 'challenge' ? `Challenge ${this.target.name}` : SUBMIT[this.mode] || SUBMIT.online;
     $('#setup-title').textContent = this.mode === 'challenge' ? `Challenge ${this.target.name}` : 'Game options';
     $('#setup-submit').title = timed ? tcLabel(this.timeControl()) : 'Unlimited time';
+    if (this.ruleVariant()) $('#setup-title').textContent = this.ruleVariant().meta.name;
   }
 
   /**
    * Open in `mode` (online | friend | computer | challenge, to `target` {user_id, name}), with
    * `position` (5DUCI) offered as a custom start.
    */
-  open(mode, { position = null, onCreated = null, target = null } = {}) {
+  open(mode, { position = null, onCreated = null, target = null, rules = null } = {}) {
     this.mode = mode;
+    if (rules) { this.o.rules = rules; store('gameSetup', this.o); }
     this.target = target;
     this.onCreated = onCreated;
     if (position) {
@@ -128,6 +190,7 @@ export class GameSetup {
 
   /** Why this game can't be rated (no account, no clock, another variant), or null. */
   unratedReason() {
+    if (this.ruleVariant()) return 'Rule variants are casual for now';
     if (!account.profile) return 'Sign in to play rated';
     if (!this.o.timed) return 'Rated games need a clock';
     if (!RATED_VARIANTS.includes(this.variant())) return 'Rated: Standard and Turn Zero';
@@ -135,7 +198,7 @@ export class GameSetup {
   }
 
   /** Whether the View choice applies: games against Kairos, and with a friend. */
-  viewable() { return this.mode === 'computer' || this.mode === 'friend'; }
+  viewable() { return (this.mode === 'computer' || this.mode === 'friend') && !this.ruleVariant(); }
 
   /** Whether the game will be rated. */
   rated() { return this.mode !== 'computer' && !this.unratedReason() && this.o.rated !== false; }
@@ -151,8 +214,24 @@ export class GameSetup {
     btn.disabled = true;
     const color = this.o.side === 'w' ? 1 : this.o.side === 'b' ? 2 : null;
     const body = { variant: this.variant(), color, ...this.timeControl() };
+    const rv = this.ruleVariant();
     try {
       let r;
+      if (rv) {
+        // A rule variant: a room (variants/online.js) that opens at once; the game starts when
+        // every seat is taken (from the lobby, or the link for a friend).
+        const n = rv.ruleset.seats.length;
+        const seat = n > 2 ? (this.o.seat >= 0 ? this.o.seat : Math.floor(Math.random() * n))
+          : color === 1 ? 0 : color === 2 ? 1 : Math.floor(Math.random() * 2);
+        const sp = n === 2 && this.variants.find((p) => p.name === this.variant());
+        const start = sp && sp.name !== 'Standard' ? { name: sp.name, text: sp.position } : undefined;
+        const tc = this.timeControl();
+        r = await edge('variant_create', { variant: rv.id, mode: rv.meta.modes ? this.o.vmode : undefined, base_ms: tc.base_ms, inc_ms: tc.base_ms ? tc.inc_ms : 0, private: this.mode === 'friend', seat, start });
+        store('variantMyRoom', r.id);
+        this.dialog.close();
+        location.hash = `#/variants/online/${r.id}`;
+        return;
+      }
       if (this.mode === 'computer') {
         const build = this.app.build && this.app.build.engine ? this.app.build.engine.sha.slice(0, 7) : 'local';
         const ext = this.nativeEngine();

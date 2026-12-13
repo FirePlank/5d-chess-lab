@@ -163,7 +163,7 @@ A flag eliminates the player (FFA) or loses for the team (Teams).
 
 ## 6. Online play
 
-Four-player games are hot-seat for now (one device, a curtain-free table with four clocks).
+Four-player games are played online (a room fills its four seats, then the game starts) or studied on the analysis board.
 Online play for every rule variant at once is designed in
 [rule_variants.md](rule_variants.md#4-online-play-next): a seat-aware game table on the same record
 format, checked by the edge function with the same rules core.

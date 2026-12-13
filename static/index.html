@@ -1009,19 +1009,25 @@
 <dialog class="modal game-setup" id="dlg-game-setup">
   <form method="dialog" class="modal-body" id="setup-form">
     <h2 id="setup-title">Game options</h2>
-    <div class="field"><span>Variant</span><div class="variant-selector" id="setup-variant"></div></div>
+    <div class="field setup-rules-row" id="setup-rules-row">
+      <span>Rules</span>
+      <div class="rules-pick" id="setup-rules" role="radiogroup" aria-label="Rules"></div>
+    </div>
+    <div class="field hidden" id="setup-mode-row"><span>Mode</span><div class="seg" id="setup-mode"></div></div>
+    <div class="field" id="setup-variant-row"><span>Start position</span><div class="variant-selector" id="setup-variant"></div></div>
     <div class="field">
       <span>Time control</span>
       <div class="seg" id="setup-timed"><button type="button" data-v="timed">Timed</button><button type="button" data-v="unlimited">Unlimited</button></div>
       <div class="setup-clock" id="setup-clock">
         <label class="slider-row"><span>Minutes per side</span><input type="range" id="setup-minutes" min="0" max="25" step="1"><output id="setup-minutes-v"></output></label>
         <label class="slider-row"><span>Increment in seconds</span><input type="range" id="setup-inc" min="0" max="26" step="1"><output id="setup-inc-v"></output></label>
-        <label class="slider-row" title="Each turn the clock first waits this long per active timeline; unused delay is lost (the 5D tournament format: 5 minutes and 3 s per timeline)"><span>Delay per active timeline</span><input type="range" id="setup-tl" min="0" max="10" step="1"><output id="setup-tl-v"></output></label>
+        <label class="slider-row" id="setup-tl-row" title="Each turn the clock first waits this long per active timeline; unused delay is lost (the 5D tournament format: 5 minutes and 3 s per timeline)"><span>Delay per active timeline</span><input type="range" id="setup-tl" min="0" max="10" step="1"><output id="setup-tl-v"></output></label>
         <div class="tc-presets" id="setup-presets"></div>
       </div>
     </div>
     <div class="field">
       <span>Side</span>
+      <div class="color-pick seat-pick hidden" id="setup-seat"></div>
       <div class="color-pick" id="setup-side">
         <button type="button" data-v="w" title="White"><img src="pieces/king-white.svg" alt="White"></button>
         <button type="button" data-v="r" title="Random"><img src="pieces/king-white.svg" alt="" class="half"><img src="pieces/king-black.svg" alt="Random" class="half"></button>

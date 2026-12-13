@@ -10,7 +10,8 @@ import { sounds } from './sound.js';
 import { sb, rpc, query, pid, tab, live, setPresence, serverNow, syncClock, report, onConnection } from './net.js';
 import { tcLabel, tcText, speed, clockText } from './tc.js';
 import { account, ratingText } from './account.js';
-import { $, el, toast } from './util.js';
+import { loadAll } from './variants/registry.js';
+import { $, el, toast, store } from './util.js';
 
 const TAGLINES = [
   'Chess with multiverse time travel', 'Every move a new timeline', 'Checkmate across time',
@@ -51,6 +52,8 @@ export class Home {
     this.ingame = null;
     this.games = new Map();
     this.featured = [];
+    this.rooms = []; // open rooms of the rule variants (variants/online.js), shown with the seeks
+    this.ruleVariants = {};
   }
 
   async init() {
@@ -136,6 +139,7 @@ export class Home {
       live('lobby-seeks', { table: 'seeks', onChange: (p) => this.onSeek(p), onSync: () => this.loadSeeks() }),
       live(`active-${me}`, { table: 'active_players', filter: `player=eq.${me}`, onChange: (p) => this.onActive(p), onSync: () => this.loadActive() }),
       live('lobby-games', { table: 'live_games', onChange: (p) => this.onGame(p), onSync: () => this.loadGames() }),
+      live('lobby-variant-rooms', { table: 'variant_games', onChange: () => { clearTimeout(this.roomT); this.roomT = setTimeout(() => this.loadRooms(), 300); }, onSync: () => this.loadRooms() }),
       live('lobby-viewers', { presence: { key: tab, state: {} }, onPresence: (s) => { $('#lobby-viewers').textContent = Math.max(0, Object.keys(s).length - 1); } }),
     ];
     syncClock();
@@ -146,7 +150,18 @@ export class Home {
     this.subs = null;
   }
 
+  /** The rule variants' open rooms (public ones), for the lobby. */
+  async loadRooms() {
+    try {
+      const [rooms, all] = await Promise.all([query('variant_rooms'), loadAll()]);
+      this.ruleVariants = Object.fromEntries(all.map((v) => [v.id, v]));
+      this.rooms = (rooms || []).filter((r) => r.status === 'open');
+    } catch (e) { this.rooms = []; }
+    this.renderSeeks();
+  }
+
   refresh() {
+    this.loadRooms();
     this.loadSeeks();
     this.loadActive();
     this.loadGames();
@@ -265,9 +280,40 @@ export class Home {
       row.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.clickSeek(row); } };
       return row;
     }));
+    // The rule variants' open rooms: the variant, its start, the seats taken, the clock.
+    const myRoom = store('variantMyRoom');
+    for (const r of this.rooms) {
+      const v = this.ruleVariants[r.variant];
+      if (!v) continue;
+      const seats = v.ruleset.seats;
+      const mode = v.meta.modes ? v.meta.modes.find((m) => m.id === r.mode) : null;
+      const mine = r.id === myRoom;
+      const who = r.names.find(Boolean) || 'Anonymous';
+      const tc = { base_ms: r.base_ms, inc_ms: r.inc_ms, delay_ms: 0, tl_delay_ms: 0 };
+      const taken = r.taken.filter(Boolean).length;
+      const row = el('div', { class: 'seek-row variant-room' + (mine ? ' ours' : ''), role: 'row', tabindex: '0',
+        title: mine ? 'Your room: open it' : `Join (${taken} of ${r.seats} seats taken)` },
+      el('span', { role: 'cell', class: 'seek-player' }, mine ? '(You)' : who,
+        el('span', { class: 'seek-seats', title: seats.map((s, i) => `${s.name}: ${r.taken[i] ? r.names[i] || 'taken' : 'open'}`).join(' · ') },
+          seats.map((s, i) => el('i', { style: `border-color:${s.color};background:${r.taken[i] ? s.color : 'transparent'}` })))),
+      el('span', { role: 'cell', class: 'seek-variant' }, el('b', { text: v.meta.name.replace(/ 5D$/, '') }),
+        mode ? ` · ${mode.name}` : '', r.start ? ` · ${r.start.replace(/^Standard - /, '')}` : ''),
+      el('span', { role: 'cell', class: 'seek-time', title: `${r.base_ms ? `${speed(tc)} · ${tcText(tc)}` : 'Unlimited'} · Casual` },
+        r.base_ms ? el('span', { class: 'speed', text: speed(tc) }) : null, r.base_ms ? tcLabel(tc) : '∞'));
+      const go = async () => {
+        if (mine) { location.hash = `#/variants/online/${r.id}`; return; }
+        try {
+          await rpc('variant_join', { p_tab: tab, p_id: r.id, p_seat: null });
+          location.hash = `#/variants/online/${r.id}`;
+        } catch (e) { report(e); this.loadRooms(); }
+      };
+      row.onclick = go;
+      row.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
+      $('#seek-rows').append(row);
+    }
     this.pulsed = new Set(rows.map((s) => s.id));
     if (rows.some((_, i) => this.slotTimes[i] && now - this.slotTimes[i] < GRACE_MS)) setTimeout(() => this.renderSeeks(), GRACE_MS);
-    $('#lobby-empty').classList.toggle('hidden', rows.length > 0);
+    $('#lobby-empty').classList.toggle('hidden', rows.length + this.rooms.length > 0);
   }
 
   async clickSeek(row) {
