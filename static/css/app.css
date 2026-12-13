@@ -693,6 +693,7 @@ table.games { width: 100%; border-collapse: collapse; font-size: 13px; }
   /* iOS zooms into any field under 16 px when it takes focus. */
   .input, .input.sm, select, textarea, input[type="text"], input[type="search"], input[type="email"], input[type="password"], input[type="number"] { font-size: 16px; }
   .input.sm, select { height: 38px; }
+  .chat-form .input, .chat-form input, #og-chat-input { font-size: 16px; }
   /* Thumb-sized targets (lichess and the platform guides: about 44 px). */
   .site-logo { min-height: 44px; display: inline-flex; align-items: center; padding: 0 4px; }
   .acct-btn { min-height: 38px; }
