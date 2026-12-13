@@ -19,6 +19,7 @@ import { $, $$, el, store, toast } from './util.js';
 export const RATED_VARIANTS = ['Standard', 'Standard - Turn Zero'];
 
 const SUBMIT = { online: 'Create online game', friend: 'Challenge a friend', computer: 'Play against computer' };
+const TL_TITLE = 'Each turn the clock first waits this long per active timeline; unused delay is lost (the 5D tournament format: 5 minutes and 3 s per timeline)';
 const DEFAULTS = { variant: 'Standard - Turn Zero', timed: true, minutes: 5, inc: 0, tl: 3, side: 'r', level: 4, book: true, rated: true, view: 'normal', rules: 'standard', vmode: 'ffa', seat: -1 };
 /** A king in each seat's colour for the 4-player seat buttons. */
 const SEAT_ICON = (color) => `<span class="seat-king" style="--c:${color}"></span>`;
@@ -86,6 +87,20 @@ export class GameSetup {
     return this.rulesList.find((v) => v.id === this.o.rules) || null;
   }
 
+  /**
+   * Choose the rules. The clock goes with them: a rule variant keeps the standard game's clock
+   * aside (and gives it back), and four players start at 1 minute with a 10 s delay.
+   */
+  pickRules(id) {
+    const was = this.o.rules || 'standard';
+    if (was === id) return;
+    if (was === 'standard') this.o.stdClock = { minutes: this.o.minutes, inc: this.o.inc, tl: this.o.tl };
+    this.o.rules = id;
+    if (id === 'standard') { if (this.o.stdClock) Object.assign(this.o, this.o.stdClock); return; }
+    if (id === 'four') Object.assign(this.o, { minutes: 1, inc: 0, tl: 10, timed: true });
+    else if (was === 'four' || was === 'standard') Object.assign(this.o, { ...(this.o.stdClock || {}), tl: 0 });
+  }
+
   /** The Rules choice (online games and friends): standard 5D or a rule variant, as chips. */
   renderRules() {
     const show = (this.mode === 'online' || this.mode === 'friend') && this.rulesList.length > 0;
@@ -94,7 +109,7 @@ export class GameSetup {
     const chip = (id, name, title) => el('button', {
       type: 'button', class: 'rules-chip' + ((rv ? rv.id : 'standard') === id ? ' on' : ''), role: 'radio',
       'aria-checked': String((rv ? rv.id : 'standard') === id), title,
-      onclick: () => { this.o.rules = id; this.save(); },
+      onclick: () => { this.pickRules(id); this.syncSliders(); this.save(); },
     }, name);
     if (show) $('#setup-rules').replaceChildren(chip('standard', 'Standard', 'The normal rules of 5D chess'),
       ...this.rulesList.map((v) => chip(v.id, v.meta.name.replace(/ 5D$/, ''), v.meta.tagline)));
@@ -119,8 +134,10 @@ export class GameSetup {
       $('#setup-seat').replaceChildren(...seats.map((s, i) => btn(i, s.name, SEAT_ICON(s.color))),
         btn(-1, 'Random seat', `<svg viewBox="0 0 24 24" width="30" height="30">${seats.map((s, i) => `<path d="M12 12 L${12 + 9 * Math.cos((i - 1) * Math.PI / 2)} ${12 + 9 * Math.sin((i - 1) * Math.PI / 2)} A9 9 0 0 1 ${12 + 9 * Math.cos(i * Math.PI / 2)} ${12 + 9 * Math.sin(i * Math.PI / 2)} Z" fill="${s.color}"/>`).join('')}</svg>`));
     }
-    // No per-timeline delay in the variants' clocks.
-    $('#setup-tl-row').classList.toggle('hidden', !!rv);
+    // The variants' clocks have a delay per turn, not per timeline.
+    const tlRow = $('#setup-tl-row');
+    tlRow.firstElementChild.textContent = rv ? 'Delay' : 'Delay per active timeline';
+    tlRow.title = rv ? 'Each turn the clock first waits this long; unused delay is lost' : TL_TITLE;
     $$('#setup-presets button').forEach((b) => b.classList.toggle('hidden', !!rv && +b.dataset.tl > 0));
   }
 
@@ -138,6 +155,8 @@ export class GameSetup {
   /** The chosen time control in ms (base null: unlimited). */
   timeControl() {
     if (!this.o.timed) return { base_ms: null, inc_ms: 0, delay_ms: 0, tl_delay_ms: 0 };
+    // The rule variants' delay is per turn (their slider is the per-timeline delay's).
+    if (this.ruleVariant()) return { base_ms: this.o.minutes * 60000, inc_ms: this.o.inc * 1000, delay_ms: this.o.tl * 1000, tl_delay_ms: 0 };
     return { base_ms: this.o.minutes * 60000, inc_ms: this.o.inc * 1000, delay_ms: 0, tl_delay_ms: this.o.tl * 1000 };
   }
 
@@ -227,7 +246,7 @@ export class GameSetup {
         const sp = n === 2 && this.variants.find((p) => p.name === this.variant());
         const start = sp && sp.name !== 'Standard' ? { name: sp.name, text: sp.position } : undefined;
         const tc = this.timeControl();
-        r = await edge('variant_create', { variant: rv.id, mode: rv.meta.modes ? this.o.vmode : undefined, base_ms: tc.base_ms, inc_ms: tc.base_ms ? tc.inc_ms : 0, private: this.mode === 'friend', seat, start });
+        r = await edge('variant_create', { variant: rv.id, mode: rv.meta.modes ? this.o.vmode : undefined, base_ms: tc.base_ms, inc_ms: tc.base_ms ? tc.inc_ms : 0, delay_ms: tc.base_ms ? tc.delay_ms : 0, private: this.mode === 'friend', seat, start });
         store('variantMyRoom', r.id);
         this.dialog.close();
         if (n === 2 && this.mode === 'online') {

@@ -73,7 +73,7 @@ const hooks = {
     st.events.push({ type: 'explosion', l, v, x, y, seat });
     // The capture of a king itself is the core's (the game is over before this hook runs), so
     // these are kings caught by the blast; the filter keeps the mover's own out of it.
-    for (const s of killed) if (s !== seat) killRoyal(st, s, seat, 'explosion');
+    for (const s of killed) if (s !== seat) killRoyal(st, s, seat, 'explosion', l); // counts once l is active
   },
 };
 

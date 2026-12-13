@@ -7,6 +7,8 @@ import { boardAt, lineEnd, seatOf, turnOf, presentV, isActive, sqIndex, onBoard 
 
 const PIECE_FILES = { k: 'king', q: 'queen', b: 'bishop', n: 'knight', r: 'rook', p: 'pawn', u: 'unicorn', d: 'dragon', s: 'princess', c: 'commonking' };
 const DEAD = '#8d8d8d';
+const MARK = 'rgba(155, 89, 182, 0.75)'; // the user's marks, as the standard board's
+const samePt = (a, b) => !!a && !!b && a.every((c, i) => c === b[i]);
 const FADE_MS = 260;
 const BOOM_MS = 750;
 const FOG_BASE = '#3a3e46';
@@ -116,6 +118,7 @@ export class VariantBoard {
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.bind();
     this.animUntil = 0;
+    this.marks = { squares: new Map(), arrows: new Map() }; // the user's marks, by key
     const loop = (t) => { this.frame(t); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   }
@@ -151,6 +154,17 @@ export class VariantBoard {
     this.st = st;
     this.dirty = true;
     if (first) { this.fitted = false; this.resize(); }
+  }
+
+  toggleMark(kind, key, m) {
+    const map = this.marks[kind];
+    if (map.has(key)) map.delete(key); else map.set(key, m);
+    this.dirty = true;
+  }
+  clearMarks() {
+    this.marks.squares.clear();
+    this.marks.arrows.clear();
+    this.dirty = true;
   }
 
   setOverlay(o) { this.overlay = o || {}; this.dirty = true; }
@@ -276,6 +290,12 @@ export class VariantBoard {
       c.setPointerCapture(e.pointerId);
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (this.pointers.size > 1) { this.drag = null; this.pinch = this.pinchInfo(); return; }
+      if (e.button === 2) {
+        // Right button: the user's marks (a square, or an arrow dragged to another square), as on
+        // the standard board; never the camera.
+        this.drag = { right: true, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, p: this.hit(e.clientX, e.clientY), moved: false };
+        return;
+      }
       const p = e.button === 0 ? this.hit(e.clientX, e.clientY) : null;
       const piece = p && this.onDragStart && this.onDragStart(p);
       this.drag = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, p, piece, moved: false, cam: { ...this.cam } };
@@ -297,6 +317,7 @@ export class VariantBoard {
       d.x = e.clientX; d.y = e.clientY;
       if (!d.moved && Math.hypot(d.x - d.x0, d.y - d.y0) > 4) d.moved = true;
       if (!d.moved) return;
+      if (d.right) { d.to = this.hit(e.clientX, e.clientY); this.dirty = true; return; }
       if (d.piece) { this.dirty = true; return; }
       this.goal = null;
       this.cam = { ...d.cam, x: d.cam.x - (d.x - d.x0) * this.dpr / this.cam.s, y: d.cam.y - (d.y - d.y0) * this.dpr / this.cam.s };
@@ -311,6 +332,14 @@ export class VariantBoard {
       c.classList.remove('dragging');
       this.dirty = true;
       if (!d || e.type === 'pointercancel') return;
+      if (d.right) {
+        const to = this.hit(e.clientX, e.clientY);
+        if (d.p && to && !samePt(d.p, to)) this.toggleMark('arrows', `${d.p}>${to}`, { from: d.p, to });
+        else if (d.p && (!d.moved || samePt(d.p, to))) this.toggleMark('squares', String(d.p), d.p);
+        return;
+      }
+      // A left click clears the marks (as on the standard board).
+      if (!d.moved && (this.marks.squares.size || this.marks.arrows.size)) this.clearMarks();
       if (!d.moved) { if (this.onSquare) this.onSquare(d.p); return; }
       if (d.piece && this.onDrop) this.onDrop(d.p, this.hit(e.clientX, e.clientY));
     };
@@ -427,6 +456,17 @@ export class VariantBoard {
       g.fillRect(x - 0.75, y - 0.75, 1.5, 1.5);
       if (c.from) this.drawArrow(c.from, c.to, c.arrow || 'rgba(170, 30, 30, .8)', 0.22);
     }
+    // The user's marks: squares ringed, arrows (the one being dragged too), in the standard board's purple.
+    g.lineWidth = 0.12;
+    g.strokeStyle = MARK;
+    for (const q of this.marks.squares.values()) {
+      if (!boardAt(st, q[0], q[1])) continue;
+      const [x, y] = this.center(q);
+      g.beginPath(); g.arc(x, y, 0.45, 0, Math.PI * 2); g.stroke();
+    }
+    const marks = [...this.marks.arrows.values()];
+    if (this.drag && this.drag.right && this.drag.moved && this.drag.p && this.drag.to && !samePt(this.drag.p, this.drag.to)) marks.push({ from: this.drag.p, to: this.drag.to });
+    for (const a of marks) if (boardAt(st, a.from[0], a.from[1]) && boardAt(st, a.to[0], a.to[1])) this.drawArrow(a.from, a.to, MARK, 0.26);
     // A piece being dragged follows the pointer.
     const d = this.drag;
     if (d && d.piece && d.moved && d.p) {
@@ -509,14 +549,41 @@ export class VariantBoard {
   outline(bx, by, o) {
     const g = this.ctx;
     g.beginPath();
-    this.eachSquare((cx, cy, x, y) => {
-      const edge = (dx, dy) => { const [nx, ny] = this.square(cx + dx, cy + dy); return cx + dx < 0 || cy + dy < 0 || cx + dx >= this.W || cy + dy >= this.H || !onBoard(this.st, nx, ny); };
+    this.eachSquare((cx, cy) => {
+      const on = (dx, dy) => {
+        const ax = cx + dx, ay = cy + dy;
+        if (ax < 0 || ay < 0 || ax >= this.W || ay >= this.H) return false;
+        const [nx, ny] = this.square(ax, ay);
+        return onBoard(this.st, nx, ny);
+      };
+      // How far an edge's end reaches: out at an outer corner, in at an inner one (the notches
+      // of the 4-player board), so the line never crosses a square.
+      const end = (sx, sy, nx, ny) => (!on(sx, sy) ? -o : on(sx + nx, sy + ny) ? o : 0);
       const x0 = bx + cx, y0 = by + cy;
-      if (edge(0, -1)) { g.moveTo(x0 - o, y0 - o); g.lineTo(x0 + 1 + o, y0 - o); }
-      if (edge(0, 1)) { g.moveTo(x0 - o, y0 + 1 + o); g.lineTo(x0 + 1 + o, y0 + 1 + o); }
-      if (edge(-1, 0)) { g.moveTo(x0 - o, y0 - o); g.lineTo(x0 - o, y0 + 1 + o); }
-      if (edge(1, 0)) { g.moveTo(x0 + 1 + o, y0 - o); g.lineTo(x0 + 1 + o, y0 + 1 + o); }
+      if (!on(0, -1)) { g.moveTo(x0 + end(-1, 0, 0, -1), y0 - o); g.lineTo(x0 + 1 - end(1, 0, 0, -1), y0 - o); }
+      if (!on(0, 1)) { g.moveTo(x0 + end(-1, 0, 0, 1), y0 + 1 + o); g.lineTo(x0 + 1 - end(1, 0, 0, 1), y0 + 1 + o); }
+      if (!on(-1, 0)) { g.moveTo(x0 - o, y0 + end(0, -1, -1, 0)); g.lineTo(x0 - o, y0 + 1 - end(0, 1, -1, 0)); }
+      if (!on(1, 0)) { g.moveTo(x0 + 1 + o, y0 + end(0, -1, 1, 0)); g.lineTo(x0 + 1 + o, y0 + 1 - end(0, 1, 1, 0)); }
     });
+  }
+
+  /** Dots at the square corners along each seat's promotion line. */
+  promoDots(bx, by) {
+    const g = this.ctx, st = this.st, r = st.rs.promoRank(st.mode), W = st.rs.width, H = st.rs.height;
+    const pts = new Set();
+    // Each seat's line, as square-corner coordinates: red and yellow across, blue and green down.
+    for (const y of [r - 1, H + 1 - r]) for (let x = 1; x < W; x++) pts.add(`${x},${y}`);
+    for (const x of [r - 1, W + 1 - r]) for (let y = 1; y < H; y++) pts.add(`${x},${y}`);
+    g.fillStyle = 'rgba(20, 20, 20, .55)';
+    for (const p of pts) {
+      const [px, py] = p.split(',').map(Number);
+      // Only inside the board: all four squares round the corner on it.
+      if (![[px - 1, py - 1], [px, py - 1], [px - 1, py], [px, py]].every(([x, y]) => onBoard(st, x, y))) continue;
+      const [ax, ay] = this.cell(px - 1, py - 1), [cx, cy] = this.cell(px, py);
+      g.beginPath();
+      g.arc(bx + (ax + cx) / 2 + 0.5, by + (ay + cy) / 2 + 0.5, 0.1, 0, Math.PI * 2);
+      g.fill();
+    }
   }
 
   drawBoard(b, bx, by, l, v, role, S, now) {
@@ -532,6 +599,8 @@ export class VariantBoard {
       g.fillStyle = (x + y) % 2 ? C.light : C.dark;
       g.fillRect(bx + cx, by + cy, 1.02, 1.02);
     });
+    // The promotion ranks (4 players, as chess.com's): dots on the line a pawn crosses to promote.
+    if (st.rs.promoRank && S / this.dpr >= 5) this.promoDots(bx, by);
     // Marked squares (the hill), a scorch where a bomb went off.
     for (const [x, y] of o.marks || []) {
       const [cx, cy] = this.cell(x, y);
@@ -601,7 +670,7 @@ export class VariantBoard {
       this.outline(bx, by, fr + 3 * px);
       g.strokeStyle = C.accent;
       g.lineWidth = lw;
-      g.lineCap = 'square';
+      g.lineCap = 'butt';
       if (role === 'may') { g.save(); g.globalAlpha *= 0.6; g.setLineDash([5 * px, 4 * px]); g.stroke(); g.restore(); } else g.stroke();
     }
     if (b.pass) {

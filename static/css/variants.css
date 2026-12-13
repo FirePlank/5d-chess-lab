@@ -56,14 +56,13 @@
 .vr-points { font-weight: 700; font-size: 15px; color: var(--strong); font-variant-numeric: tabular-nums; min-width: 28px; text-align: right; }
 .vr-out { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--faint); }
 .vr-team { font-size: 11px; font-weight: 700; }
-.vr-moves { flex: 1; min-height: 120px; overflow-y: auto; border-top: 1px solid var(--border); margin-top: var(--s2); font-size: 13px; }
-.vr-turn { display: flex; gap: var(--s2); align-items: baseline; width: 100%; text-align: left; border: 0; background: none; padding: 4px var(--s3); color: var(--text); }
-.vr-turn:nth-child(odd) { background: var(--zebra); }
-.vr-turn:hover { background: var(--hover); }
-.vr-turn.cur { background: var(--accent-soft); color: var(--strong); }
-.vr-turn-n { flex: none; width: 64px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vr-turn-moves { font-family: var(--mono); font-size: 12px; word-break: break-word; }
-.vr-event { padding: 2px var(--s3) 2px 34px; font-size: 12px; color: var(--warn); font-style: italic; }
+.vr-moves { border-top: 1px solid var(--border); margin-top: var(--s2); }
+.vr-moves .mv { font-variant-ligatures: none; }
+.vr-moves .mv.vr-hidden { color: var(--muted); font-style: italic; }
+.vr-row4 { grid-template-columns: 40px 1fr; }
+.vr-cell { display: flex; flex-direction: column; }
+.vr-cell .mv { align-items: center; }
+.vr-cell .vr-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; }
 .vr-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; display: inline-block; border: 1px solid rgba(0, 0, 0, .25); }
 .vr-actions { flex-wrap: wrap; border-top: 1px solid var(--border); }
 .vr-actions .ctrl-text { flex: 1 1 30%; text-decoration: none; }
