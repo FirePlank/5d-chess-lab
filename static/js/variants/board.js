@@ -5,8 +5,55 @@
 // comes in through `overlay`; pointer input goes out through `onSquare` / `onDrop`.
 import { boardAt, lineEnd, seatOf, turnOf, presentV, isActive, sqIndex, onBoard } from './core/rules.js';
 
-const PIECE_FILES = { k: 'king', q: 'queen', b: 'bishop', n: 'knight', r: 'rook', p: 'pawn' };
+const PIECE_FILES = { k: 'king', q: 'queen', b: 'bishop', n: 'knight', r: 'rook', p: 'pawn', u: 'unicorn', d: 'dragon', s: 'princess', c: 'commonking' };
 const DEAD = '#8d8d8d';
+const FADE_MS = 260;
+const BOOM_MS = 750;
+const FOG_BASE = '#3a3e46';
+const easeOut = (p) => 1 - (1 - p) ** 3;
+const luma = (hex) => { const n = parseInt(hex.replace('#', ''), 16); return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
+/** When each board was first shown (boards are immutable objects, so they are their own keys). */
+const BORN = new WeakMap();
+const prefersMotion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let FOG = null;
+/**
+ * The fog's texture: tileable fractal value noise, light wisps over dark grey, made once. Drawn
+ * in two layers drifting different ways, it reads as moving cloud.
+ */
+function fogTexture() {
+  if (FOG !== null) return FOG;
+  const N = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = N;
+  const g = c.getContext('2d');
+  if (!g) return (FOG = undefined);
+  const img = g.createImageData(N, N);
+  let seed = 1234567;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+  const octaves = [4, 8, 16, 32].map((f) => ({ f, grid: Array.from({ length: f * f }, rnd) }));
+  const smooth = (t) => t * t * (3 - 2 * t);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let v = 0, amp = 0.55, sum = 0;
+    for (const { f, grid } of octaves) {
+      const fx = (x / N) * f, fy = (y / N) * f;
+      const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = smooth(fx - x0), ty = smooth(fy - y0);
+      const at = (i, j) => grid[((j % f) + f) % f * f + (((i % f) + f) % f)];
+      const a = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * tx;
+      const b = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * tx;
+      v += (a + (b - a) * ty) * amp;
+      sum += amp;
+      amp *= 0.5;
+    }
+    v /= sum;
+    const k = Math.max(0, Math.min(1, (v - 0.35) * 2.2));
+    const i = (y * N + x) * 4;
+    img.data[i] = 70 + 110 * k; img.data[i + 1] = 75 + 112 * k; img.data[i + 2] = 86 + 118 * k;
+    img.data[i + 3] = Math.round(255 * (0.25 + 0.75 * k));
+  }
+  g.putImageData(img, 0, 0);
+  return (FOG = c);
+}
 
 /** Piece images, tinted to any seat colour (the white set multiplied by the colour). */
 class Sprites {
@@ -68,7 +115,8 @@ export class VariantBoard {
     sprites.ready.then(() => { this.dirty = true; });
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.bind();
-    const loop = () => { this.frame(); requestAnimationFrame(loop); };
+    this.animUntil = 0;
+    const loop = (t) => { this.frame(t); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   }
 
@@ -79,7 +127,7 @@ export class VariantBoard {
       light: v('--sq-light') || '#f0d9b5', dark: v('--sq-dark') || '#b58863', bg: v('--mv-bg') || '#161512',
       text: v('--mv-text') || '#888', strong: v('--mv-text-strong') || '#ccc', last: v('--hl-last') || 'rgba(155,199,0,.41)',
       select: v('--hl-select') || 'rgba(20,85,30,.5)', target: v('--hl-target') || 'rgba(20,85,30,.45)', check: v('--hl-check') || '#e22',
-      lane: v('--mv-lane') || 'rgba(255,255,255,.02)',
+      lane: v('--mv-lane') || 'rgba(255,255,255,.02)', accent: v('--accent') || '#3692e7',
     };
     this.dirty = true;
   }
@@ -98,6 +146,8 @@ export class VariantBoard {
   /** Show position `st` (from the core), keeping the camera. */
   setState(st) {
     const first = !this.st || this.st.rs !== st.rs;
+    if (first) this.st = null;
+    this.noteNewBoards(st);
     this.st = st;
     this.dirty = true;
     if (first) { this.fitted = false; this.resize(); }
@@ -274,7 +324,7 @@ export class VariantBoard {
   }
 
   // ---- drawing
-  frame() {
+  frame(now) {
     if (this.goal) {
       const k = 0.2;
       const c = this.cam, g = this.goal;
@@ -283,12 +333,27 @@ export class VariantBoard {
       if (Math.abs(g.x - c.x) * c.s < 0.5 && Math.abs(g.y - c.y) * c.s < 0.5 && Math.abs(g.s / c.s - 1) < 0.005) { this.cam = { ...g }; this.goal = null; }
       this.dirty = true;
     }
+    // Things that move on their own: the fog drifts (at 30 fps), boards fade in, bombs go off.
+    if (this.overlay.visible && now - (this.lastFog || 0) > 33) { this.lastFog = now; this.dirty = true; }
+    if (this.animUntil > now) this.dirty = true;
     if (!this.dirty || !this.st) return;
     this.dirty = false;
-    this.draw();
+    this.draw(now);
   }
 
-  draw() {
+  /** Boards new since the last position fade in (a few at a time; a jump just shows). */
+  noteNewBoards(st) {
+    const now = performance.now();
+    const fresh = [];
+    for (const line of st.lines.values()) for (const b of line.boards) if (!BORN.has(b)) fresh.push(b);
+    const animate = this.st && fresh.length <= 12 && prefersMotion();
+    for (const b of fresh) {
+      BORN.set(b, animate ? now : -1e9);
+      if (animate) this.animUntil = Math.max(this.animUntil || 0, now + (b.boom ? BOOM_MS : FADE_MS));
+    }
+  }
+
+  draw(now = performance.now()) {
     const g = this.ctx, st = this.st, o = this.overlay, C = this.colors;
     const W = this.W, H = this.H, S = this.cam.s;
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -297,53 +362,38 @@ export class VariantBoard {
     g.setTransform(S, 0, 0, S, this.canvas.width / 2 - this.cam.x * S, this.canvas.height / 2 - this.cam.y * S);
     const [vx0, vy0] = this.toWorld(0, 0), [vx1, vy1] = this.toWorld(this.canvas.width, this.canvas.height);
     const seats = st.rs.seats;
-    const n = seats.length;
     const pv = presentV(st);
-    let lmin = Infinity, lmax = -Infinity, vmax = 0;
-    for (const line of st.lines.values()) { lmin = Math.min(lmin, line.l); lmax = Math.max(lmax, line.l); vmax = Math.max(vmax, lineEnd(line)); }
-    const top = this.boardY(lmin) - this.gapY * 0.5, bottom = this.boardY(lmax) + H + this.gapY * 0.5;
-    // Timeline lanes, the present band, the turn labels.
-    for (let l = lmin; l <= lmax; l++) {
-      if ((l - lmin) % 2) { g.fillStyle = C.lane; g.fillRect(vx0, this.boardY(l) - this.gapY / 2, vx1 - vx0, H + this.gapY); }
+    const px = this.dpr / S; // one screen pixel in world units
+    let lmin = Infinity, lmax = -Infinity, vmin = Infinity, vmax = 0;
+    for (const line of st.lines.values()) {
+      lmin = Math.min(lmin, line.l); lmax = Math.max(lmax, line.l);
+      vmin = Math.min(vmin, line.start); vmax = Math.max(vmax, lineEnd(line));
     }
+    // Timeline lanes, like table rows.
+    g.fillStyle = C.lane;
+    const lx0 = this.boardX(vmin) - this.gapX / 2, lx1 = this.boardX(vmax + 1) - this.gapX / 2;
+    for (let l = lmin; l <= lmax; l++) if ((l - lmin) % 2) g.fillRect(lx0, this.boardY(l) - this.gapY / 2, lx1 - lx0, H + this.gapY);
+    // The present: a band in the colour of the seat to move, with edges.
     if (!st.over && pv < Infinity) {
-      const s = seatOf(st, pv);
-      g.fillStyle = hexAlpha(seats[s].color, 0.13);
-      g.fillRect(this.boardX(pv) - this.gapX * 0.4, top, W + this.gapX * 0.8, bottom - top);
-    }
-    const fs = Math.max(0.8, W * 0.075, (11 * this.dpr) / S);
-    g.textBaseline = 'middle';
-    g.font = `600 ${fs}px Inter, system-ui, sans-serif`;
-    for (let v = 0; v <= vmax + 1; v++) {
-      const x = this.boardX(v);
-      if (x > vx1 || x + W < vx0) continue;
-      const s = seatOf(st, v);
-      g.fillStyle = hexAlpha(seats[s].color, 0.85);
-      g.fillRect(x + W * 0.3, top - fs * 0.35, W * 0.4, fs * 0.25);
-      if (s === 0) { g.fillStyle = C.text; g.textAlign = 'left'; g.fillText(`T${turnOf(st, v)}`, x, top - fs * 1.1); }
+      // (A seat colour too dark to show on the dark background, Black's, draws grey.)
+      const c0 = seats[seatOf(st, pv)].color;
+      const col = luma(c0) < 0.25 ? '#9aa0a8' : c0;
+      const w = W * 0.86, x = this.boardX(pv) + (W - w) / 2;
+      g.fillStyle = hexAlpha(col, 0.1);
+      g.fillRect(x, vy0, w, vy1 - vy0);
+      g.fillStyle = hexAlpha(col, 0.55);
+      const ew = Math.max(0.06, 2 * px);
+      g.fillRect(x, vy0, ew, vy1 - vy0);
+      g.fillRect(x + w - ew, vy0, ew, vy1 - vy0);
     }
     // Branch connectors: from the board a timeline left to its first board.
-    g.lineWidth = Math.max(0.12, W * 0.012);
+    g.lineWidth = Math.max(0.08, 1.5 * px);
     for (const line of st.lines.values()) {
       if (line.parent == null) continue;
-      const [ax, ay] = [this.boardX(line.branchV) + W / 2, this.boardY(line.parent) + H / 2];
-      const [bx, by] = [this.boardX(line.start) + W / 2, this.boardY(line.l) + H / 2];
-      g.strokeStyle = hexAlpha(line.creator >= 0 ? seats[line.creator].color : '#999', 0.5);
-      g.beginPath(); g.moveTo(ax, ay); g.bezierCurveTo(ax, by, ax, by, bx, by); g.stroke();
-    }
-    // Timeline labels.
-    for (const line of st.lines.values()) {
-      const y = this.boardY(line.l) + H / 2;
-      const x = this.boardX(line.start) - this.gapX * 0.5;
-      const name = line.l > 0 ? `+${line.l}` : `${line.l}`;
-      g.textAlign = 'right';
-      g.fillStyle = isActive(st, line.l) ? C.strong : C.text;
-      g.font = `700 ${fs * 1.3}px Inter, system-ui, sans-serif`;
-      g.fillText(`L${name}`, x, y);
-      if (line.creator >= 0) {
-        g.fillStyle = seats[line.creator].color;
-        g.beginPath(); g.arc(x - fs * 0.9, y + fs * 1.3, fs * 0.35, 0, Math.PI * 2); g.fill();
-      }
+      const ax = this.boardX(line.branchV) + W, ay = this.boardY(line.parent) + H / 2;
+      const bx = this.boardX(line.start), by = this.boardY(line.l) + H / 2;
+      g.strokeStyle = hexAlpha(line.creator >= 0 ? seats[line.creator].color : '#999999', 0.55);
+      g.beginPath(); g.moveTo(ax, ay); g.bezierCurveTo((ax + bx) / 2, ay, (ax + bx) / 2, by, bx, by); g.stroke();
     }
     // The boards.
     const must = o.must || new Set(), may = o.may || new Set();
@@ -357,21 +407,13 @@ export class VariantBoard {
         const bx = this.boardX(v);
         if (bx > vx1 || bx + W < vx0) continue;
         const b = line.boards[j];
-        g.globalAlpha = active ? 1 : 0.55;
-        const key = `${line.l},${v}`;
-        const latest = v === end;
-        const role = latest ? (must.has(line.l) ? 'must' : may.has(line.l) ? 'may' : null) : null;
-        this.drawBoard(b, bx, by, line.l, v, role, S);
+        const born = BORN.get(b);
+        const fade = born == null ? 1 : Math.min(1, (now - born) / FADE_MS);
+        const base = (active ? 1 : 0.5) * (b.pass ? 0.6 : 1);
+        g.globalAlpha = base * easeOut(fade);
+        const role = v === end ? (must.has(line.l) ? 'must' : may.has(line.l) ? 'may' : null) : null;
+        this.drawBoard(b, bx, by + (1 - easeOut(fade)) * H * 0.08, line.l, v, role, S, now);
         g.globalAlpha = 1;
-        if (b.pass) {
-          g.fillStyle = 'rgba(0,0,0,.35)';
-          this.eachSquare((cx, cy) => g.fillRect(bx + cx, by + cy, 1, 1));
-          g.fillStyle = '#fff';
-          g.textAlign = 'center';
-          g.font = `700 ${W * 0.12}px Inter, system-ui, sans-serif`;
-          g.fillText('pass', bx + W / 2, by + H / 2);
-        }
-        void key;
       }
     }
     // Arrows (the turn's moves, the last turn's travels), then checks and threats.
@@ -394,6 +436,66 @@ export class VariantBoard {
       const [wx, wy] = this.toWorld((d.x - r.left) * this.dpr, (d.y - r.top) * this.dpr);
       if (pc) this.drawPiece(pc, wx - 0.55, wy - 0.55, 1.1, S);
     }
+    this.drawLabels(lmin, lmax, vmin, vmax, pv);
+  }
+
+  /** Timeline names down the left edge and turn numbers along the top, in screen space (as the 2-player board). */
+  drawLabels(lmin, lmax, vmin, vmax, pv) {
+    const g = this.ctx, st = this.st, C = this.colors, dpr = this.dpr;
+    const seats = st.rs.seats, n = seats.length;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const w = this.canvas.width / dpr, h = this.canvas.height / dpr;
+    g.font = `600 12px Inter, system-ui, sans-serif`;
+    g.textBaseline = 'middle';
+    g.fillStyle = C.bg;
+    g.globalAlpha = 0.86;
+    g.fillRect(0, 0, w, 22);
+    g.globalAlpha = 1;
+    // Turns: a mark per board column in its seat's colour, the turn number at each round.
+    const colW = (this.W + this.gapX) * this.cam.s / dpr;
+    const every = Math.max(1, Math.ceil(46 / (colW * n)));
+    for (let v = Math.max(0, vmin - n); v <= vmax + n; v++) {
+      const [sx] = this.toScreen(this.boardX(v) + this.W / 2, 0);
+      const x = sx / dpr;
+      if (x < 40 || x > w - 8) continue;
+      const s = seatOf(st, v);
+      const isP = v === pv && !st.over;
+      if (colW > 14 || isP) {
+        g.fillStyle = hexAlpha(luma(seats[s].color) < 0.25 ? '#9aa0a8' : seats[s].color, isP ? 1 : 0.7);
+        g.fillRect(x - Math.min(colW * 0.3, 14), 19, Math.min(colW * 0.6, 28), isP ? 3 : 2);
+      }
+      if (isP) {
+        g.textAlign = 'center';
+        g.fillStyle = C.strong;
+        g.fillText(colW > 70 ? `T${turnOf(st, v)} · ${seats[s].name} · present` : `T${turnOf(st, v)}`, x, 10);
+      } else if (s === 0 && ((turnOf(st, v) - 1) % every === 0) && Math.abs(v - pv) >= n) {
+        g.textAlign = 'center';
+        g.fillStyle = C.text;
+        g.fillText(`T${turnOf(st, v)}`, x + (colW * (n - 1)) / 2, 10);
+      }
+    }
+    // Timelines: a chip on the left with the name and the colour of who made it.
+    g.textAlign = 'left';
+    for (let l = lmin; l <= lmax; l++) {
+      const line = st.lines.get(l);
+      if (!line) continue;
+      const [, sy] = this.toScreen(0, this.boardY(l) + this.H / 2);
+      const y = sy / dpr;
+      if (y < 30 || y > h - 6) continue;
+      const text = 'L' + (l > 0 ? '+' + l : l);
+      const tw = g.measureText(text).width;
+      const dot = line.creator >= 0 ? 12 : 0;
+      g.fillStyle = C.bg;
+      g.globalAlpha = 0.86;
+      g.fillRect(0, y - 10, tw + 16 + dot, 20);
+      g.globalAlpha = 1;
+      g.fillStyle = isActive(st, l) ? C.strong : C.text;
+      g.fillText(text, 7, y);
+      if (dot) {
+        g.fillStyle = seats[line.creator].color;
+        g.beginPath(); g.arc(tw + 15, y, 4, 0, Math.PI * 2); g.fill();
+      }
+    }
   }
 
   eachSquare(f) {
@@ -403,46 +505,69 @@ export class VariantBoard {
     }
   }
 
-  drawBoard(b, bx, by, l, v, role, S) {
+  /** The outline of the board's squares (a cross for the 4-player board), grown by `o`. */
+  outline(bx, by, o) {
+    const g = this.ctx;
+    g.beginPath();
+    this.eachSquare((cx, cy, x, y) => {
+      const edge = (dx, dy) => { const [nx, ny] = this.square(cx + dx, cy + dy); return cx + dx < 0 || cy + dy < 0 || cx + dx >= this.W || cy + dy >= this.H || !onBoard(this.st, nx, ny); };
+      const x0 = bx + cx, y0 = by + cy;
+      if (edge(0, -1)) { g.moveTo(x0 - o, y0 - o); g.lineTo(x0 + 1 + o, y0 - o); }
+      if (edge(0, 1)) { g.moveTo(x0 - o, y0 + 1 + o); g.lineTo(x0 + 1 + o, y0 + 1 + o); }
+      if (edge(-1, 0)) { g.moveTo(x0 - o, y0 - o); g.lineTo(x0 - o, y0 + 1 + o); }
+      if (edge(1, 0)) { g.moveTo(x0 + 1 + o, y0 - o); g.lineTo(x0 + 1 + o, y0 + 1 + o); }
+    });
+  }
+
+  drawBoard(b, bx, by, l, v, role, S, now) {
     const g = this.ctx, st = this.st, o = this.overlay, C = this.colors;
-    const seat = seatOf(st, v);
-    const color = st.rs.seats[seat].color;
-    const fw = role === 'must' ? 0.42 : role === 'may' ? 0.28 : 0.18;
-    // The frame: each square grown by the frame width, so a cross gets a cross-shaped frame.
+    const px = this.dpr / S;
+    const color = st.rs.seats[seatOf(st, v)].color;
+    // The frame: thin, in the colour of the seat to move on this board (as the 2-player board).
+    const fr = Math.max(0.1, Math.min(0.28, 4 * px));
     g.fillStyle = color;
-    this.eachSquare((cx, cy) => g.fillRect(bx + cx - fw, by + cy - fw, 1 + 2 * fw, 1 + 2 * fw));
+    this.eachSquare((cx, cy) => g.fillRect(bx + cx - fr, by + cy - fr, 1 + 2 * fr, 1 + 2 * fr));
     const vis = o.visible ? o.visible : null;
     this.eachSquare((cx, cy, x, y) => {
       g.fillStyle = (x + y) % 2 ? C.light : C.dark;
       g.fillRect(bx + cx, by + cy, 1.02, 1.02);
     });
-    // Highlights: the move that made this board, the selection, the targets.
+    // Marked squares (the hill), a scorch where a bomb went off.
+    for (const [x, y] of o.marks || []) {
+      const [cx, cy] = this.cell(x, y);
+      g.fillStyle = 'rgba(230, 180, 40, .32)';
+      g.fillRect(bx + cx, by + cy, 1, 1);
+    }
+    if (b.boom) {
+      const [cx, cy] = this.cell(b.boom.x, b.boom.y);
+      const r = g.createRadialGradient(bx + cx + 0.5, by + cy + 0.5, 0, bx + cx + 0.5, by + cy + 0.5, 1.6);
+      r.addColorStop(0, 'rgba(40, 20, 10, .45)');
+      r.addColorStop(1, 'rgba(40, 20, 10, 0)');
+      g.fillStyle = r;
+      g.fillRect(bx + cx - 1.2, by + cy - 1.2, 3.4, 3.4);
+    }
+    // Highlights: the move that made this board, the selection.
     if (b.mv && !o.blind) {
       g.fillStyle = C.last;
       for (const s of [b.mv.from, b.mv.to]) if (s && (!vis || vis(l, v, s[0], s[1]))) { const [cx, cy] = this.cell(s[0], s[1]); g.fillRect(bx + cx, by + cy, 1, 1); }
     }
     const sel = o.selected;
     if (sel && sel[0] === l && sel[1] === v) { const [cx, cy] = this.cell(sel[2], sel[3]); g.fillStyle = C.select; g.fillRect(bx + cx, by + cy, 1, 1); }
-    // Pieces.
-    const showPieces = !o.blind && S * 1 >= 2.5;
+    // Pieces (dots when far out), and the fog over what this player cannot see.
+    const near = S / this.dpr >= 5;
+    const fogged = [];
     this.eachSquare((cx, cy, x, y) => {
-      if (vis && !vis(l, v, x, y)) {
-        g.fillStyle = 'rgba(40, 40, 46, .82)';
-        g.fillRect(bx + cx, by + cy, 1.02, 1.02);
-        return;
-      }
+      if (vis && !vis(l, v, x, y)) { fogged.push([cx, cy]); return; }
       const pc = b.sq[sqIndex(st, x, y)];
-      if (pc && showPieces) this.drawPiece(pc, bx + cx, by + cy, 1, S);
-    });
-    if (!showPieces && !o.blind) {
-      // Far out: pieces as dots in their colours.
-      this.eachSquare((cx, cy, x, y) => {
-        const pc = b.sq[sqIndex(st, x, y)];
-        if (!pc || (vis && !vis(l, v, x, y))) return;
-        g.fillStyle = pc.s < 0 ? '#f2c230' : st.alive[pc.s] ? st.rs.seats[pc.s].color : DEAD;
+      if (!pc || o.blind) return;
+      if (near) this.drawPiece(pc, bx + cx, by + cy, 1, S);
+      else {
+        g.fillStyle = pc.s < 0 ? '#f2c230' : st.alive[pc.s] ? (st.rs.seats.length === 2 ? ['#f4f4f0', '#1c1c1c'][pc.s] : st.rs.seats[pc.s].color) : DEAD;
         g.fillRect(bx + cx + 0.2, by + cy + 0.2, 0.6, 0.6);
-      });
-    }
+      }
+    });
+    if (fogged.length) this.drawFog(bx, by, fogged, now);
+    // Targets.
     for (const t of o.targets || []) {
       if (t[0] !== l || t[1] !== v) continue;
       const [cx, cy] = this.cell(t[2], t[3]);
@@ -450,12 +575,68 @@ export class VariantBoard {
       g.fillStyle = C.target;
       g.strokeStyle = C.target;
       if (occupied) {
-        g.lineWidth = 0.12;
-        g.beginPath(); g.arc(bx + cx + 0.5, by + cy + 0.5, 0.44, 0, Math.PI * 2); g.stroke();
+        g.lineWidth = 0.1;
+        g.beginPath(); g.arc(bx + cx + 0.5, by + cy + 0.5, 0.45, 0, Math.PI * 2); g.stroke();
       } else {
-        g.beginPath(); g.arc(bx + cx + 0.5, by + cy + 0.5, 0.17, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.arc(bx + cx + 0.5, by + cy + 0.5, 0.16, 0, Math.PI * 2); g.fill();
       }
     }
+    // A bomb going off (Atomic): a flash and a ring over the explosion's squares.
+    const born = BORN.get(b);
+    if (b.boom && born != null && now - born < BOOM_MS) {
+      const p = (now - born) / BOOM_MS;
+      const [cx, cy] = this.cell(b.boom.x, b.boom.y);
+      const x = bx + cx + 0.5, y = by + cy + 0.5;
+      const r = 0.6 + 1.6 * easeOut(p);
+      const grad = g.createRadialGradient(x, y, 0, x, y, r);
+      grad.addColorStop(0, `rgba(255, 245, 200, ${0.95 * (1 - p)})`);
+      grad.addColorStop(0.45, `rgba(255, 150, 40, ${0.8 * (1 - p)})`);
+      grad.addColorStop(1, 'rgba(200, 40, 10, 0)');
+      g.fillStyle = grad;
+      g.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
+    // Boards the player can play: an accent outline, solid when it must be played (as the 2-player board).
+    if (role) {
+      const lw = 2 * px;
+      this.outline(bx, by, fr + 3 * px);
+      g.strokeStyle = C.accent;
+      g.lineWidth = lw;
+      g.lineCap = 'square';
+      if (role === 'may') { g.save(); g.globalAlpha *= 0.6; g.setLineDash([5 * px, 4 * px]); g.stroke(); g.restore(); } else g.stroke();
+    }
+    if (b.pass) {
+      g.fillStyle = 'rgba(0,0,0,.3)';
+      this.eachSquare((cx, cy) => g.fillRect(bx + cx, by + cy, 1.02, 1.02));
+      g.fillStyle = '#fff';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = `700 ${this.W * 0.1}px Inter, system-ui, sans-serif`;
+      g.fillText('pass', bx + this.W / 2, by + this.H / 2);
+    }
+  }
+
+  /** Fog over the squares `cells` of the board at (bx, by): drifting clouds, as chess.com's. */
+  drawFog(bx, by, cells, now) {
+    const g = this.ctx;
+    g.save();
+    g.beginPath();
+    for (const [cx, cy] of cells) g.rect(bx + cx - 0.01, by + cy - 0.01, 1.02, 1.02);
+    g.clip();
+    g.fillStyle = FOG_BASE;
+    g.fillRect(bx - 1, by - 1, this.W + 2, this.H + 2);
+    const tex = fogTexture();
+    if (tex) {
+      const t = prefersMotion() ? now / 1000 : 0;
+      for (const [scale, sx, sy, a] of [[6, 0.21, 0.09, 0.85], [10, -0.13, 0.17, 0.5]]) {
+        const pat = g.createPattern(tex, 'repeat');
+        // The texture spans `scale` squares; it drifts slowly, each layer its own way.
+        pat.setTransform(new DOMMatrix().translateSelf(bx + t * sx, by + t * sy).scaleSelf(scale / tex.width));
+        g.globalAlpha = a;
+        g.fillStyle = pat;
+        g.fillRect(bx - 1, by - 1, this.W + 2, this.H + 2);
+      }
+    }
+    g.restore();
   }
 
   drawPiece(pc, x, y, size, S) {
