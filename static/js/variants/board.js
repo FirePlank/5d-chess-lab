@@ -198,7 +198,17 @@ export class VariantBoard {
   get gapX() { return Math.max(2, this.W * 0.22); }
   get gapY() { return Math.max(2.4, this.H * 0.3); }
   boardX(v) { return v * (this.W + this.gapX); }
-  boardY(l) { return l * (this.H + this.gapY); }
+  boardY(l) { return this.lineRow(l) * (this.H + this.gapY); }
+
+  /**
+   * The row of timeline l from the top. Turned for Black (two players, rotation 2) the timelines
+   * turn too, as standard 5D's flipped board: your own new timelines below, the other side's
+   * above. Its own inverse (with even timelines -0 is stored as -1).
+   */
+  lineRow(l) {
+    if (this.rot !== 2 || !this.st || this.st.rs.seats.length !== 2) return l;
+    return this.st.rs.even ? -1 - l : -l;
+  }
 
   /** Screen cell (column, row from the top) of square (x, y) under the rotation. */
   cell(x, y) {
@@ -235,7 +245,7 @@ export class VariantBoard {
     if (!this.st) return null;
     const r = this.canvas.getBoundingClientRect();
     const [wx, wy] = this.toWorld((px - r.left) * this.dpr, (py - r.top) * this.dpr);
-    const v = Math.floor(wx / (this.W + this.gapX)), l = Math.floor(wy / (this.H + this.gapY));
+    const v = Math.floor(wx / (this.W + this.gapX)), row = Math.floor(wy / (this.H + this.gapY)), l = this.lineRow(row);
     const cx = Math.floor(wx - this.boardX(v)), cy = Math.floor(wy - this.boardY(l));
     if (cx < 0 || cy < 0 || cx >= this.W || cy >= this.H || !boardAt(this.st, l, v)) return null;
     const [x, y] = this.square(cx, cy);
