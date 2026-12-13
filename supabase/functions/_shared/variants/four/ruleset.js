@@ -52,7 +52,7 @@ export const meta = {
     'You must move on every active timeline whose latest board is the present, as in 5D. Red and Yellow branch to L+, Blue and Green to L−.',
     'Check is the next player\'s threat: you may not leave a king the next player could take. Attacks by the others are threats: shown in orange, legal, and a king left to them can be captured.',
     'Checkmated, stalemated, king captured, resigned or flagged players are out; their pieces turn grey and block.',
-    'Pawns promote to a queen on the 8th rank in free-for-all (the middle of the board, marked with dots) and on the 11th in teams. A promoted queen is worth 1 point when captured.',
+    'Pawns promote to a queen on the 8th rank in free-for-all (the middle of the board, marked with a dot) and on the 11th in teams. A promoted queen is worth 1 point when captured.',
     'Free-for-all: captures score 1/3/5/5/9, a king or a checkmate 20, attacking two or three kings at once 5 or 20. Teams: the first player out loses for their team.',
   ],
 };
