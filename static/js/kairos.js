@@ -198,8 +198,10 @@ export class Engine {
    * taken for the later one's.) On a clock, pass `timeLeft`/`increment` (ms) and
    * `movetime: null`. `book`: answer a book position from the opening book at once (the
    * engine's `OwnBook`; Play only). `nodes`: stop after that many nodes (of the main thread).
+   * `draft` and `require` restrict the root (Hand and Brain): the moves of the turn already
+   * played (move objects), and {board: [l, t], kind} for its next move.
    */
-  async search({ position, movetime = 86_400_000, depth, nodes, newGame = false, resume = false, timeLeft, increment, delay, delayPerTimeline, book = false, multiPV, skillLevel = 8 }) {
+  async search({ position, movetime = 86_400_000, depth, nodes, newGame = false, resume = false, timeLeft, increment, delay, delayPerTimeline, book = false, multiPV, skillLevel = 8, draft, require }) {
     const id = ++this.reqId;
     await this.start();
     if (id !== this.reqId) return id; // superseded while the engine started
@@ -219,7 +221,7 @@ export class Engine {
     this.busy = true;
     this.runningId = id;
     this.lastPosition = position;
-    this.worker.postMessage({ type: 'search', id, position, movetime, depth, nodes, newGame, resume, timeLeft, increment, delay, delayPerTimeline, book, multiPV, skillLevel });
+    this.worker.postMessage({ type: 'search', id, position, movetime, depth, nodes, newGame, resume, timeLeft, increment, delay, delayPerTimeline, book, multiPV, skillLevel, draft, require });
     return id;
   }
 

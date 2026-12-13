@@ -7,6 +7,9 @@
 // POST {action: 'variant_turn', token, tab, id, ply, turn: {seat, moves} | {seat, event}, think_ms}
 // POST {action: 'variant_view', token, tab, id}   (hidden information: this player's view)
 // POST {action: 'variant_team', token, tab, id}   (teams: the team's private channel, for marks)
+// POST {action: 'variant_hb_step', token, tab, id, ply, n, step}   (Hand and Brain: one step of a turn,
+//   {kind: 'name', board, piece} | {kind: 'move', move} | {kind: 'end'} | {kind: 'resign'};
+//   `n` the steps of the turn so far; a seat of Kairos is played by its teammate's page)
 import * as R from '../_shared/variants/core/rules.js';
 import { viewOf } from '../_shared/variants/core/view.js';
 import { parsePosition, withPosition } from '../_shared/variants/core/positions.js';
@@ -16,6 +19,7 @@ import { fog, meta as fogMeta } from '../_shared/variants/fog/ruleset.js';
 import { koth, meta as kothMeta } from '../_shared/variants/koth/ruleset.js';
 import { atomic, meta as atomicMeta } from '../_shared/variants/atomic/ruleset.js';
 import { crazyhouse, meta as crazyhouseMeta } from '../_shared/variants/crazyhouse/ruleset.js';
+import { handbrain, meta as handbrainMeta, step as hbStep } from '../_shared/variants/handbrain/ruleset.js';
 
 type Json = Record<string, any>;
 
@@ -27,7 +31,11 @@ export const VARIANTS: Record<string, { rs: any; meta: any }> = {
   koth: { rs: koth, meta: kothMeta },
   atomic: { rs: atomic, meta: atomicMeta },
   crazyhouse: { rs: crazyhouse, meta: crazyhouseMeta },
+  handbrain: { rs: handbrain, meta: handbrainMeta },
 };
+
+/** A variant's room seats: its players' (Hand and Brain: two per side, a brain and a hand). */
+const roomSeats = (v: { rs: any; meta: any }) => (v.meta.roles ? v.meta.roles.length : v.rs.seats.length);
 
 export interface VariantDb {
   rpc(fn: string, args: Json): Promise<Json>;
@@ -124,7 +132,7 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
       const modes = (v.meta.modes || [{ id: 'ffa' }]).map((m: Json) => m.id);
       const mode = body.mode ?? modes[0];
       if (!modes.includes(mode)) refuse('Choose a mode.');
-      const seats = v.rs.seats.length;
+      const seats = roomSeats(v);
       const seat = body.seat ?? 0;
       if (!Number.isInteger(seat) || seat < 0 || seat >= seats) refuse('Choose a seat.');
       const tc = timeControl({ base_ms: body.base_ms, inc_ms: body.inc_ms, delay_ms: body.delay_ms });
@@ -146,6 +154,7 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
       if (!g) return { error: 'gone' };
       if (g.status === 'over') return { error: 'over' };
       if (g.status !== 'playing') return { error: 'not started' };
+      if (VARIANTS[g.variant].meta.roles) return { error: 'illegal', message: 'This game is played one step at a time.' };
       const seat = (g.players as (string | null)[]).indexOf(await playerId(token));
       if (seat < 0) return { error: 'not a player' };
       if (body.ply !== g.ply) return { error: 'resync' };
@@ -169,6 +178,60 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
       });
       if (r && r.ok) remember(g.id, r.ply, next);
       return r;
+    }
+    case 'variant_hb_step': {
+      const receivedAt = new Date().toISOString();
+      if (typeof body.id !== 'string' || body.id.length > 16) refuse('Missing game id.');
+      const g = await db.rpc('variant_get', { p_id: body.id });
+      if (!g) return { error: 'gone' };
+      if (g.variant !== 'handbrain') return { error: 'illegal', message: 'Not a Hand and Brain game.' };
+      if (g.status === 'over') return { error: 'over' };
+      if (g.status !== 'playing') return { error: 'not started' };
+      const players = g.players as (string | null)[];
+      const me = players.indexOf(await playerId(token));
+      if (me < 0) return { error: 'not a player' };
+      if (body.ply !== g.ply) return { error: 'resync' };
+      const st = positionOf(g);
+      const s = body.step;
+      if (!s || typeof s !== 'object') return { error: 'illegal', message: 'That step cannot be read.' };
+      if (s.kind === 'resign') {
+        const turn = { seat: me >> 1, event: 'resign' };
+        const next = R.playTurn(st, turn);
+        return db.rpc('variant_hb_step', {
+          p_token: token, p_id: g.id, p_ply: g.ply, p_n: 0, p_draft: null, p_turn: turn,
+          p_next: next.over ? null : R.toMove(next), p_result: resultOf(next), p_flags: next.over ? [] : flagsFrom(next),
+        });
+      }
+      const side = g.to_move;
+      if (me >> 1 !== side) return { error: 'resync' };
+      // The step's role: the brain names and ends, the hand moves. A seat of Kairos is played by
+      // its teammate's page (the engine runs there).
+      const role = side * 2 + (s.kind === 'move' ? 1 : 0);
+      const engines = (g.engines || []) as (number | null)[];
+      if (players[role] !== players[me] && !(players[role] == null && engines[role] != null)) {
+        return { error: 'illegal', message: s.kind === 'move' ? 'The hand moves the pieces.' : 'The brain names the pieces.' };
+      }
+      const draft = g.draft && g.draft.ply === g.ply ? g.draft : null;
+      const n = draft ? draft.n || 0 : 0;
+      if (body.n !== n) return { error: 'resync' };
+      let r;
+      try {
+        r = hbStep(st, draft, s);
+      } catch (e) {
+        return { error: 'illegal', message: (e as Error).message };
+      }
+      const last = s.kind === 'name' ? { kind: 'name', board: s.board, piece: s.piece, by: role } : { kind: s.kind, by: role };
+      if (!r.turn) {
+        return db.rpc('variant_hb_step', { p_token: token, p_id: g.id, p_ply: g.ply, p_n: n, p_draft: { moves: r.draft.moves, name: r.draft.name, last } });
+      }
+      const next = R.playTurn(st, r.turn);
+      const out = await db.rpc('variant_hb_step', {
+        p_token: token, p_id: g.id, p_ply: g.ply, p_n: n, p_draft: null, p_turn: r.turn,
+        p_next: next.over ? null : R.toMove(next), p_result: resultOf(next), p_flags: next.over ? [] : flagsFrom(next),
+        p_received_at: receivedAt,
+      });
+      if (out && out.ok) remember(g.id, out.ply, next);
+      return out;
     }
     case 'variant_team': {
       // A teams game's player gets their team's channel name: a hash of the game, the team and a

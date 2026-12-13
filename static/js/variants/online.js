@@ -46,12 +46,12 @@ export class OnlineVariants {
       const v = this.lobbyNames[r.variant];
       const name = v ? v.meta.name : r.variant;
       const mode = v && v.meta.modes ? v.meta.modes.find((m) => m.id === r.mode) : null;
-      const seats = v ? v.ruleset.seats : [];
+      const seats = v ? v.meta.roles || v.ruleset.seats : [];
       const taken = r.taken.filter(Boolean).length;
       const open = r.status === 'open';
       return el('div', { class: 'vr-room-row' + (open ? '' : ' playing') },
         el('span', { class: 'vr-saved-name', text: name + (mode ? ` · ${mode.name}` : '') + (r.start ? ` · ${r.start.replace(/^Standard - /, '')}` : '') }),
-        el('span', { class: 'vr-room-seats' }, seats.map((s, i) => el('i', { class: 'vr-dot' + (r.taken[i] ? '' : ' free'), style: `background:${r.taken[i] ? s.color : 'transparent'}; border-color:${s.color}`, title: `${s.name}: ${r.taken[i] ? (r.names[i] || 'Anonymous') : 'open'}` }))),
+        el('span', { class: 'vr-room-seats' }, seats.map((s, i) => el('i', { class: 'vr-dot' + (r.taken[i] ? '' : ' free'), style: `background:${r.taken[i] ? s.color : 'transparent'}; border-color:${s.color}`, title: `${s.name}: ${r.engines && r.engines[i] ? `Kairos · Level ${r.engines[i]}` : r.taken[i] ? (r.names[i] || 'Anonymous') : 'open'}` }))),
         el('span', { class: 'muted', text: r.base_ms ? `${r.base_ms / 60000}+${r.inc_ms / 1000}${r.delay_ms ? ` d${r.delay_ms / 1000}` : ''}` : 'Unlimited' }),
         el('span', { class: 'muted', text: open ? `${taken}/${r.seats} players` : `playing · turn ${r.ply}` }),
         open ? el('button', { class: 'btn sm primary', type: 'button', text: 'Join', onclick: () => this.join(r.id) })
@@ -85,11 +85,19 @@ export class OnlineVariants {
     if (location.hash !== `#/variants/online/${id}`) return; // left while loading
     this.page.root.replaceChildren();
     const OnlineTable = onlineTable(this.deps);
-    this.page.game = new OnlineTable(this.page, v, row, me, view);
+    const Table = v.meta.roles ? await handBrainTable(OnlineTable, this.deps) : OnlineTable;
+    if (location.hash !== `#/variants/online/${id}`) return;
+    this.page.game = new Table(this.page, v, row, me, view);
   }
 }
 
 let OnlineTableClass = null;
+let HandBrainClass = null;
+/** Hand and Brain's table (handbrain.js), a subclass of the online table, loaded on first use. */
+async function handBrainTable(OnlineTable, deps) {
+  if (!HandBrainClass) HandBrainClass = (await import('./handbrain.js')).makeHandBrainTable(OnlineTable, deps);
+  return HandBrainClass;
+}
 /** The online game table, a subclass of the page's hot-seat Table (made once, on first use). */
 function onlineTable(deps) {
   if (!OnlineTableClass) OnlineTableClass = makeOnlineTable(deps);
@@ -106,7 +114,7 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
   return class OnlineTable extends Table {
     constructor(page, v, row, me, view) {
       const seat = row.players.indexOf(me);
-      super(page, v, OnlineTable.record(v, row, view), {
+      super(page, v, new.target.record(v, row, view), {
         live: true,
         online: { id: row.id, row, me, seat, pending: null, viewPly: view ? view.ply : null },
       });
@@ -165,7 +173,7 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
     static record(v, row, view) {
       return {
         variant: row.variant, mode: row.mode, online: row.id, start: row.start || null,
-        names: OnlineTable.names(v, row),
+        names: this.names(v, row),
         tc: row.base_ms ? { base: row.base_ms, inc: row.inc_ms, delay: row.delay_ms || 0 } : null,
         turns: (view && view.turns ? view.turns : row.turns || []).slice(),
         clocks: row.clocks ? row.clocks.map(Number) : null,
@@ -217,7 +225,7 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       o.seat = row.players.indexOf(o.me);
       this.syncTeam();
       if (o.pending != null && (row.ply > o.pending || row.status !== 'playing')) o.pending = null;
-      this.rec.names = OnlineTable.names(this.v, row);
+      this.rec.names = this.constructor.names(this.v, row);
       this.rec.clocks = row.clocks ? row.clocks.map(Number) : null;
       if (row.status !== 'open') {
         if (this.hidden && !this.revealed) {

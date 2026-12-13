@@ -123,6 +123,7 @@ jobs:
           node tests/profiles-sql.mjs
           node tests/movesign.mjs
           deno run -A tests/online-fn.ts
+          node --experimental-strip-types tests/variants-handbrain.mjs
 
       - name: Checks of the browser build
         if: steps.engine.outputs.update == 'true'
@@ -147,6 +148,7 @@ jobs:
           node tests/variants-koth.mjs
           node tests/variants-atomic.mjs
           node tests/variants-crazyhouse.mjs
+          node tests/variants-handbrain.mjs
           node tests/variants-classic.mjs
           node tests/blindfold.mjs
 
@@ -211,6 +213,7 @@ jobs:
           node tests/profiles-sql.mjs
           node tests/movesign.mjs
           deno run -A tests/online-fn.ts
+          node --experimental-strip-types tests/variants-handbrain.mjs
 
       - name: Checks of the browser build
         run: |
@@ -233,6 +236,7 @@ jobs:
           node tests/variants-koth.mjs
           node tests/variants-atomic.mjs
           node tests/variants-crazyhouse.mjs
+          node tests/variants-handbrain.mjs
           node tests/variants-classic.mjs
           node tests/blindfold.mjs
 

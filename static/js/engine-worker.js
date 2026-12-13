@@ -3,7 +3,7 @@
 // in:  {type:'init', module, clock?, hashMb, threads, memory, options?}  (memory: the limits of
 //        the shared memory the module imports; with threads > 1 a pool of threads - 1 thread
 //        workers is started on it; options: [name, value] engine options)
-//      {type:'search', id, position, movetime, depth?, nodes?, newGame?, resume?, timeLeft?, increment?, delay?, delayPerTimeline?, book?}
+//      {type:'search', id, position, movetime, depth?, nodes?, newGame?, resume?, timeLeft?, increment?, delay?, delayPerTimeline?, book?, draft?, require?}
 // out: {type:'ready', threads} | {type:'info', id, line} | {type:'done', id, bestmove}
 //      {type:'error', id?, message}
 import { instantiate, startClock, clockStopped } from './wasi.js';
@@ -75,6 +75,8 @@ self.onmessage = async (e) => {
         multiPV: msg.multiPV,
         skillLevel: msg.skillLevel,
         book: !!msg.book,
+        draft: msg.draft,
+        require: msg.require,
       });
       if (r.ok) self.postMessage({ type: 'done', id: msg.id, bestmove: r.bestmove });
       else self.postMessage({ type: 'error', id: msg.id, message: r.error });

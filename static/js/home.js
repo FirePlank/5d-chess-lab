@@ -305,7 +305,7 @@ export class Home {
     for (const r of this.rooms) {
       const v = this.ruleVariants[r.variant];
       if (!v) continue;
-      const seats = v.ruleset.seats;
+      const seats = v.meta.roles || v.ruleset.seats;
       const mode = v.meta.modes ? v.meta.modes.find((m) => m.id === r.mode) : null;
       const mine = r.id === myRoom;
       const who = r.names.find(Boolean) || 'Anonymous';
@@ -315,7 +315,7 @@ export class Home {
       const row = el('div', { class: 'seek-row variant-room' + (mine ? ' ours' : ''), role: 'row', tabindex: '0',
         title: mine ? (waits ? 'Your room: open it' : 'Cancel seek') : waits ? `Join (${taken} of ${r.seats} seats taken)` : 'Accept seek' },
       el('span', { role: 'cell', class: 'seek-player' }, mine ? '(You)' : who,
-        el('span', { class: 'seek-seats', title: seats.map((s, i) => `${s.name}: ${r.taken[i] ? r.names[i] || 'taken' : 'open'}`).join(' · ') },
+        el('span', { class: 'seek-seats', title: seats.map((s, i) => `${s.name}: ${r.engines && r.engines[i] ? `Kairos · Level ${r.engines[i]}` : r.taken[i] ? r.names[i] || 'taken' : 'open'}`).join(' · ') },
           seats.map((s, i) => el('i', { style: `border-color:${s.color};background:${r.taken[i] ? s.color : 'transparent'}` })))),
       el('span', { role: 'cell', class: 'seek-variant' }, el('b', { text: v.meta.name.replace(/ 5D$/, '') }),
         mode ? ` · ${mode.name}` : '', r.start ? ` · ${r.start.replace(/^Standard - /, '')}` : ''),
@@ -438,8 +438,8 @@ export class Home {
    */
   variantCard(r) {
     const v = (this.ruleVariants || {})[r.variant];
-    const seats = v ? v.ruleset.seats : [];
-    const names = r.names || [];
+    const seats = v ? v.meta.roles || v.ruleset.seats : [];
+    const names = (r.names || []).map((n, i) => n || (r.engines && r.engines[i] ? `Kairos · Level ${r.engines[i]}` : null));
     const bar = (i) => el('div', { class: 'fg-bar' }, el('i', { class: 'vr-dot', style: `background:${seats[i] ? seats[i].color : '#888'}` }),
       el('span', { class: 'fg-name', text: names[i] || 'Anonymous' }));
     const board = el('div', { class: 'fg-board fg-variant-board' });
