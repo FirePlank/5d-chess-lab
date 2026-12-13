@@ -124,6 +124,28 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       this.render();
       this.board.goPresent();
       this.saveFinished();
+      if (row.mode === 'teams' && seat >= 0) this.joinTeam();
+    }
+
+    /**
+     * Teams: the teammate sees your arrows and ringed squares, and you theirs (as chess.com's),
+     * on the team's private channel (its name from the server).
+     */
+    async joinTeam() {
+      let r;
+      try { r = await edge('variant_team', { id: this.online.id }); } catch (e) { return; }
+      if (!r || !r.channel || this.stopped) return;
+      const mate = this.rs.teams.findIndex((t, s) => t === r.team && s !== this.online.seat);
+      const send = () => { if (this.teamOff) this.teamOff.send('marks', { seat: this.online.seat, ...this.board.marksData() }); };
+      this.teamOff = live(r.channel, {
+        broadcast: {
+          marks: (m) => { if (m && m.seat === mate) this.board.setTeamMarks(m, this.rs.seats[mate].color); },
+          hello: (m) => { if (m && m.seat === mate) send(); }, // a teammate (re)joined: what we have
+        },
+        onSync: () => this.teamOff && this.teamOff.send('hello', { seat: this.online.seat }),
+      });
+      let t = null;
+      this.board.onMarks = () => { clearTimeout(t); t = setTimeout(send, 60); };
     }
 
     /** The record of a game row (with this player's view of a hidden game). */
@@ -160,6 +182,8 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       super.stop();
       this.stopped = true;
       if (this.off) { this.off(); this.off = null; }
+      if (this.teamOff) { this.teamOff(); this.teamOff = null; }
+      if (this.board) this.board.onMarks = null;
     }
 
     // ---- the server

@@ -6,6 +6,7 @@
 // POST {action: 'variant_create', token, tab, variant, mode, base_ms, inc_ms, delay_ms, private, seat}
 // POST {action: 'variant_turn', token, tab, id, ply, turn: {seat, moves} | {seat, event}, think_ms}
 // POST {action: 'variant_view', token, tab, id}   (hidden information: this player's view)
+// POST {action: 'variant_team', token, tab, id}   (teams: the team's private channel, for marks)
 import * as R from '../_shared/variants/core/rules.js';
 import { viewOf } from '../_shared/variants/core/view.js';
 import { parsePosition, withPosition } from '../_shared/variants/core/positions.js';
@@ -167,6 +168,21 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
       });
       if (r && r.ok) remember(g.id, r.ply, next);
       return r;
+    }
+    case 'variant_team': {
+      // A teams game's player gets their team's channel name: a hash of the game, the team and a
+      // key only the server knows, so the other team can't listen to the arrows (as chess.com's).
+      if (typeof body.id !== 'string' || body.id.length > 16) refuse('Missing game id.');
+      const g = await db.rpc('variant_get', { p_id: body.id });
+      if (!g || g.mode !== 'teams') return { error: 'not teams' };
+      const v = VARIANTS[g.variant];
+      const seat = (g.players as (string | null)[]).indexOf(await playerId(token));
+      if (seat < 0 || !v || !v.rs.teams) return { error: 'not a player' };
+      const team = v.rs.teams[seat];
+      const secret = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+      const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${secret}|vteam|${g.id}|${team}`));
+      const hex = [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+      return { channel: `vteam-${hex.slice(0, 40)}`, team, seat };
     }
     case 'variant_view': {
       if (typeof body.id !== 'string' || body.id.length > 16) refuse('Missing game id.');

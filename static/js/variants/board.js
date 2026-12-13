@@ -165,10 +165,21 @@ export class VariantBoard {
     const map = this.marks[kind];
     if (map.has(key)) map.delete(key); else map.set(key, m);
     this.dirty = true;
+    if (this.onMarks) this.onMarks(this.marksData());
   }
   clearMarks() {
     this.marks.squares.clear();
     this.marks.arrows.clear();
+    this.dirty = true;
+    if (this.onMarks) this.onMarks(this.marksData());
+  }
+  /** The user's marks as plain data (for a teammate). */
+  marksData() {
+    return { squares: [...this.marks.squares.values()], arrows: [...this.marks.arrows.values()] };
+  }
+  /** A teammate's marks ({squares, arrows}), drawn in their seat's colour; null clears them. */
+  setTeamMarks(m, color) {
+    this.teamMarks = m ? { ...m, color } : null;
     this.dirty = true;
   }
 
@@ -488,6 +499,21 @@ export class VariantBoard {
     const marks = [...this.marks.arrows.values()];
     if (this.drag && this.drag.right && this.drag.moved && this.drag.p && this.drag.to && !samePt(this.drag.p, this.drag.to)) marks.push({ from: this.drag.p, to: this.drag.to });
     for (const a of marks) if (boardAt(st, a.from[0], a.from[1]) && boardAt(st, a.to[0], a.to[1])) this.drawArrow(a.from, a.to, MARK, 0.26);
+    // A teammate's marks (teams), in their colour.
+    const tm = this.teamMarks;
+    if (tm) {
+      const col = hexAlpha(tm.color, 0.75);
+      g.lineWidth = 0.12;
+      g.strokeStyle = col;
+      for (const q of tm.squares || []) {
+        if (!Array.isArray(q) || !boardAt(st, q[0], q[1])) continue;
+        const [x, y] = this.center(q);
+        g.beginPath(); g.arc(x, y, 0.45, 0, Math.PI * 2); g.stroke();
+      }
+      for (const a of tm.arrows || []) {
+        if (a && Array.isArray(a.from) && Array.isArray(a.to) && boardAt(st, a.from[0], a.from[1]) && boardAt(st, a.to[0], a.to[1])) this.drawArrow(a.from, a.to, col, 0.26);
+      }
+    }
     // A piece being dragged follows the pointer.
     const d = this.drag;
     if (d && d.piece && d.moved && d.p) {
