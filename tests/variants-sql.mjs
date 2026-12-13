@@ -291,4 +291,25 @@ assert.equal((await one(`select count(*)::int as n from private.chat_reports whe
 // Hand and Brain has no team chat.
 await fails(call('variant_say', { p_token: T[1], p_id: hb, p_room: 'team', p_text: 'take the knight' }), /no team chat/);
 
+// ---- the delay per active timeline (5D's): the next turn's delay is the room's for each one
+await noFlood();
+const dl = (await create(0, { p_variant: 'koth', p_mode: 'ffa', p_seats: 2, p_private: true, p_inc_ms: 0, p_delay_ms: 3000 })).id;
+await join(1, dl);
+g = await game(dl);
+assert.equal(g.tl_delay, true, 'new rooms count the delay per timeline');
+await apply(0, dl, 0, { seat: 0, moves: mv }, 1, { p_active: 1 });
+assert.equal((await game(dl)).turn_delay_ms, 3000);
+await apply(1, dl, 1, { seat: 1, moves: mv }, 0, { p_active: 3 });
+g = await game(dl);
+assert.equal(g.turn_delay_ms, 9000, 'three timelines active: 9 s');
+await age(dl, 10);
+await apply(0, dl, 2, { seat: 0, moves: mv }, 1, { p_active: 2 });
+g = await game(dl);
+assert.ok(Math.abs(Number(g.clocks[0]) - 59000) < 300, '10 s with 9 s of delay costs 1 s: ' + g.clocks[0]);
+assert.equal(g.turn_delay_ms, 6000);
+// Rooms from before keep a flat delay.
+await q('update public.variant_games set tl_delay = false where id = $1', [dl]);
+await apply(1, dl, 3, { seat: 1, moves: mv }, 0, { p_active: 4 });
+assert.equal((await game(dl)).turn_delay_ms, 3000);
+
 console.log('variants-sql: rooms, seats, turns, clocks, lag, events, flags, hidden records, aborts and the lobby passed');

@@ -98,7 +98,7 @@ export class GameSetup {
     this.o.rules = id;
     if (id === 'standard') { if (this.o.stdClock) Object.assign(this.o, this.o.stdClock); return; }
     if (id === 'four') Object.assign(this.o, { minutes: 1, inc: 0, tl: 10, timed: true });
-    else if (was === 'four' || was === 'standard') Object.assign(this.o, { ...(this.o.stdClock || {}), tl: 0 });
+    else if (was === 'four' || was === 'standard') Object.assign(this.o, { ...(this.o.stdClock || {}) });
   }
 
   /** The Rules choice (online games and friends): standard 5D or a rule variant, as chips. */
@@ -137,11 +137,10 @@ export class GameSetup {
       $('#setup-seat').replaceChildren(...seats.map((s, i) => btn(i, s.name, SEAT_ICON(s.color) + (s.role ? `<span class="seat-role">${s.role === 'brain' ? 'Brain' : 'Hand'}</span>` : ''))),
         btn(-1, 'Random seat', `<svg viewBox="0 0 24 24" width="30" height="30">${seats.map((s, i) => `<path d="M12 12 L${12 + 9 * Math.cos((i - 1) * Math.PI / 2)} ${12 + 9 * Math.sin((i - 1) * Math.PI / 2)} A9 9 0 0 1 ${12 + 9 * Math.cos(i * Math.PI / 2)} ${12 + 9 * Math.sin(i * Math.PI / 2)} Z" fill="${s.color}"/>`).join('')}</svg>`));
     }
-    // The variants' clocks have a delay per turn, not per timeline.
+    // The variants' clocks have standard 5D's delay per active timeline too.
     const tlRow = $('#setup-tl-row');
-    tlRow.firstElementChild.textContent = rv ? 'Delay' : 'Delay per active timeline';
-    tlRow.title = rv ? 'Each turn the clock first waits this long; unused delay is lost' : TL_TITLE;
-    $$('#setup-presets button').forEach((b) => b.classList.toggle('hidden', !!rv && +b.dataset.tl > 0));
+    tlRow.firstElementChild.textContent = 'Delay per active timeline';
+    tlRow.title = TL_TITLE;
   }
 
   syncSliders() {
@@ -158,7 +157,7 @@ export class GameSetup {
   /** The chosen time control in ms (base null: unlimited). */
   timeControl() {
     if (!this.o.timed) return { base_ms: null, inc_ms: 0, delay_ms: 0, tl_delay_ms: 0 };
-    // The rule variants' delay is per turn (their slider is the per-timeline delay's).
+    // The rule variants keep it in delay_ms (their rooms count it per active timeline).
     if (this.ruleVariant()) return { base_ms: this.o.minutes * 60000, inc_ms: this.o.inc * 1000, delay_ms: this.o.tl * 1000, tl_delay_ms: 0 };
     return { base_ms: this.o.minutes * 60000, inc_ms: this.o.inc * 1000, delay_ms: 0, tl_delay_ms: this.o.tl * 1000 };
   }
