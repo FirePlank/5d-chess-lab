@@ -8,6 +8,9 @@ import { stateFromView } from './core/view.js';
 import { loadVariant } from './registry.js';
 import { sounds } from '../sound.js';
 import { el, store, confirmDialog } from '../util.js';
+import { account, profileHref } from '../account.js';
+
+const CHAT_PRESETS = ['Hello', 'Good luck', 'Have fun!', 'You too!', 'Good game', 'Well played', 'Thank you', "I've got to go", 'Bye!'];
 import { edge, rpc, query, live, sb, pid, tab, serverNow, syncClock, report } from '../net.js';
 
 /** The Variants page's online part: `page` is the VariantsPage, `deps` what it shares (its Table). */
@@ -133,6 +136,8 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       this.board.goPresent();
       this.saveFinished();
       this.syncTeam();
+      this.buildChat();
+      this.loadChat();
     }
 
     /** Teams: be on the channel of this player's team (a seat taken or changed after loading too). */
@@ -205,6 +210,7 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       if (this.off) { this.off(); this.off = null; }
       if (this.teamOff) { this.teamOff(); this.teamOff = null; }
       if (this.board) this.board.onMarks = null;
+      if (this.accountOff) { this.accountOff(); this.accountOff = null; }
     }
 
     // ---- the server
@@ -241,6 +247,136 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       }
       this.saveFinished();
       this.render();
+      if ((row.chat_count || 0) > this.chatSince || row.status !== prev.status) this.loadChat();
+    }
+
+    // ---- chat (as the standard games'): everyone's, the team's own (4-player Teams), the spectators'
+    buildChat() {
+      const d = this.dom;
+      this.chatLines = [];
+      this.chatSince = 0;
+      this.chatRoom = null;
+      d.chatTabs = el('div', { class: 'og-chat-tabs', role: 'tablist' });
+      d.chatOn = el('input', { type: 'checkbox', 'aria-label': 'Chat on', onchange: (e) => { store('chatOn', e.target.checked); this.renderChat(); } });
+      d.chatLog = el('div', { class: 'chat-log' });
+      d.chatPresets = el('div', { class: 'chat-presets hidden' }, CHAT_PRESETS.map((t) => el('button', { type: 'button', text: t, onclick: () => this.say(t) })));
+      d.chatInput = el('input', { class: 'input', maxlength: 140, autocomplete: 'off', placeholder: 'Please be nice!', oninput: () => d.chatErr.classList.add('hidden') });
+      d.chatErr = el('p', { class: 'chat-error hidden' });
+      d.chat = el('div', { class: 'panel og-chat vr-chat hidden' },
+        el('div', { class: 'og-chat-head' }, d.chatTabs, el('label', { class: 'switch', title: 'Chat on or off' }, d.chatOn, el('span'))),
+        d.chatLog, d.chatPresets, el('form', { class: 'chat-form', onsubmit: (e) => { e.preventDefault(); this.say(); } }, d.chatInput), d.chatErr);
+      const side = this.page.root.querySelector('.vr-side');
+      if (side) side.append(d.chat);
+      this.accountOff = account.onChange ? account.onChange(() => this.renderChat()) : null;
+    }
+
+    async loadChat() {
+      if (this.chatLoading || this.stopped || !this.dom.chat) return;
+      this.chatLoading = true;
+      try {
+        const lines = await rpc('variant_chat', { p_id: this.online.id, p_since: 0 });
+        this.chatLines = lines || [];
+        this.chatSince = this.chatLines.reduce((m, c) => Math.max(m, c.idx + 1), this.online.row.chat_count || 0);
+      } catch (e) { /* the chat stays as it was */ }
+      this.chatLoading = false;
+      this.renderChat();
+    }
+
+    /** The rooms this page shows: 'all', 'team' (4-player Teams), 'spec'. */
+    chatRooms() {
+      const o = this.online, r = o.row;
+      if (o.seat < 0) return ['spec'];
+      const rooms = ['all'];
+      if (r.mode === 'teams' && r.variant === 'four') rooms.push('team');
+      if (r.status === 'over' && this.chatLines.some((c) => c.room === 'spec')) rooms.push('spec');
+      return rooms;
+    }
+
+    /** Whether this room's players write freely (else the quick messages only: a guest is seated in a public game). */
+    chatFree(room) {
+      const r = this.online.row;
+      if (r.private) return true;
+      const seats = r.players.map((p, i) => i).filter((i) => r.players[i] != null);
+      const inRoom = room === 'team' ? seats.filter((i) => i % 2 === this.online.seat % 2) : seats;
+      return inRoom.every((i) => r.users[i] != null);
+    }
+
+    async say(preset) {
+      const d = this.dom;
+      const text = preset || d.chatInput.value.trim();
+      if (!text) return;
+      try {
+        await rpc('variant_say', { p_id: this.online.id, p_room: this.shownRoom, p_text: text });
+        if (!preset) d.chatInput.value = '';
+        this.loadChat();
+      } catch (e) {
+        d.chatErr.textContent = e.message;
+        d.chatErr.classList.remove('hidden');
+        clearTimeout(this.chatErrTimer);
+        this.chatErrTimer = setTimeout(() => d.chatErr.classList.add('hidden'), 10000);
+      }
+    }
+
+    async reportLine(c) {
+      const ok = await confirmDialog('Report this message?', { text: `“${c.message}” An admin will read it with the rest of this game's chat.`, ok: 'Report', danger: true });
+      if (!ok) return;
+      try {
+        await rpc('variant_chat_report', { p_id: this.online.id, p_idx: c.idx });
+        toast('Reported. Thank you.');
+      } catch (e) { toast(e.message, { error: true }); }
+    }
+
+    /** A seat's name in the chat: the player's name, or the seat's (Black, Red, White brain...). */
+    seatLabel(seat) {
+      const r = this.online.row;
+      const roles = this.v.meta.roles || this.rs.seats;
+      return r.names[seat] || (roles[seat] ? roles[seat].name : 'Player');
+    }
+
+    renderChat() {
+      const d = this.dom;
+      if (!d.chat || this.stopped) return;
+      const r = this.online.row;
+      const rooms = this.chatRooms(); // the waiting room too: who sits where
+      d.chat.classList.toggle('hidden', !rooms.length);
+      if (!rooms.length) return;
+      const room = rooms.includes(this.chatRoom) ? this.chatRoom : rooms[0];
+      const switched = room !== this.shownRoom;
+      this.shownRoom = room;
+      const label = { all: rooms.includes('team') ? 'Everyone' : 'Chat', team: 'Team', spec: 'Spectators' };
+      d.chatTabs.replaceChildren(...rooms.map((x) => el('button', {
+        type: 'button', role: 'tab', class: 'og-chat-tab' + (x === room ? ' active' : ''), 'aria-selected': String(x === room), text: label[x],
+        onclick: () => { this.chatRoom = x; this.renderChat(); },
+      })));
+      const on = store('chatOn') !== false;
+      d.chatOn.checked = on;
+      d.chat.classList.toggle('off', !on);
+      let presets = false;
+      if (room === 'spec') {
+        d.chatInput.disabled = this.online.seat >= 0 || !account.profile;
+        d.chatInput.placeholder = this.online.seat >= 0 ? 'Only spectators write here.' : account.profile ? 'Please be nice!' : 'Sign in to chat.';
+      } else {
+        const free = this.chatFree(room);
+        presets = !free;
+        d.chatInput.disabled = !free;
+        d.chatInput.placeholder = free ? (room === 'team' ? 'Only your teammate reads this' : 'Please be nice!') : 'Quick messages only: a guest is playing.';
+      }
+      d.chatPresets.classList.toggle('hidden', !presets);
+      if (switched) d.chatErr.classList.add('hidden');
+      const box = d.chatLog;
+      const atBottom = switched || box.scrollHeight - box.scrollTop - box.clientHeight < 8;
+      if (!on) return;
+      const roles = this.v.meta.roles || this.rs.seats;
+      const lines = this.chatLines.filter((c) => (room === 'team' ? c.room.startsWith('team') : c.room === room)).map((c) => {
+        const who = c.mine ? 'You' : c.seat != null ? this.seatLabel(c.seat) : c.name || 'Someone';
+        const dot = c.seat != null && roles[c.seat] ? el('i', { class: 'vr-dot', style: `background:${roles[c.seat].color}` }) : null;
+        const name = c.user_id && !c.mine ? el('a', { class: 'chat-name', href: profileHref(c.user_id), text: who }) : el('b', { text: who });
+        const flag = c.mine ? null : el('button', { type: 'button', class: 'chat-flag', title: 'Report this message', 'aria-label': 'Report this message', onclick: () => this.reportLine(c) });
+        if (flag) flag.innerHTML = '<svg aria-hidden="true"><use href="#i-flag"/></svg>';
+        return el('div', { class: 'chat-line' }, dot, name, ': ', c.message, flag);
+      });
+      box.replaceChildren(...(lines.length ? lines : [el('div', { class: 'chat-empty', text: 'No messages yet.' })]));
+      if (atBottom) box.scrollTop = box.scrollHeight;
     }
 
     /** Hidden information: this player's view, or the whole record once the game is over. */
@@ -444,6 +580,7 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       }
       d.result.classList.toggle('hidden', r.status !== 'over');
       if (r.status === 'over') d.result.textContent = this.resultText();
+      this.renderChat();
     }
 
     renderRoom() {
