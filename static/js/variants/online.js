@@ -415,7 +415,8 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       d.resign.classList.toggle('hidden', !(r.status === 'playing' && mine && this.committed.alive[o.seat]));
       d.claim.classList.toggle('hidden', !(r.status === 'playing' && mine && R.canClaim(this.committed, o.seat)));
       d.drawBtn.classList.add('hidden');
-      d.newGame.classList.add('hidden');
+      // The finished game on the analysis board (a hidden game once its record is revealed).
+      d.newGame.classList.toggle('hidden', !(r.status === 'over' && this.rec.turns.length && (!this.hidden || this.revealed)));
       [...d.bars.children].forEach((b, i) => {
         b.classList.toggle('me', i === o.seat);
         b.classList.toggle('running', r.status === 'playing' && i === r.to_move);

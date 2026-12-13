@@ -151,3 +151,5 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
 .fg-variant-board { display: flex; align-items: center; justify-content: center; min-height: 120px; }
 .fg-variant-board canvas { width: 100% !important; height: auto !important; }
 .fg-fog { color: var(--muted); font-size: 13px; font-style: italic; }
+/* A rule's note under the status (King of the Hill: a king on the hill). */
+.vr-note { padding: var(--s1) var(--s3) 0; font-size: 13px; color: #e0b050; }
