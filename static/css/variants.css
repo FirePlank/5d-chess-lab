@@ -146,3 +146,8 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
 .vr-room-facts dt { color: var(--muted); }
 .vr-room-facts dd { margin: 0; color: var(--strong); }
 .seat-king { display: block; width: 36px; height: 36px; background: var(--c); -webkit-mask: url(../pieces/king-white.svg) center / contain no-repeat; mask: url(../pieces/king-white.svg) center / contain no-repeat; }
+
+/* Home page: a rule variant's game among the active games. */
+.fg-variant-board { display: flex; align-items: center; justify-content: center; min-height: 120px; }
+.fg-variant-board canvas { width: 100% !important; height: auto !important; }
+.fg-fog { color: var(--muted); font-size: 13px; font-style: italic; }
