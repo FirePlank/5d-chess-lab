@@ -76,3 +76,24 @@
 }
 .vr-bar.running { box-shadow: inset 3px 0 0 var(--accent); }
 .vr-bar.running .pname { color: var(--accent-text); }
+/* Online play: the lobby on the list, the room panel while seats are open. */
+.vr-online-btn { width: 100%; height: 32px; margin-top: var(--s2); }
+.vr-online { padding: var(--s4); }
+.vr-online h2 { margin: 0 0 var(--s1); font-size: 16px; color: var(--strong); }
+.vr-online > p { margin: 0 0 var(--s2); }
+.vr-rooms { display: flex; flex-direction: column; }
+.vr-rooms p { margin: 0; }
+.vr-room-row { display: grid; grid-template-columns: minmax(140px, 1.4fr) 90px 80px 1fr auto; gap: var(--s3); align-items: center; padding: 6px var(--s2); border-radius: var(--r-sm); font-size: 13px; }
+.vr-room-row:nth-child(odd) { background: var(--zebra); }
+.vr-room-row .btn { min-width: 64px; }
+.vr-room-seats { display: flex; gap: 4px; }
+.vr-room-seats .vr-dot { width: 12px; height: 12px; border-width: 2px; border-style: solid; }
+.vr-room { display: flex; flex-direction: column; gap: var(--s1); padding: var(--s3); border-top: 1px solid var(--border); }
+.vr-room-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); margin-bottom: var(--s1); font-size: 13px; }
+.vr-room-head b { color: var(--strong); }
+.vr-room-seat { display: grid; grid-template-columns: 14px 64px 1fr auto; gap: var(--s2); align-items: center; min-height: 32px; font-size: 13.5px; }
+.vr-room-seat.me .vr-room-player { color: var(--accent-text); font-weight: 600; }
+.vr-room-seat-name { color: var(--strong); font-weight: 600; }
+.vr-room-actions { display: flex; gap: var(--s2); margin-top: var(--s2); }
+.vr-bar.me { background: var(--hover); }
+.vr-loading { padding: var(--s5); text-align: center; }

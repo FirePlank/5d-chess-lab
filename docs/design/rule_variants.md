@@ -98,24 +98,36 @@ move `[l, v, x, y, l2, v2, x2, y2]` or a placement `[l, v, x, y]`, or `{seat, ev
 flag, claim, draw). `replay(ruleset, record)` checks every turn and gives every position. The
 same record format is what online play and the server will store.
 
-## 4. Online play (next)
+## 4. Online play
 
-The online infrastructure (Supabase: seeks, live games, clocks, signed broadcasts, the `game` edge
-function that checks every action with Kairos) is built around 2-player games and the engine's
-rules. Rule variants need, once for all of them:
+One path for every rule variant, built on the shared record format and rules core:
 
-1. a `variant_games` table: variant id, mode, seats (2-4 player ids), the record's turns, clocks,
-   status; and RPCs to create a room, take a seat, append a turn (checking seat, turn number and
-   clock) and resign;
-2. the edge function importing `core/rules.js` (plain ES module, runs in Deno as is) to replay the
-   record and check the new turn before the database takes it;
-3. for hidden information: the server sends each player only their view (the fog ruleset's
-   `visibility` decides what), and the record is revealed at the end;
-4. the game table's hot-seat loop becomes "my seat only", with the opponents' turns arriving by
-   realtime.
+1. **The database** (`supabase/migrations/20261213120000_variant_games.sql`): a `variant_games` row
+   per room: variant, mode, 2-4 seats (player ids, names), the record's turns, Fischer clocks per
+   seat, status (`open`, `playing`, `over`) and result. `variant_join` takes a seat (the game starts
+   when every seat is taken), `variant_leave` gives it back, `variant_rooms` is the lobby,
+   `variant_apply` appends a turn (service role: the edge function), checking the seat, the turn
+   number and the clock with lila's lag compensation, and the sweep (`variant_sweep`, every 10 s)
+   lets flags fall, aborts a timed game whose first round isn't played within a minute and drops
+   stale rooms. Clocks run once every seat has played a turn.
+2. **The edge function** (`supabase/functions/game/variants.ts`): `variant_create`,
+   `variant_turn` and `variant_view`. It imports the rules core and rulesets from
+   `supabase/functions/_shared/variants/` (copies of `static/js/variants/`, made by
+   `scripts/sync_variants_server.sh`; `tests/variants-online.mjs` fails while they differ),
+   replays the record (the last position of a game is cached per worker) and checks the turn with
+   `playTurn`. It sends the database the seat to move next, the end, and what a flag of each
+   following seat to move would do, so a flag can fall without the rules.
+3. **Hidden information**: a hidden variant's turns stay in `private.variant_turns` while the game
+   is on (the public row has only their count). `variant_view` gives each player their view
+   (`core/view.js`: the multiverse's shape, and on each board only the squares the ruleset's
+   `visibility` shows them); spectators see no pieces. The end reveals the record.
+4. **The page**: each variant card has *Create online game* (mode, clock, seat, private), the
+   Variants page lists open rooms and games being played, and `#/variants/online/<id>` is the room
+   (seats to take, a link to share) and then the game table playing only this player's seat, with
+   the other seats' turns arriving by realtime. Finished games join the browser's saved games.
 
-Because the record format and the rules core are shared, this is one piece of work for every
-rule variant, not one per variant.
+Not yet: draw offers between more than two players, disconnect claims (a player who leaves runs
+out of time, or an untimed game ends as abandoned after a day without a turn), and ratings.
 
 ## 5. Engine support (later)
 

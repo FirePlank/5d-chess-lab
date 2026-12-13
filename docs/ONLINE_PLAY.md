@@ -7,6 +7,10 @@ runs the timers every 10 s. `supabase/functions/game/` is the edge function that
 games and every action with the Kairos rules core (it fetches the published `kairos-server.wasm`)
 before the database applies it. The Supabase GitHub integration deploys both on a push to `main`.
 
+The rule variants (4-player, Duck, Fog of war) play online through their own table and the
+same edge function, checked with the plain-JS rules core: see
+[rule_variants.md, section 4](design/rule_variants.md#4-online-play).
+
 ## How an action travels, and the clocks
 
 - **One write per action.** `game_apply_move` works out the action, its clock, the game's end

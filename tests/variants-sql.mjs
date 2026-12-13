@@ -1,0 +1,213 @@
+// Online rule variants in the database (supabase/migrations/*_variant_games.sql) in PGlite: rooms,
+// seats, turns checked for seat, turn number and clock, lag compensation, events, flags that fall
+// on their own (the sweep), aborts, hidden records, and the lobby. The rules are the edge
+// function's (tests/online-fn.ts checks that part); here its answers are written by hand.
+// Needs @electric-sql/pglite (npm i in .tools): node tests/variants-sql.mjs
+import { readFileSync, readdirSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+
+const here = new URL('.', import.meta.url);
+const require = createRequire(new URL('../.tools/package.json', import.meta.url));
+let PGlite, pgcrypto;
+try {
+  const esm = (m) => pathToFileURL(require.resolve(m).replace(/\.cjs$/, '.js')).href;
+  ({ PGlite } = await import(esm('@electric-sql/pglite')));
+  ({ pgcrypto } = await import(esm('@electric-sql/pglite/contrib/pgcrypto')));
+} catch (e) {
+  console.log('skipped: @electric-sql/pglite is not installed (npm i in .tools)');
+  process.exit(0);
+}
+
+const db = new PGlite({ extensions: { pgcrypto } });
+await db.exec(readFileSync(new URL('supabase-stub.sql', here), 'utf8'));
+const dir = new URL('../supabase/migrations/', here);
+for (const f of readdirSync(dir).sort()) await db.exec(readFileSync(new URL(f, dir), 'utf8'));
+
+const q = async (sql, params = []) => (await db.query(sql, params)).rows;
+const one = async (sql, params) => (await q(sql, params))[0];
+const call = async (fn, args) => {
+  const names = Object.keys(args);
+  try {
+    const r = await one(`select public.${fn}(${names.map((n, i) => `${n} => $${i + 1}`).join(', ')}) as r`, Object.values(args));
+    return r.r;
+  } catch (e) {
+    throw new Error(`${fn}: ${e.message}${e.where ? ' (' + e.where.split('\n')[0] + ')' : ''}`);
+  }
+};
+const fails = async (p, re) => {
+  try { await p; } catch (e) { assert.match(e.message, re); return; }
+  assert.fail('expected an error ' + re);
+};
+const game = (id) => one('select * from public.variant_games where id = $1', [id]);
+const record = async (id) => (await one('select turns from private.variant_turns where id = $1', [id])).turns;
+/** Move the game's clocks back by `s` seconds. */
+const age = (id, s) => q(`update public.variant_games set turn_started_at = turn_started_at - $2::interval,
+  updated_at = updated_at - $2::interval, created_at = created_at - $2::interval where id = $1`, [id, `${s} seconds`]);
+const noFlood = () => q('delete from private.recent');
+
+const T = ['tokenAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'tokenBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', 'tokenCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC', 'tokenDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD'];
+const tabs = ['tabA', 'tabB', 'tabC', 'tabD'];
+const create = (who, extra = {}) => call('variant_create', {
+  p_token: T[who], p_tab: tabs[who], p_variant: 'four', p_mode: 'ffa', p_seats: 4, p_hidden: false, p_private: false,
+  p_base_ms: 60000, p_inc_ms: 2000, p_seat: 0, ...extra,
+});
+const join = (who, id, seat = null) => call('variant_join', { p_token: T[who], p_tab: tabs[who], p_id: id, p_seat: seat });
+const apply = (who, id, ply, turn, next, extra = {}) => call('variant_apply', {
+  p_token: T[who], p_id: id, p_ply: ply, p_turn: turn, p_next: next, p_result: null, p_flags: [], ...extra,
+});
+const mv = [[0, 0, 6, 1, 0, 0, 6, 3]];
+
+// ---- rooms and seats
+const r1 = await create(0);
+assert.equal(r1.seat, 0);
+let g = await game(r1.id);
+assert.equal(g.status, 'open');
+assert.deepEqual(g.players.map((p) => p != null), [true, false, false, false]);
+await fails(create(0), /wait a moment/); // flood
+await noFlood();
+// A new room replaces the creator's own room while nobody else sat down.
+const r2 = await create(0, { p_mode: 'teams' });
+assert.equal(await game(r1.id), undefined, 'the old empty room is gone');
+assert.equal((await game(r2.id)).mode, 'teams');
+await join(1, r2.id);
+await noFlood();
+await fails(create(0), /already have an open room/);
+await call('variant_leave', { p_token: T[1], p_id: r2.id });
+await call('variant_leave', { p_token: T[0], p_id: r2.id });
+assert.equal(await game(r2.id), undefined, 'the last one out closes the room');
+
+await noFlood();
+const { id } = await create(0);
+await fails(join(1, id, 0), /taken/);
+assert.equal((await join(1, id, 2)).seat, 2);
+assert.equal((await join(1, id, 1)).seat, 1, 'moves to another free seat');
+g = await game(id);
+assert.deepEqual(g.players.map((p) => p != null), [true, true, false, false]);
+assert.equal((await join(1, id)).seat, 1, 'joining again keeps the seat');
+// The lobby lists it (and which seats are free).
+let rooms = await call('variant_rooms', {});
+assert.ok(rooms.some((r) => r.id === id && r.status === 'open' && r.taken.join() === 'true,true,false,false'));
+await join(2, id);
+assert.equal((await game(id)).status, 'open');
+assert.equal((await apply(0, id, 0, { seat: 0, moves: mv }, 1)).error, 'not started');
+assert.equal((await join(3, id)).status, 'playing', 'the last seat starts the game');
+await fails(join(3, 'nope'), /gone/);
+assert.equal((await join(0, id, 1)).seat, 0, 'a player of a started game keeps their seat');
+await fails(call('variant_join', { p_token: 'tokenEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE', p_tab: 'tabE', p_id: id, p_seat: null }), /started/);
+g = await game(id);
+assert.equal(g.to_move, 0);
+assert.deepEqual(g.clocks.map(Number), [60000, 60000, 60000, 60000]);
+assert.equal(g.ticking, false);
+
+// ---- turns: seat, turn number, order
+let r = await apply(1, id, 0, { seat: 0, moves: mv }, 1);
+assert.equal(r.error, 'not a player', 'a seat that is not yours');
+r = await apply(1, id, 0, { seat: 1, moves: mv }, 2);
+assert.equal(r.error, 'resync', 'out of turn');
+r = await apply(0, id, 1, { seat: 0, moves: mv }, 1);
+assert.equal(r.error, 'resync', 'stale turn number');
+r = await apply(0, id, 0, { seat: 0, moves: mv }, 1);
+assert.ok(r.ok);
+for (let s = 1; s < 3; s++) assert.ok((await apply(s, id, s, { seat: s, moves: mv }, s + 1)).ok);
+g = await game(id);
+assert.equal(g.ticking, false, 'no clock in the first round');
+assert.deepEqual(g.clocks.map(Number), [60000, 60000, 60000, 60000], 'no increment either');
+r = await apply(3, id, 3, { seat: 3, moves: mv }, 0, { p_flags: [{ seat: 0, next: 1, result: null }] });
+assert.ok(r.ok);
+g = await game(id);
+assert.equal(g.ticking, true, 'the clocks run once every seat has played');
+assert.equal(g.ply, 4);
+assert.equal(g.turns.length, 4, 'the public record');
+assert.deepEqual(g.turns[0], { seat: 0, moves: mv, clk: 60000 });
+
+// ---- the clock, with lag compensation
+await age(id, 10);
+const received = new Date(Date.now() - 1000).toISOString();
+r = await apply(0, id, 4, { seat: 0, moves: mv }, 1, { p_think_ms: 8500, p_received_at: received });
+assert.ok(r.ok);
+g = await game(id);
+// 10 s on the server, 9 s of it before the turn reached the edge function; 8.5 s of thinking: 0.5 s lag back.
+assert.ok(Math.abs(Number(g.clocks[0]) - (60000 - 8500 + 2000)) < 300, 'clock ' + g.clocks[0]);
+assert.ok(r.comp >= 400 && r.comp <= 600, 'compensation ' + r.comp);
+
+// ---- an event by a seat not to move: resign (FFA: the game goes on, the same seat to move)
+const before = (await game(id)).turn_started_at;
+r = await apply(3, id, 5, { seat: 3, event: 'resign' }, 1, { p_flags: [{ seat: 1, next: 2, result: null }] });
+assert.ok(r.ok);
+g = await game(id);
+assert.equal(g.to_move, 1);
+assert.equal(+g.turn_started_at, +before, "the clock of the seat to move isn't restarted");
+assert.deepEqual(g.turns.at(-1), { seat: 3, event: 'resign', clk: 60000 });
+await fails(apply(2, id, 6, { seat: 2, event: 'draw' }, 1), /bad event/);
+
+// ---- flags fall on their own (the sweep), as the edge function worked out
+await age(id, 63); // past the clock and the grace of the lag quota (2 s)
+await q('select private.variant_sweep()');
+g = await game(id);
+assert.equal(g.ply, 7, 'one flag');
+assert.deepEqual(g.turns.at(-1), { seat: 1, event: 'flag', clk: 0 });
+assert.equal(g.to_move, 2);
+assert.equal(g.status, 'playing', 'no flag known for the next seat: it waits for the edge function');
+// A turn that comes too late: the flag falls first (none known: resync).
+await q(`update public.variant_games set flags = '[{"seat": 2, "next": 0, "result": {"winners": [0], "draw": false, "reason": "last"}}]' where id = $1`, [id]);
+// 61.5 s: within the flag's grace (2 s), but past zero with no lag to give back.
+await age(id, 61.5);
+r = await apply(2, id, 7, { seat: 2, moves: mv }, 0);
+assert.equal(r.error, 'resync');
+g = await game(id);
+assert.equal(g.status, 'over', 'the known flag ended the game');
+assert.deepEqual(g.result, { winners: [0], draw: false, reason: 'last' });
+assert.equal(g.to_move, null);
+assert.equal(g.turns.length, 8);
+r = await apply(0, id, 8, { seat: 0, moves: mv }, 1);
+assert.equal(r.error, 'over');
+
+// ---- a 2-seat hidden game: the record stays private until the end
+await noFlood();
+const h = (await create(0, { p_variant: 'fog', p_seats: 2, p_hidden: true, p_base_ms: null, p_inc_ms: 0 })).id;
+await join(1, h);
+g = await game(h);
+assert.equal(g.status, 'playing');
+assert.equal(g.clocks, null, 'untimed');
+assert.ok((await apply(0, h, 0, { seat: 0, moves: mv }, 1)).ok);
+assert.ok((await apply(1, h, 1, { seat: 1, moves: mv }, 0)).ok);
+g = await game(h);
+assert.equal(g.ply, 2);
+assert.deepEqual(g.turns, [], 'no turns on the public row');
+assert.equal((await record(h)).length, 2, 'the private record');
+assert.equal(g.ticking, false, 'untimed games never tick');
+// The edge function reads the whole record (service role only).
+const full = await call('variant_get', { p_id: h });
+assert.equal(full.turns.length, 2);
+assert.ok((await apply(0, h, 2, { seat: 0, moves: mv }, null, { p_result: { winners: [0], draw: false, reason: 'royal' } })).ok);
+g = await game(h);
+assert.equal(g.status, 'over');
+assert.equal(g.turns.length, 3, 'revealed at the end');
+
+// ---- a timed game whose first round isn't played is aborted; open rooms expire
+await noFlood();
+const a = (await create(2, { p_variant: 'duck', p_seats: 2 })).id;
+await join(3, a);
+await age(a, 61);
+await call('variant_check', { p_id: a });
+g = await game(a);
+assert.equal(g.status, 'over');
+assert.equal(g.result.reason, 'aborted');
+await noFlood();
+const o = (await create(2, { p_variant: 'duck', p_seats: 2 })).id;
+await age(o, 21 * 60);
+await q('select private.variant_sweep()');
+assert.equal(await game(o), undefined, 'a stale open room is dropped');
+
+// ---- access: pages read rows and call the public functions only
+const grants = await q(`select p.proname, has_function_privilege('anon', p.oid, 'execute') as anon
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'variant%'`);
+const anon = Object.fromEntries(grants.map((x) => [x.proname, x.anon]));
+assert.deepEqual(anon, { variant_create: false, variant_get: false, variant_apply: false, variant_join: true, variant_leave: true, variant_rooms: true, variant_check: true });
+assert.equal((await one(`select has_table_privilege('anon', 'private.variant_turns', 'select') as x`)).x, false);
+rooms = await call('variant_rooms', {});
+assert.ok(!rooms.some((x) => x.id === h || x.id === a), 'finished games are not in the lobby');
+
+console.log('variants-sql: rooms, seats, turns, clocks, lag, events, flags, hidden records, aborts and the lobby passed');

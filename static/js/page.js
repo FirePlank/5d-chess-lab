@@ -31,9 +31,10 @@ function kairosPage(hash) {
   // #/players and #/leaderboard: the Community pages.
   if (head === 'players' || head === 'leaderboard') params.set('view', head);
   // #/variants: the rule variants; #/variants/<id>: a game of one; #/variants/saved/<n>: a saved
-  // game; #/4p: four-player 5D.
+  // game; #/variants/online/<id>: an online game or room; #/4p: four-player 5D.
   if (head === '4p') params.set('variant', 'four');
-  if (head === 'variants' && id === 'saved' && color != null) params.set('saved', color);
+  if (head === 'variants' && id === 'online' && color) params.set('online', color);
+  else if (head === 'variants' && id === 'saved' && color != null) params.set('saved', color);
   else if (head === 'variants' && id) params.set('variant', id);
   // #/admin: fair play's cases (admins); #/admin/<case id>: one case.
   if (head === 'admin' && id) params.set('case', id);
