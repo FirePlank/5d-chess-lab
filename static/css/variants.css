@@ -84,11 +84,6 @@
 .vr-row > span:first-child { min-width: 48px; }
 .vr-row select { flex: 1; }
 
-@media (max-width: 800px) {
-  .vr-game { flex-direction: column; }
-  .vr-area { flex: none; height: 58vh; }
-  .vr-side { width: 100%; flex: 1; }
-}
 .vr-bar.running { box-shadow: inset 3px 0 0 var(--accent); }
 .vr-bar.running .pname { color: var(--accent-text); }
 /* Online play: the lobby on the list, the room panel while seats are open. */
@@ -173,3 +168,79 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
 .vr-hb-kind.on { outline: 2px solid #7fb2ff; }
 .seat-pick .seat-role { display: block; font-size: 10px; margin-top: 2px; color: var(--muted); }
 .vr-chat .chat-line .vr-dot { width: 8px; height: 8px; margin-right: 4px; vertical-align: 1px; }
+
+/* A bar without a clock keeps its last word off the edge. */
+.vr-bar:not(:has(.clock)) { padding-right: var(--s3); }
+
+/* ------------------------------------------------------------ phones (portrait) and narrow windows
+   As the standard pages (and lichess's one column): the board on top, the panel scrolling under it
+   with everything in it reachable, the move arrows on the bottom edge within thumb reach. */
+@media (max-width: 800px) and (orientation: portrait), (max-width: 560px) {
+  .vr-list { padding: var(--s3) var(--s3) calc(48px + env(safe-area-inset-bottom)); gap: var(--s3); }
+  .vr-hero h1 { font-size: 24px; }
+  .vr-cards { grid-template-columns: minmax(0, 1fr); }
+  .vr-card-actions .btn { height: 44px; }
+  .vr-card-actions .vr-rules-btn { min-width: 44px; justify-content: center; }
+  .vr-help { width: 32px; height: 32px; font-size: 14px; }
+
+  /* Saved games and open rooms as two-line cards rather than a wide table. */
+  .vr-saved-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; padding: 10px var(--s2); font-size: 14px; }
+  .vr-saved-row > :nth-child(2):empty { display: none; }
+  .vr-saved-row > .muted { grid-column: 1 / -1; font-size: 12.5px; }
+  .vr-room-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; padding: 10px var(--s2); }
+  .vr-room-row > .vr-saved-name { grid-column: 1; overflow-wrap: anywhere; }
+  .vr-room-row > .vr-room-seats { grid-column: 2; grid-row: 1; justify-self: end; }
+  .vr-room-row > .muted { grid-column: 1; font-size: 12.5px; }
+  .vr-room-row > .btn { grid-column: 2; grid-row: 2 / span 2; align-self: center; min-height: 40px; min-width: 76px; }
+
+  /* The game: board on top, the panel scrolls (the live panel no longer clips the moves). */
+  .vr-game { flex-direction: column; height: 100%; }
+  .vr-area { flex: none; position: relative; height: 52%; min-height: 240px; }
+  .vr-side { width: 100%; flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--s2) var(--s2) calc(58px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
+  .vr-live { flex: none; overflow: visible; }
+  .vr-moves { max-height: none; min-height: 0; }
+  .vr-waiting .vr-area { height: 30%; min-height: 180px; }
+  .vr-waiting .og-nav { display: none; }
+  .vr-waiting .board-tools { display: none; }
+  .vr-waiting .vr-side { padding-bottom: calc(var(--s3) + env(safe-area-inset-bottom)); }
+  .vr-game .og-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--panel); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 -2px 8px rgba(0, 0, 0, .25); }
+  .vr-actions .ctrl-text { min-height: 44px; }
+  .vr-bar { min-height: 44px; }
+  .vr-bar .clock { font-size: 18px; min-width: 80px; }
+  .vr-chat { max-height: none; min-height: 180px; }
+  .vr-chat .chat-log { max-height: 40dvh; }
+  .vr-chat .og-chat-tab { min-height: 40px; padding: 8px 12px 6px; }
+
+  /* Hot-seat curtains and the draft bar fit the narrow board. */
+  .vr-curtain-card { padding: var(--s4); text-align: center; }
+  .vr-draft { left: var(--s2); right: var(--s2); }
+
+  /* Rooms: seat rows wrap their buttons under the name, big enough for a thumb. */
+  .vr-room-seat { grid-template-columns: 14px 80px minmax(0, 1fr); row-gap: 6px; }
+  .vr-room-seat > .btn, .vr-room-seat-actions .btn { min-height: 40px; }
+  .vr-room-seat > :last-child:not(.vr-room-player):not(.vr-room-seat-actions) { grid-column: 2 / -1; justify-self: start; }
+  .vr-room-actions { flex-wrap: wrap; }
+  .vr-room-actions .btn { flex: 1 1 40%; min-height: 44px; }
+  .vr-hb-level { min-height: 40px; font-size: 16px; }
+  .vr-hb-kind { min-width: 44px; min-height: 44px; font-size: 22px; }
+  .vr-hb-actions .btn { min-height: 44px; }
+
+  /* Crazyhouse: the hand's pieces as thumb-sized buttons. */
+  .vr-hand { padding-left: var(--s3); }
+  .vr-hand-pc { width: 44px; height: 44px; }
+  .vr-hand-pc .g { font-size: 32px; }
+
+  /* The setup and rules dialogs scroll inside the screen. */
+  .vr-rules-list { max-height: none; }
+  .rules-chip { min-height: 40px; padding: 8px 14px; }
+}
+/* Phones held sideways: the board beside the panel (lichess's landscape layout). */
+@media (max-height: 520px) and (orientation: landscape) {
+  .vr-game { flex-direction: row; }
+  .vr-area { height: auto; flex: 1; }
+  .vr-side { width: var(--side-w); padding: 6px calc(6px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) 6px; overscroll-behavior: contain; }
+  .vr-live { flex: none; overflow: visible; }
+  .vr-moves { max-height: none; min-height: 0; }
+  .vr-bar { min-height: 36px; }
+  .vr-tools { padding: var(--s2); }
+}
