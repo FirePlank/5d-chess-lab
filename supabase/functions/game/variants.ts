@@ -11,6 +11,9 @@ import { viewOf } from '../_shared/variants/core/view.js';
 import { four, meta as fourMeta } from '../_shared/variants/four/ruleset.js';
 import { duck, meta as duckMeta } from '../_shared/variants/duck/ruleset.js';
 import { fog, meta as fogMeta } from '../_shared/variants/fog/ruleset.js';
+import { koth, meta as kothMeta } from '../_shared/variants/koth/ruleset.js';
+import { atomic, meta as atomicMeta } from '../_shared/variants/atomic/ruleset.js';
+import { crazyhouse, meta as crazyhouseMeta } from '../_shared/variants/crazyhouse/ruleset.js';
 
 type Json = Record<string, any>;
 
@@ -19,6 +22,9 @@ export const VARIANTS: Record<string, { rs: any; meta: any }> = {
   four: { rs: four, meta: fourMeta },
   duck: { rs: duck, meta: duckMeta },
   fog: { rs: fog, meta: fogMeta },
+  koth: { rs: koth, meta: kothMeta },
+  atomic: { rs: atomic, meta: atomicMeta },
+  crazyhouse: { rs: crazyhouse, meta: crazyhouseMeta },
 };
 
 export interface VariantDb {
@@ -77,7 +83,11 @@ export function turnShape(t: unknown, seat: number): Json | null {
   if (x.event != null) return x.event === 'resign' || x.event === 'claim' ? { seat, event: x.event } : null;
   if (!Array.isArray(x.moves) || x.moves.length < 1 || x.moves.length > 64) return null;
   for (const m of x.moves) {
-    if (!Array.isArray(m) || (m.length !== 8 && m.length !== 4) || !m.every((c) => Number.isInteger(c) && Math.abs(c) < 10000)) return null;
+    // A move (8 numbers), a placement (4), or a drop (4 numbers and the piece: 'p', 'n'...).
+    if (!Array.isArray(m) || (m.length !== 8 && m.length !== 4 && m.length !== 5)) return null;
+    const nums = m.length === 5 ? m.slice(0, 4) : m;
+    if (!nums.every((c) => Number.isInteger(c) && Math.abs(c) < 10000)) return null;
+    if (m.length === 5 && !(typeof m[4] === 'string' && /^[pnbrq]$/.test(m[4]))) return null;
   }
   return { seat, moves: x.moves.map((m: number[]) => m.slice()) };
 }
