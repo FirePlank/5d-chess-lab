@@ -13,6 +13,7 @@
 import * as R from '../static/js/variants/core/rules.js';
 import { classic } from '../static/js/variants/classic/ruleset.js';
 import { loadCore } from './core.mjs';
+import { withPosition } from '../static/js/variants/core/positions.js';
 
 const SECONDS = Number(process.argv[2] || 45);
 const SEED = Number(process.argv[3] || 20261213);
@@ -23,7 +24,10 @@ const KAIROS_ACTION_RATE = 0.15; // positions where a Kairos engine action is pl
 const DRAFTS_PER_POSITION = 2; // random partial turns checked for submittability
 
 const k = await loadCore();
+// Every second game starts from another of the site's start positions the core can play.
+const POSITIONS = k.call({ cmd: 'variants' }).variants.map((v) => ({ name: v.name, rs: withPosition(classic, v.name, v.position) })).filter((p) => p.rs);
 const call = (req) => {
+  if (process.env.TRACE === "2") globalThis.lastReq = req;
   const r = k.call(req);
   if (!r.ok) throw new Error(`${req.cmd}: ${r.error}`);
   return r;
@@ -45,12 +49,14 @@ const moveJson = (m) => ({ from: kp(m.from), to: kp(m.to) });
 const key4 = (p) => p.join(',');
 
 /** The core's board as Kairos writes it: ranks 8 to 1, '*' after unmoved kings, rooks, pawns. */
+let W = 8, H = 8;
+const col = (v) => ((v % 2) + 2) % 2;
 function fenOf(b) {
   const rows = [];
-  for (let y = 7; y >= 0; y--) {
+  for (let y = H - 1; y >= 0; y--) {
     let row = '', empty = 0;
-    for (let x = 0; x < 8; x++) {
-      const pc = b.sq[y * 8 + x];
+    for (let x = 0; x < W; x++) {
+      const pc = b.sq[y * W + x];
       if (!pc) { empty++; continue; }
       if (empty) { row += empty; empty = 0; }
       row += pc.s === 0 ? pc.k.toUpperCase() : pc.k;
@@ -79,10 +85,10 @@ function compareMoves(st, seat, node, draft, ctx) {
     const e = R.lineEnd(line);
     if (R.seatOf(st, e) !== seat) continue;
     const b = line.boards[line.boards.length - 1];
-    for (let i = 0; i < 64; i++) {
+    for (let i = 0; i < W * H; i++) {
       const pc = b.sq[i];
       if (!pc || pc.s !== seat) continue;
-      const x = i % 8, y = (i - x) / 8;
+      const x = i % W, y = (i - x) / W;
       const mine = R.movesFrom(st, seat, line.l, e, x, y);
       const core = new Set(mine.map((m) => key4(kp(m.to))));
       const theirs = new Set(call({ cmd: 'targets', node, draft, from: kp([line.l, e, x, y]) }).targets.map(key4));
@@ -106,6 +112,7 @@ function compareMoves(st, seat, node, draft, ctx) {
 /** Compare one start-of-turn position. */
 function comparePosition(st, judged, node, ctx) {
   stats.positions++;
+  if (process.env.TRACE) console.log('pos', JSON.stringify(ctx));
   const seat = R.toMove(st);
   const view = call({ cmd: 'view', node, draft: [] }).view;
   // Boards.
@@ -115,14 +122,14 @@ function comparePosition(st, judged, node, ctx) {
     line.boards.forEach((b, j) => {
       const v = line.start + j;
       nb++;
-      const key = `${line.l},${tOf(v)},${v % 2}`;
+      const key = `${line.l},${tOf(v)},${col(v)}`;
       if (kb.get(key) !== fenOf(b)) diff('board', { ...ctx, board: key, core: fenOf(b), kairos: kb.get(key) });
     });
   }
   if (nb !== kb.size) diff('board count', { ...ctx, core: nb, kairos: kb.size });
   // Present, side to move, timelines.
   const pv = R.presentV(st);
-  if (view.present !== tOf(pv) || view.player !== pv % 2 || seat !== pv % 2) diff('present', { ...ctx, core: [tOf(pv), pv % 2], kairos: [view.present, view.player] });
+  if (view.present !== tOf(pv) || view.player !== col(pv) || seat !== col(pv)) diff('present', { ...ctx, core: [tOf(pv), col(pv)], kairos: [view.present, view.player] });
   const [a, b] = R.activeRange(st);
   if (view.active[0] !== a || view.active[1] !== b) diff('active', { ...ctx, core: [a, b], kairos: view.active });
   if (view.lines[0] !== st.lmin || view.lines[1] !== st.lmax) diff('lines', { ...ctx, core: [st.lmin, st.lmax], kairos: view.lines });
@@ -157,7 +164,7 @@ function comparePosition(st, judged, node, ctx) {
     if (verdict !== core) diff('core verdict', { ...ctx, findLegalTurn: core, beginTurn: verdict });
   }
   // Kairos's own choice of action (time travel and branches as an engine plays them).
-  if (view.status === 'playing' && random() < KAIROS_ACTION_RATE) {
+  if (view.status === 'playing' && ctx.start === 'Standard' && random() < KAIROS_ACTION_RATE) {
     const r = kairosAction(st, seat, node, view.position, 20);
     if (r) diff('Kairos action refused by the core', { ...ctx, ...r });
   }
@@ -209,7 +216,7 @@ function compareDrafts(st, seat, node, ctx) {
 /** A turn of pawn moves and captures, few travels (longer games: promotions, en passant). */
 function biasedTurn(st, seat) {
   const weight = (s, m) => {
-    const pc = R.boardAt(s, m.from[0], m.from[1]).sq[m.from[3] * 8 + m.from[2]];
+    const pc = R.boardAt(s, m.from[0], m.from[1]).sq[m.from[3] * W + m.from[2]];
     const travel = m.to[0] !== m.from[0] || m.to[1] !== m.from[1];
     return (travel ? 0.03 : 1) * (pc.k === 'p' ? 4 : 1) * (m.cap ? 8 : 1);
   };
@@ -232,15 +239,21 @@ function biasedTurn(st, seat) {
 }
 
 const t0 = performance.now();
+if (process.env.TRACE === '2') process.on('exit', () => console.log('LAST', JSON.stringify(globalThis.lastReq)));
 while ((performance.now() - t0) / 1000 < SECONDS) {
-  call({ cmd: 'new', position: 'Standard' });
+  const P = stats.games % 2 ? POSITIONS[Math.floor(random() * POSITIONS.length)] : { name: 'Standard', rs: classic };
+  if (process.env.TRACE) console.log('game', stats.games, P.name);
+  call({ cmd: 'new', position: P.name });
+  W = P.rs.width; H = P.rs.height;
+  stats.starts = stats.starts || new Set();
+  stats.starts.add(P.name);
   let node = 0;
-  let pre = R.initialState(classic); // the position before beginTurn judged it
+  let pre = R.initialState(P.rs); // the position before beginTurn judged it
   let st = R.beginTurn(pre);
   stats.games++;
   const biased = stats.games % 2 === 0;
   for (let ply = 0; ply < (biased ? MAX_TURNS_BIASED : MAX_TURNS) && (performance.now() - t0) / 1000 < SECONDS; ply++) {
-    const ctx = { game: stats.games, ply, biased };
+    const ctx = { game: stats.games, start: P.name, ply, biased };
     const seat = R.toMove(st);
     const legal = comparePosition(pre, st, node, ctx);
     if (st.over || !legal || legal === 'unknown') break;
@@ -255,8 +268,8 @@ while ((performance.now() - t0) / 1000 < SECONDS) {
         if (R.lineEnd(s.lines.get(m.to[0])) !== m.to[1]) stats.branches++;
       }
       if (m.ep) stats.enPassant++;
-      const pc = R.boardAt(s, ...m.from.slice(0, 2)).sq[m.from[3] * 8 + m.from[2]];
-      if (pc.k === 'p' && classic.promotes(seat, m.to[2], m.to[3])) stats.promotions++;
+      const pc = R.boardAt(s, ...m.from.slice(0, 2)).sq[m.from[3] * W + m.from[2]];
+      if (pc.k === 'p' && P.rs.promotes(seat, m.to[2], m.to[3])) stats.promotions++;
       s = R.applyMove(s, m);
       draft.push(moveJson(m));
       if (R.toMove(s) === seat) compareMoves(s, seat, node, draft, { ...ctx, mid: draft.length });
@@ -271,7 +284,7 @@ while ((performance.now() - t0) / 1000 < SECONDS) {
   }
 }
 
-console.log(JSON.stringify(stats));
+console.log(JSON.stringify({ ...stats, starts: [...(stats.starts || [])].length }));
 console.log(`${((performance.now() - t0) / 1000).toFixed(1)} s, ${diffs.length} differences`);
 if (diffs.length) {
   const kinds = {};

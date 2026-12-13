@@ -12,10 +12,23 @@
 .vr-tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .vr-tag { font-size: 11.5px; font-weight: 600; padding: 1px 7px; border-radius: 10px; background: var(--inset); color: var(--muted); }
 .vr-tagline { margin: 0; color: var(--text); }
-.vr-rules summary { cursor: pointer; color: var(--accent-text); font-weight: 600; font-size: 13px; }
-.vr-rules ul { margin: var(--s2) 0 0; padding-left: 18px; font-size: 13px; display: grid; gap: 4px; }
+.vr-card { transition: border-color .15s, transform .15s; border: 1px solid var(--border); }
+.vr-card:hover { border-color: var(--border-strong); }
 .vr-card-actions { display: flex; gap: var(--s2); margin-top: auto; padding-top: var(--s2); }
 .vr-card-actions .btn { flex: 1; height: 36px; }
+.vr-card-actions .vr-rules-btn { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; }
+.vr-q, .vr-help { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid currentColor; font-size: 11.5px; font-weight: 700; line-height: 1; }
+.vr-help { margin-left: 8px; background: none; color: var(--muted); cursor: pointer; vertical-align: -3px; padding: 0; }
+.vr-help:hover { color: var(--accent-text); }
+
+/* The rules modal. */
+.vr-rules-modal .modal-body { width: min(560px, 92vw); display: flex; flex-direction: column; gap: var(--s3); }
+.vr-rules-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; }
+.vr-rules-head h2 { margin: 0; font-size: 22px; color: var(--strong); }
+.vr-rules-modal .vr-tagline { font-size: 15px; color: var(--strong); }
+.vr-rules-list { margin: 0; padding-left: 22px; display: grid; gap: 8px; font-size: 14px; line-height: 1.5; max-height: 52vh; overflow-y: auto; }
+.vr-rules-list li::marker { color: var(--accent-text); font-weight: 700; }
+.vr-rules-note { margin: 0; font-size: 13px; }
 .vr-saved { padding: var(--s4); }
 .vr-saved h2 { margin: 0 0 var(--s2); font-size: 16px; color: var(--strong); }
 .vr-saved p { margin: 0; }
@@ -60,7 +73,10 @@
 .vr-curtain-card p { margin: 0; }
 
 /* The setup dialog. */
-.vr-setup .modal-body { min-width: min(420px, 92vw); display: flex; flex-direction: column; gap: var(--s3); }
+.vr-setup .modal-body { width: min(440px, 92vw); display: flex; flex-direction: column; gap: var(--s4); }
+.vr-field { display: flex; flex-direction: column; gap: 6px; }
+.vr-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.vr-start { position: relative; }
 .vr-names { display: grid; gap: var(--s2); }
 .vr-name { display: flex; align-items: center; gap: var(--s2); }
 .vr-name .vr-dot { width: 14px; height: 14px; }
@@ -97,3 +113,17 @@
 .vr-room-actions { display: flex; gap: var(--s2); margin-top: var(--s2); }
 .vr-bar.me { background: var(--hover); }
 .vr-loading { padding: var(--s5); text-align: center; }
+
+/* Crazyhouse: the hand under each player's bar. */
+.vr-seat { display: flex; flex-direction: column; }
+.vr-hand { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px var(--s3) 6px 30px; min-height: 30px; align-items: center; font-size: 12px; }
+.vr-hand-pc { position: relative; width: 34px; height: 34px; border-radius: 6px; border: 1px solid var(--border); background: var(--inset); display: grid; place-items: center; padding: 0; cursor: default; }
+.vr-hand-pc .g { font-size: 26px; line-height: 1; text-shadow: 0 0 1px #000, 0 0 1px #000, 0 1px 2px rgba(0, 0, 0, .5); }
+.vr-hand-pc .n { position: absolute; right: 1px; bottom: 0; font-size: 10.5px; font-weight: 700; color: var(--strong); }
+.vr-hand.mine .vr-hand-pc { cursor: pointer; }
+.vr-hand.mine .vr-hand-pc:hover { border-color: var(--accent); }
+.vr-hand-pc.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.vr-hand-pc:disabled { opacity: .85; }
+
+/* Links that are buttons: no underline. */
+a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, .vr-resume:hover { text-decoration: none; }

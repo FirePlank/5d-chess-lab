@@ -68,33 +68,53 @@ through one of these fields:
 | `hooks.afterMove(st, move, created)` | react to a move (the duck asks for placements here) |
 | `hooks.placeOptions / place / pendingText` | placements the player must make before going on |
 | `hooks.visibility(st, seat)` | hidden information: a per-square predicate the board draws as fog |
+| `hooks.onCapture(st, move, created)` | runs before the core scores a capture (Atomic's explosion) |
+| `hooks.filterMove(st, move)` | drop moves the variant forbids (Atomic: kings never capture, no self-explosion) |
+| `hooks.extraMoves(st, seat)` | moves that are not a piece's: drops `{from: null, to, drop}` (Crazyhouse) |
+| `hooks.turnStart(st, seat)` | may end the game when a turn starts (King of the Hill: a king held the hill) |
+| `hooks.marks(st)`, `hooks.hand(st, seat)` | for the board and panel: squares to mark (the hill), a player's hand |
+| `initVars(n)` → `st.vars` | the variant's own state (hands), copied with each position; replace, never mutate |
 
 Each ruleset file also exports `meta`: name, player count, modes, a tagline and plain-language
 rule bullets, shown on the Variants page. Adding a variant: write `variants/<id>/ruleset.js`,
 add `{id, path, tags}` to `registry.js`, add `tests/variants-<id>.mjs`. The page, clocks,
 records, viewer and board need no change unless the variant needs a new *kind* of hook.
 
-New hooks are added to the core only when a second variant would use them: the catalogue lists
-the next ones (`onCapture` for Atomic and Crazyhouse, `onSubmit` for King of the Hill and N-check,
-drops).
+New hooks are added to the core only when a variant needs them; helpers for hooks (`removeAt`,
+`killRoyal`, `endGame`, `replaceLatest`) keep them short.
+
+### Start positions
+
+Two-player rule variants can start from any of the site's start positions (Turn Zero, Two
+Timelines, the small boards, Timeline Invasion...): `core/positions.js` reads the position text
+the Kairos rules give (`size 8x8 odd fen [board:timeline:turn:colour] ...`) and `withPosition(rs,
+name, text)` returns the ruleset with that board size, those boards (`rs.start`), even timelines
+(`rs.even`: -0 is stored as -1, as Kairos does) and promotion on the last rank. The core plays
+unicorns, dragons, princesses and commoners too; positions with royal queens or brawns are not
+offered yet. A record keeps `start: {name, text}`, so it replays without the Kairos rules.
+`tests/variants-classic.mjs` checks the core against Kairos from every start position it plays
+(every second game).
 
 ### Shared UI
 
 - **`board.js`** draws any ruleset: rows are timelines, columns are board indexes (N per turn),
-  each board framed in the colour of the seat to move on it, must-move boards outlined thickly,
+  each board thinly framed in the colour of the seat to move on it, the boards to play outlined in
+  the accent colour (solid: must move; dashed: may), new boards fading in, explosions, the hill,
   pieces from the site's set (tinted to the seat colour for more than two players), grey for
-  eliminated seats, the duck, fog from `visibility`, blindfold, arrows for travels, check (red)
+  eliminated seats, the duck, drifting fog (a noise texture in two layers) from `visibility`, blindfold, arrows for travels, check (red)
   and threat (orange) glows, rotation per seat. It knows nothing about any particular variant.
-- **`page.js`** is the game table: hot-seat turns, the action bar (Undo, Clear, Submit, the reason
+- **`page.js`** has the list (cards with Play and a Rules button), the rules modal (shown the first
+  time a variant is played, and from the "?" in the game header), the setup dialog (start
+  position, names, clocks) and the game table: hot-seat turns, the action bar (Undo, Clear, Submit, the reason
   Submit is not allowed yet), placements, Fischer clocks per seat, resign/draw/claim, a curtain
-  between turns for hidden-information variants, the move list, stepping through history, and
+  between turns for hidden-information variants, the hand and drops, the move list, stepping through history, and
   records saved in the browser (the current game survives a reload; finished games are listed on
   the Variants page and replay in the same table).
 
 ## 3. Records
 
-A game record is `{variant, mode, names, tc, turns}`; a turn is `{seat, moves}` with each step a
-move `[l, v, x, y, l2, v2, x2, y2]` or a placement `[l, v, x, y]`, or `{seat, event}` (resign,
+A game record is `{variant, mode, start, names, tc, turns}`; a turn is `{seat, moves}` with each
+step a move `[l, v, x, y, l2, v2, x2, y2]`, a placement `[l, v, x, y]` or a drop `[l, v, x, y, kind]`, or `{seat, event}` (resign,
 flag, claim, draw). `replay(ruleset, record)` checks every turn and gives every position. The
 same record format is what online play and the server will store.
 

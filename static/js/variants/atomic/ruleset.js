@@ -1,0 +1,103 @@
+// Atomic 5D chess: standard 2-player 5D chess where every capture explodes (lichess atomic,
+// https://lichess.org/variant/atomic, carried to 5D). The explosion happens on the board the
+// capture creates: the capture's new latest board, or for a time-travel capture the board it
+// arrives on (the next board of that timeline, or the new timeline's first board). The board
+// left behind is untouched. The blast is spatial only (the 3x3 square around the capture square
+// on that one board): past boards are immutable and other boards are other moments, so it never
+// crosses time or timelines. It removes the capturing piece, the captured piece and every
+// non-pawn piece on the 8 neighbouring squares, of either side.
+//
+// Kings cannot capture (they would blow themselves up). A capture whose blast would reach one of
+// your own kings is illegal, so two kings side by side on one board cannot blow each other up.
+// A blast that reaches an enemy king wins. No check (v1): you may leave your king attacked, and
+// you win by exploding (or capturing, which explodes it too) the enemy king. Stalemate is a draw,
+// as on lichess.
+
+import { classic } from '../classic/ruleset.js';
+import { boardAt, lineEnd, onBoard, sqIndex, partners, replaceLatest, killRoyal } from '../core/rules.js';
+
+/** The 3x3 blast around (x, y): the capture square first, then its on-board neighbours. */
+function blastSquares(st, x, y) {
+  const out = [[x, y]];
+  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+    if ((dx || dy) && onBoard(st, x + dx, y + dy)) out.push([x + dx, y + dy]);
+  }
+  return out;
+}
+
+/** Whether a piece on a blast square dies: the capture square always, neighbours unless pawns. */
+const dies = (pc, centre) => !!pc && pc.s >= 0 && (centre || pc.k !== 'p');
+
+const mine = (st, seat, pc) => pc.s === seat || partners(st, seat, pc.s);
+
+const hooks = {
+  /**
+   * Kings never capture, and no capture may blow up one of the mover's own kings. The blast is
+   * judged on the board the capture lands on (the arrival board is a copy of it; on the same
+   * board only the mover's square differs, and the mover is not a king).
+   */
+  filterMove(st, m) {
+    if (!m.cap || !m.from) return true;
+    const [l, v, x, y] = m.from;
+    const pc = boardAt(st, l, v).sq[sqIndex(st, x, y)];
+    if (pc.k === 'k') return false;
+    const [l2, v2, x2, y2] = m.to;
+    const target = boardAt(st, l2, v2);
+    for (const [bx, by] of blastSquares(st, x2, y2)) {
+      if (bx === x2 && by === y2) continue; // the captured piece is the enemy's
+      const q = target.sq[sqIndex(st, bx, by)];
+      if (q && q.k === 'k' && dies(q, false) && mine(st, pc.s, q)) return false;
+    }
+    return true;
+  },
+
+  /** Explode a capture on the board it created (the arrival board: the last one created). */
+  onCapture(st, m, created) {
+    if (!m.cap || !m.from) return;
+    const l = created[created.length - 1];
+    const line = st.lines.get(l);
+    const v = lineEnd(line);
+    const b = line.boards[line.boards.length - 1];
+    const [, , x, y] = m.to;
+    const seat = b.mv.seat;
+    const nb = { ...b, sq: b.sq.slice(), boom: { x, y } };
+    const killed = [];
+    for (const [bx, by] of blastSquares(st, x, y)) {
+      const i = sqIndex(st, bx, by);
+      const q = nb.sq[i];
+      if (!dies(q, bx === x && by === y)) continue;
+      nb.sq[i] = null;
+      if (q.k === 'k') killed.push(q.s);
+    }
+    replaceLatest(st, l, nb);
+    st.events.push({ type: 'explosion', l, v, x, y, seat });
+    // The capture of a king itself is the core's (the game is over before this hook runs), so
+    // these are kings caught by the blast; the filter keeps the mover's own out of it.
+    for (const s of killed) if (s !== seat) killRoyal(st, s, seat, 'explosion');
+  },
+};
+
+export const atomic = {
+  ...classic,
+  id: 'atomic',
+  check: 'none',
+  stalemate: 'draw',
+  hooks,
+};
+export const ruleset = atomic;
+
+export const meta = {
+  id: 'atomic',
+  name: 'Atomic 5D',
+  players: 2,
+  tagline: '5D chess where every capture explodes. Blow up a king in any timeline to win.',
+  rules: [
+    'Standard 5D chess for two players, but every capture causes an explosion.',
+    'The explosion removes the capturing piece, the captured piece and every piece other than a pawn on the 8 squares around the capture square, of both sides. Pawns next to the blast survive.',
+    'It happens only on the board the capture creates, in space: a time-travel capture explodes on the board it arrives on (often the first board of a new timeline); the board it left and all past boards are untouched.',
+    'Kings cannot capture.',
+    'You may not make a capture whose explosion would destroy your own king, so kings standing next to each other cannot be blown up by a capture next to both.',
+    'There is no check or checkmate: you may leave your king attacked. You win by blowing up the enemy king (capturing it explodes it too), on any board of any timeline.',
+    'A player with no legal move at all draws (stalemate).',
+  ],
+};

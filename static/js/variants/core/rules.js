@@ -20,11 +20,21 @@
 //     placement by pushing to st.pending; placeOptions(st) -> [[l, v, x, y]];
 //     place(st, [l, v, x, y]) -> new position (st.pending shifted); passable(st, pc) for pieces
 //     that are neither capturable nor movable (the duck: pc.s === -1).
+//   onCapture(st, m, created): runs before the core scores a capture (Atomic's explosion).
+//   filterMove(st, m) -> bool: drop moves the variant forbids (Atomic: kings never capture).
+//   extraMoves(st, seat) -> [{from: null, to: [l, v, x, y], drop: kind, cap: null}]: moves
+//     that are not a piece's (Crazyhouse drops onto the seat's latest boards). A drop is that
+//     board's move; afterMove sees m.drop.
+//   turnStart(st, seat) mutates the position at the start of `seat`'s turn and may end the
+//     game (King of the Hill: a king that held the hill for a round wins).
+//   st.vars: the variant's own state (Crazyhouse hands), copied shallowly with the position:
+//     replace what you change, never mutate it in place.
+//   Helpers for hooks: removeAt, killRoyal, endGame (below).
 
 /** Default node budget of the legal-turn search (past it a legal turn is assumed). */
 export const SEARCH_BUDGET = 40000;
 /** FFA points for capturing a living player's piece; a royal is worth 20. */
-export const VALUES = { p: 1, n: 3, b: 5, r: 5, q: 9, k: 20 };
+export const VALUES = { p: 1, n: 3, b: 5, r: 5, q: 9, k: 20, c: 3, u: 4, d: 4, s: 8 };
 const MATE_POINTS = 20;
 const STALEMATE_POINTS = 20;
 const MULTI_CHECK = [0, 0, 5, 20];
@@ -47,7 +57,11 @@ for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) {
     KNIGHT.push(d);
   }
 }
-const SLIDES = { r: ROOK, b: BISHOP, q: QUEEN };
+// The 2-player sets' extra pieces: unicorn (three axes at once), dragon (four), princess (rook or
+// bishop), commoner (a king that is not royal).
+const SLIDES = { r: ROOK, b: BISHOP, q: QUEEN, u: ALL.filter((d) => nonzero(d) === 3), d: ALL.filter((d) => nonzero(d) === 4), s: ROOK.concat(BISHOP) };
+/** Piece kinds the core plays (a start position with others is not offered). */
+export const KINDS = 'pnbrqkcuds';
 
 // ------------------------------------------------------------------ geometry
 
@@ -66,9 +80,18 @@ const step = (st) => st.rs.seats.length;
 export function initialState(rs, mode = 'ffa') {
   const n = rs.seats.length;
   const sq = new Array(rs.width * rs.height).fill(null);
-  for (const p of rs.setup()) sq[p.y * rs.width + p.x] = { s: p.s, k: p.k, m: !!p.m, pr: false };
+  if (!rs.start) for (const p of rs.setup()) sq[p.y * rs.width + p.x] = { s: p.s, k: p.k, m: !!p.m, pr: false };
   const lines = new Map();
-  lines.set(0, { l: 0, start: 0, boards: [{ sq, mv: null, pass: false }], creator: -1, parent: null, branchV: null });
+  if (rs.start) {
+    // A start position (see positions.js): boards [{l, v, sq}], consecutive on each timeline.
+    for (const b of [...rs.start].sort((p, q) => p.v - q.v)) {
+      const line = lines.get(b.l);
+      const board = { sq: b.sq.map((p) => p && { ...p }), mv: null, pass: false };
+      if (!line) lines.set(b.l, { l: b.l, start: b.v, boards: [board], creator: -1, parent: null, branchV: null });
+      else line.boards.push(board);
+    }
+  } else lines.set(0, { l: 0, start: 0, boards: [{ sq, mv: null, pass: false }], creator: -1, parent: null, branchV: null });
+  const ls = [...lines.keys()];
   const teams = mode === 'teams' && rs.teams ? rs.teams.slice() : null;
   return {
     rs,
@@ -76,8 +99,8 @@ export function initialState(rs, mode = 'ffa') {
     teams,
     scoring: !!rs.scoring && !teams,
     lines,
-    lmin: 0,
-    lmax: 0,
+    lmin: Math.min(...ls),
+    lmax: Math.max(...ls),
     alive: new Array(n).fill(true),
     points: new Array(n).fill(0),
     outOrder: new Array(n).fill(0), // 1 for the first player out, 2 for the next...
@@ -85,11 +108,12 @@ export function initialState(rs, mode = 'ffa') {
     over: null,
     events: [],
     pending: [], // placements a hook asks for before the next move or the submit
+    vars: rs.initVars ? rs.initVars(n) : {},
   };
 }
 
 function cloneState(st) {
-  return { ...st, lines: new Map(st.lines), alive: st.alive.slice(), points: st.points.slice(), outOrder: st.outOrder.slice(), events: st.events.slice(), pending: st.pending.slice() };
+  return { ...st, lines: new Map(st.lines), alive: st.alive.slice(), points: st.points.slice(), outOrder: st.outOrder.slice(), events: st.events.slice(), pending: st.pending.slice(), vars: { ...st.vars } };
 }
 export { cloneState };
 
@@ -108,9 +132,17 @@ export function pieceAt(st, l, v, x, y) {
 
 /** The active timelines' range: 2-player 5D's rule, per side. */
 export function activeRange(st) {
-  return rangeOf(st.lmin, st.lmax);
+  return rangeOf(st.lmin, st.lmax, st.rs.even);
 }
-function rangeOf(lmin, lmax) {
+/**
+ * Active timelines: each side's beyond the other's count plus one are inactive. With `even`
+ * (positions that start with timelines -0 and +0) -0 is stored as -1, -1 as -2 and so on.
+ */
+function rangeOf(lmin, lmax, even = false) {
+  if (even) {
+    const p = lmax, n = -lmin - 1;
+    return [-1 - Math.min(n, p + 1), Math.min(p, n + 1)];
+  }
   const p = lmax, n = -lmin;
   return [-Math.min(n, p + 1), Math.min(p, n + 1)];
 }
@@ -221,7 +253,7 @@ export function pieceMoves(st, l, v, x, y, proj = false, out = []) {
     }
     return out;
   }
-  if (k === 'n' || k === 'k') {
+  if (k === 'n' || k === 'k' || k === 'c') {
     const vecs = k === 'n' ? KNIGHT : QUEEN;
     for (const [dx, dy, dt, dl] of vecs) {
       const q = at(l + dl, v + T * dt, x + dx, y + dy);
@@ -294,12 +326,12 @@ function attacksOnBoard(st, b, pc, px, py, x, y) {
       return dx === fx && ay === 1;
     }
     case 'n': return (ax === 1 && ay === 2) || (ax === 2 && ay === 1);
-    case 'k': return ax <= 1 && ay <= 1;
-    case 'r': case 'b': case 'q': {
+    case 'k': case 'c': return ax <= 1 && ay <= 1;
+    case 'r': case 'b': case 'q': case 's': {
       const straight = ax === 0 || ay === 0, diag = ax === ay;
       if (pc.k === 'r' && !straight) return false;
       if (pc.k === 'b' && !diag) return false;
-      if (pc.k === 'q' && !straight && !diag) return false;
+      if ((pc.k === 'q' || pc.k === 's') && !straight && !diag) return false;
       const sx = Math.sign(dx), sy = Math.sign(dy);
       for (let i = 1; i < Math.max(ax, ay); i++) if (b.sq[sqIndex(st, px + sx * i, py + sy * i)]) return false;
       return true;
@@ -321,10 +353,21 @@ export function seatMoves(st, seat, filter) {
       const pc = b.sq[i];
       if (!pc || pc.s !== seat) continue;
       const x = i % w, y = (i - x) / w;
-      for (const m of pieceMoves(st, line.l, e, x, y)) if (!filter || filter(m)) out.push(m);
+      for (const m of pieceMoves(st, line.l, e, x, y)) if (allowed(st, m) && (!filter || filter(m))) out.push(m);
     }
   }
+  const h = st.rs.hooks;
+  if (h && h.extraMoves) for (const m of h.extraMoves(st, seat)) if (!filter || filter(m)) out.push(m);
   return out;
+}
+
+const allowed = (st, m) => !st.rs.hooks || !st.rs.hooks.filterMove || st.rs.hooks.filterMove(st, m);
+
+/** The extra moves (drops) of `seat` onto board (l, v). */
+export function extraMovesOn(st, seat, l, v) {
+  const h = st.rs.hooks;
+  if (!h || !h.extraMoves || st.over || st.pending.length || !st.alive[seat]) return [];
+  return h.extraMoves(st, seat).filter((m) => m.to[0] === l && m.to[1] === v);
 }
 
 /**
@@ -337,7 +380,7 @@ export function movesFrom(st, seat, l, v, x, y) {
   if (!onBoard(st, x, y)) return [];
   const pc = line.boards[line.boards.length - 1].sq[sqIndex(st, x, y)];
   if (!pc || pc.s !== seat) return [];
-  return pieceMoves(st, l, v, x, y);
+  return pieceMoves(st, l, v, x, y).filter((m) => allowed(st, m));
 }
 
 /** Find the legal move of `seat` from `from` to `to` (arrays [l, v, x, y]), or null. */
@@ -370,6 +413,7 @@ function eliminate(st, seat, how, by = null) {
 
 /** The position after move `m` (from `pieceMoves`) by the seat to move. */
 export function applyMove(st, m) {
+  if (m.drop) return applyDrop(st, m);
   const s1 = cloneState(st);
   const [l, v, x, y] = m.from;
   const [l2, v2, x2, y2] = m.to;
@@ -416,9 +460,50 @@ export function applyMove(st, m) {
       created.push(nl);
     }
   }
+  if (cap && st.rs.hooks && st.rs.hooks.onCapture) st.rs.hooks.onCapture(s1, m, created);
   if (cap) capture(s1, seat, cap);
   if (st.rs.hooks && st.rs.hooks.afterMove && !s1.over) st.rs.hooks.afterMove(s1, m, created);
   return s1;
+}
+
+/** A drop: piece `m.drop` of the seat to move onto an empty square of one of its latest boards. */
+function applyDrop(st, m) {
+  const s1 = cloneState(st);
+  const [l, v, x, y] = m.to;
+  const seat = seatOf(st, v);
+  const nb = copyBoard(boardAt(st, l, v));
+  nb.sq[sqIndex(st, x, y)] = { s: seat, k: m.drop, m: true, pr: false };
+  nb.mv = { seat, from: null, to: [x, y] };
+  appendBoard(s1, l, nb);
+  if (st.rs.hooks.afterMove && !s1.over) st.rs.hooks.afterMove(s1, m, [l]);
+  return s1;
+}
+
+// ---- helpers for hooks (they work on a position the hook owns: the one afterMove is given)
+
+/** Remove the piece at (x, y) of timeline l's latest board (copying the board). */
+export function removeAt(st, l, x, y) {
+  const line = st.lines.get(l);
+  const b = line.boards[line.boards.length - 1];
+  const nb = { ...b, sq: b.sq.slice() };
+  nb.sq[sqIndex(st, x, y)] = null;
+  replaceLatest(st, l, nb);
+}
+
+/** `seat` lost a royal to `by` (an explosion, say): out, and the game may end. */
+export function killRoyal(st, seat, by, how = 'royal') {
+  if (!st.alive[seat] || st.over) return;
+  if (st.scoring && by != null && by !== seat) st.points[by] += VALUES.k;
+  eliminate(st, seat, how, by);
+  if (st.teams) endTeams(st, by != null && by !== seat ? st.teams[by] : st.teams.find((t) => t !== st.teams[seat]), how);
+  else checkLastStanding(st);
+}
+
+/** End the game with `winners` (seats) for `reason`. */
+export function endGame(st, winners, reason) {
+  if (st.over) return;
+  st.over = { reason, winners, draw: !winners.length };
+  st.events.push({ type: 'win', seats: winners, reason });
 }
 
 function capture(st, seat, cap) {
@@ -522,11 +607,14 @@ function reaches(st, l, v, x, y, pc, t) {
       break;
     }
     case 'n': if (!(nz === 2 && n === 2 && ax + ay + at + al === 3)) return false; break;
-    case 'k': if (n !== 1) return false; break;
-    case 'r': case 'b': case 'q': {
+    case 'k': case 'c': if (n !== 1) return false; break;
+    case 'r': case 'b': case 'q': case 'u': case 'd': case 's': {
       if ((ax && ax !== n) || (ay && ay !== n) || (at && at !== n) || (al && al !== n)) return false;
       if (pc.k === 'r' && nz !== 1) return false;
       if (pc.k === 'b' && nz !== 2) return false;
+      if (pc.k === 'u' && nz !== 3) return false;
+      if (pc.k === 'd' && nz !== 4) return false;
+      if (pc.k === 's' && nz > 2) return false;
       if (!capturable(st, pc.s, t.pc)) return false;
       const ux = Math.sign(dx), uy = Math.sign(dy), ut = Math.sign(dt), ul = Math.sign(dl);
       for (let i = 1; i < n; i++) {
@@ -566,7 +654,7 @@ function scanCaptures(st, fromOk, seat, isTarget, toOk = fromOk) {
       const pc = b.sq[i];
       if (!pc || pc.s !== seat) continue;
       const x = i % w, y = (i - x) / w;
-      const r = pc.k === 'n' ? 2 : pc.k === 'k' || pc.k === 'p' ? 1 : -1;
+      const r = pc.k === 'n' ? 2 : pc.k === 'k' || pc.k === 'p' || pc.k === 'c' ? 1 : -1;
       if (r < 0) {
         for (const t of targets) {
           if (reaches(st, l, e, x, y, pc, t)) return { from: [l, e, x, y], to: [t.l, t.v, t.x, t.y], cap: t.pc, by: seat };
@@ -698,11 +786,11 @@ export function findLegalTurn(st, seat, { budget = SEARCH_BUDGET, random = null 
   // The moves that make timeline l's one move: from its board, or onto it from another board.
   const candidates = (s, l) => {
     const v = lineEnd(s.lines.get(l));
-    return seatMoves(s, seat, (m) => (m.from[0] === l && m.from[1] === v) || (m.to[0] === l && m.to[1] === v))
+    return seatMoves(s, seat, (m) => (m.from && m.from[0] === l && m.from[1] === v) || (m.to[0] === l && m.to[1] === v))
       .map((m) => ({ m, onEnd: lineEnd(s.lines.get(m.to[0])) === m.to[1] }));
   };
   // Whether a move found earlier in the turn is still possible: its boards are still latest.
-  const stillValid = (s, c) => lineEnd(s.lines.get(c.m.from[0])) === c.m.from[1]
+  const stillValid = (s, c) => (!c.m.from || lineEnd(s.lines.get(c.m.from[0])) === c.m.from[1])
     && (!c.onEnd || lineEnd(s.lines.get(c.m.to[0])) === c.m.to[1]);
   const rec = (s, branched, pools) => {
     if (++nodes > budget) throw SEARCH_OUT;
@@ -737,8 +825,16 @@ export function findLegalTurn(st, seat, { budget = SEARCH_BUDGET, random = null 
     // royal; the timeline with the fewest goes first, and one with none fails at once.
     let best = null, bestLine = null;
     const next = new Map();
+    // A drop found earlier in the turn is still possible only if the hand still holds the piece
+    // (an earlier drop this turn may have used it): check against the drops of this position.
+    let dropKeys = null;
+    const dropOk = (c) => {
+      if (!c.m.drop) return true;
+      if (!dropKeys) dropKeys = new Set(s.rs.hooks.extraMoves(s, seat).map(dropKey));
+      return dropKeys.has(dropKey(c.m));
+    };
     for (const l of must) {
-      const pool = pools && pools.get(l) ? pools.get(l).filter((c) => stillValid(s, c)) : candidates(s, l);
+      const pool = pools && pools.get(l) ? pools.get(l).filter((c) => stillValid(s, c) && dropOk(c)) : candidates(s, l);
       const ok = [];
       for (const c of pool) {
         const s1 = applyMove(s, c.m);
@@ -767,7 +863,7 @@ export function findLegalTurn(st, seat, { budget = SEARCH_BUDGET, random = null 
     // starts earlier (its first board follows the one the branch lands on).
     const pv = presentV(s);
     const nl = s.rs.seats[seat].side > 0 ? s.lmax + 1 : s.lmin - 1;
-    const [a, b] = rangeOf(Math.min(s.lmin, nl), Math.max(s.lmax, nl));
+    const [a, b] = rangeOf(Math.min(s.lmin, nl), Math.max(s.lmax, nl), s.rs.even);
     let others = Infinity;
     for (let l = a; l <= b; l++) {
       const line = s.lines.get(l);
@@ -775,7 +871,7 @@ export function findLegalTurn(st, seat, { budget = SEARCH_BUDGET, random = null 
     }
     const nlActive = nl >= a && nl <= b;
     if (others === pv && !nlActive) return null;
-    const branchOk = (m) => m.from[0] !== skip && (m.to[0] !== m.from[0] || m.to[1] !== m.from[1])
+    const branchOk = (m) => m.from && m.from[0] !== skip && (m.to[0] !== m.from[0] || m.to[1] !== m.from[1])
       && lineEnd(s.lines.get(m.to[0])) !== m.to[1] && (others !== pv || m.to[1] + 1 < pv);
     for (const m of order(seatMoves(s, seat, branchOk))) {
       const r = rec(applyMove(s, m), true, null);
@@ -791,6 +887,7 @@ export function findLegalTurn(st, seat, { budget = SEARCH_BUDGET, random = null 
   }
 }
 const SEARCH_OUT = { searchOut: true };
+const dropKey = (m) => m.to.join() + m.drop;
 
 // ------------------------------------------------------------------ game flow
 
@@ -823,6 +920,10 @@ export function beginTurn(st, opts = {}) {
     skipDead(s1);
     if (s1.over) return s1;
     const seat = toMove(s1);
+    if (s1.rs.hooks && s1.rs.hooks.turnStart) {
+      s1.rs.hooks.turnStart(s1, seat);
+      if (s1.over) return s1;
+    }
     if (findLegalTurn(s1, seat, opts)) return s1; // a turn, or 'unknown': assume one exists
     const check = inCheck(s1, seat);
     if (check) {
@@ -903,11 +1004,16 @@ export function agreeDraw(st) {
 // ------------------------------------------------------------------ records and notation
 
 /** A step as a record entry: a move [l, v, x, y, l2, v2, x2, y2], a placement [l, v, x, y]. */
-export const stepRecord = (m) => (m.place ? m.place.slice() : [...m.from, ...m.to]);
+export const stepRecord = (m) => (m.place ? m.place.slice() : m.drop ? [...m.to, m.drop] : [...m.from, ...m.to]);
 
 /** Apply one recorded step (a move or a placement) of `seat`; throws if it is not legal. */
 export function playStep(st, seat, r) {
   if (st.over) throw new Error('The game is over');
+  if (r.length === 5) {
+    const m = extraMovesOn(st, seat, r[0], r[1]).find((d) => d.drop === r[4] && d.to[2] === r[2] && d.to[3] === r[3]);
+    if (!m) throw new Error('Illegal drop ' + r.join(','));
+    return applyMove(st, m);
+  }
   if (r.length === 4) {
     const s1 = place(st, r);
     if (!s1) throw new Error('Illegal placement ' + r.join(','));
@@ -949,12 +1055,14 @@ export function replay(rs, rec, opts = {}) {
 }
 
 export const squareName = (st, x, y) => st.rs.files[x] + (y + 1);
-const lineName = (l) => (l > 0 ? '+' + l : String(l));
-export const boardName = (st, l, v) => `(${lineName(l)}T${turnOf(st, v)}${st.rs.seats[seatOf(st, v)].letter})`;
+/** A timeline's name: +1, 0, -1 (or with even timelines -0 for the stored -1, +0 for 0). */
+export const lineName = (st, l) => (st.rs.even ? (l >= 0 ? '+' + l : '-' + (-l - 1)) : l > 0 ? '+' + l : String(l));
+export const boardName = (st, l, v) => `(${lineName(st, l)}T${turnOf(st, v)}${st.rs.seats[seatOf(st, v)].letter})`;
 
 /** A move in 5D notation with seat letters, e.g. (0T3y)Nd14e12, (+1T4r)Qg7>>(0T2r)g5. */
 export function moveText(st, m) {
   if (m.place) return `@${boardName(st, m.place[0], m.place[1])}${squareName(st, m.place[2], m.place[3])}`;
+  if (m.drop) return `${boardName(st, m.to[0], m.to[1])}${m.drop.toUpperCase()}@${squareName(st, m.to[2], m.to[3])}`;
   const [l, v, x, y] = m.from, [l2, v2, x2, y2] = m.to;
   const pc = boardAt(st, l, v).sq[sqIndex(st, x, y)];
   if (m.castle) return boardName(st, l, v) + (Math.abs(m.castle.from[0] - x) + Math.abs(m.castle.from[1] - y) === 3 ? 'O-O' : 'O-O-O');
