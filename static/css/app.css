@@ -371,15 +371,28 @@ html[data-boot] #app { visibility: hidden; }
 .status-line.check { color: var(--bad); }
 .status-line.over { color: var(--strong); font-weight: 600; }
 
-.ceval { overflow: hidden; }
+.ceval { overflow: hidden; container-type: inline-size; }
 .ceval-progress { height: 2px; background: transparent; }
 .ceval-progress div { height: 100%; width: 0; background: var(--good); transition: width .3s; }
 .ceval-head { display: flex; align-items: center; gap: var(--s2); padding: 6px var(--s2) 6px var(--s3); background: var(--inset); }
 .ceval-eval { min-width: 64px; font-size: 20px; font-weight: 700; color: var(--strong); text-align: center; font-variant-numeric: tabular-nums; }
 .ceval-info { flex: 1; min-width: 0; line-height: 1.3; }
-.ceval-name { font-size: 13px; font-weight: 600; color: var(--strong); }
-.ceval-name span { font-weight: 400; color: var(--muted); }
-.ceval-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ceval-name { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 13px; font-weight: 600; color: var(--strong); white-space: nowrap; }
+/* The name and the badge stay whole; the version or thread count gives way first. */
+.ceval-name b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ceval-name .engine-tech { flex: none; }
+.ceval-name span { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: var(--muted); }
+.ceval-name span:empty { display: none; }
+/* A narrow column (the sidebar on small screens): a slimmer score and tighter spacing. */
+.ceval-stats .u-short { display: none; }
+@container (max-width: 380px) {
+  .ceval-head { gap: 6px; padding-left: var(--s2); }
+  .ceval-eval { min-width: 46px; font-size: 18px; }
+  .ceval-stats .u-long { display: none; }
+  .ceval-stats .u-short { display: inline; }
+}
+/* Too narrow for the version or thread count beside the badge: it is in the tooltip. */
+@container (max-width: 320px) { .ceval-name span { display: none; } }
 .engine-tech { font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 1px 5px; border-radius: 3px; vertical-align: 1px; color: var(--good); border: 1px solid currentColor; }
 .engine-tech.off { color: var(--muted); }
 .setting.engine-pick select { grid-column: 2; min-width: 0; }

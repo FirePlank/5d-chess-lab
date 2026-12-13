@@ -856,14 +856,17 @@ export class Analysis {
     $('#engine-toggle').checked = this.engineOn && !this.suppressed;
     const ext = this.engine.external;
     const n = ext ? ext.threads : this.engine.ready ? this.engine.threadsActive : threadsSupported ? this.engine.threads : 1;
-    // The engine itself ("Kairos 2.0.0", as the app reports it) and, on hover, whose computer.
-    $('#engine-name').textContent = ext ? (ext.provider && ext.provider.engine) || 'Kairos' : 'Kairos';
-    $('#engine-name').parentElement.title = ext ? `${ext.info.name}: the 5D Chess Lab Engine app` : '';
+    // "Kairos [NATIVE] 2.0.0": the badge right after the name, the version after it (it gives
+    // way first in a narrow column).
+    const engine = ext && ext.provider && ext.provider.engine ? ext.provider.engine : 'Kairos';
+    const ver = /^(.*?)\s+(v?\d[\w.-]*)$/.exec(engine);
+    $('#engine-name').textContent = ver ? ver[1] : engine;
+    $('#engine-name').parentElement.title = ext ? `${engine} · ${ext.info.name}: the 5D Chess Lab Engine app` : '';
     $('#engine-tech').classList.toggle('hidden', !ext);
     $('#engine-tech').classList.toggle('off', !!ext && !ext.online);
     $('#engine-tech').title = ext ? (ext.online ? 'Running natively on your computer (5D Chess Lab Engine)' : 'The desktop app is not running') : '';
     // The desktop engine's badge says enough there; its threads are in the tooltip.
-    $('#engine-where').textContent = ext ? '' : `· ${n} thread${n > 1 ? 's' : ''}`;
+    $('#engine-where').textContent = ext ? (ver ? ver[2] : '') : `· ${n} thread${n > 1 ? 's' : ''}`;
     if (ext) $('#engine-name').parentElement.title += ` (${n} thread${n > 1 ? 's' : ''})`;
     const info = this.cache.get(this.cur);
     const s = this.searching;
@@ -874,14 +877,18 @@ export class Analysis {
     let stats;
     if (this.engineOn && this.suppressed) stats = 'Paused while your game against Kairos runs (E to start)';
     else if (this.engineOn && this.reviewRunning()) stats = 'Paused during the game review';
-    else if (!this.engineOn) stats = score && !info ? 'Recorded eval · analysis off (E)' : 'Off · press E to analyse';
+    else if (!this.engineOn) stats = score && !info ? 'Recorded eval · analysis off (E)' : 'Off · press E';
     else if (this.view && ['checkmate', 'stalemate', 'exiled-white', 'exiled-black'].includes(this.view.status)) stats = 'Game over';
     else if (ext && !ext.online) stats = 'Waiting for the desktop app';
     else if (!info) stats = running ? 'Starting…' : 'Waiting';
+    else stats = null;
+    if (stats != null) $('#engine-stats').textContent = stats;
     else {
-      stats = `Depth ${info.depth}/${this.targetDepth()}` + (info.nps ? ` · ${fmtNodes(info.nps)} nodes/s` : '');
+      // "nodes/s" becomes "n/s" in a narrow column (app.css), so the speed is never cut off.
+      $('#engine-stats').replaceChildren(`Depth ${info.depth}/${this.targetDepth()}`, ...(info.nps
+        ? [` · ${fmtNodes(info.nps)} `, el('span', { class: 'u-long', text: 'nodes/s' }), el('span', { class: 'u-short', text: 'n/s', title: 'nodes per second' })]
+        : []));
     }
-    $('#engine-stats').textContent = stats;
     $('#engine-progress').style.width = this.engineOn && info ? `${Math.min(100, (info.depth / this.targetDepth()) * 100)}%` : '0%';
     $('#engine-deeper').classList.toggle('hidden', !this.engineOn || this.targetDepth() >= MAX_DEPTH);
     // Eval bar.
