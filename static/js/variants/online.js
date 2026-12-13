@@ -26,7 +26,7 @@ export class OnlineVariants {
     this.lobbyOff = live('variant-lobby', { table: 'variant_games', onSync: load, onChange: () => { clearTimeout(t); t = setTimeout(load, 300); } });
     return el('section', { class: 'vr-online panel' },
       el('h2', { text: 'Play online' }),
-      el('p', { class: 'muted', text: 'Create an online game from a variant above, or join an open room. Each player plays their own seat from their own device.' }),
+      el('p', { class: 'muted', text: 'Open rooms and games being played. Join a room, or create one with Play online on a variant above (rooms show in the home lobby too).' }),
       this.lobbyEl);
   }
 
@@ -65,48 +65,6 @@ export class OnlineVariants {
     } catch (e) { report(e); return false; }
     if (location.hash !== `#/variants/online/${id}`) location.hash = `#/variants/online/${id}`;
     return true;
-  }
-
-  /** The options of a new online game: mode, clock, seat, private. */
-  async setupOnline(v) {
-    const prev = store('variantOnlineSetup') || {};
-    const modes = v.meta.modes || null;
-    const mode = modes ? el('select', { class: 'input' }, modes.map((m) => el('option', { value: m.id, text: m.name, selected: prev.mode === m.id }))) : null;
-    const minutes = el('select', { class: 'input' }, ['none', 1, 3, 5, 10, 15, 30, 60].map((x) => el('option', { value: x, text: x === 'none' ? 'Unlimited' : `${x} min`, selected: String(prev.minutes ?? 10) === String(x) })));
-    const inc = el('select', { class: 'input' }, [0, 2, 5, 10, 20, 30].map((x) => el('option', { value: x, text: `+${x} s`, selected: String(prev.inc ?? 5) === String(x) })));
-    const seat = el('select', { class: 'input' }, v.ruleset.seats.map((s, i) => el('option', { value: i, text: s.name, selected: i === 0 })));
-    const priv = el('input', { type: 'checkbox', checked: !!prev.private });
-    // Two players: any of the site's start positions this variant can be played from.
-    const starts = v.ruleset.seats.length === 2 ? await this.deps.startPositions(v) : [];
-    let startName = (prev.start && prev.start[v.id]) || 'Standard';
-    if (!starts.some((p) => p.name === startName)) startName = 'Standard';
-    const pickerRoot = el('div', { class: 'variant-selector vr-start' });
-    if (starts.length > 1) new this.deps.VariantPicker(pickerRoot, { variants: starts, value: startName, onChange: (name) => { startName = name; } });
-    const dlg = el('dialog', { class: 'modal vr-setup' },
-      el('form', { method: 'dialog', class: 'modal-body' },
-        el('h2', { class: 'panel-title', text: `${v.meta.name} online` }),
-        starts.length > 1 ? el('div', { class: 'vr-field' }, el('span', { class: 'vr-label', text: 'Start position' }), pickerRoot) : null,
-        mode ? el('div', { class: 'vr-field' }, el('span', { class: 'vr-label', text: 'Mode' }), mode) : null,
-        el('div', { class: 'vr-field' }, el('span', { class: 'vr-label', text: 'Clock (per player)' }), el('div', { class: 'vr-row' }, minutes, inc)),
-        el('div', { class: 'vr-field' }, el('span', { class: 'vr-label', text: 'Your seat' }), seat),
-        el('label', { class: 'vr-row' }, priv, el('span', { text: 'Private (only players with the link can join)' })),
-        el('div', { class: 'modal-actions' },
-          el('button', { class: 'btn', value: 'cancel', type: 'submit', text: 'Cancel' }),
-          el('button', { class: 'btn primary', value: 'go', type: 'submit', text: 'Create' }))));
-    document.body.append(dlg);
-    dlg.addEventListener('close', async () => {
-      dlg.remove();
-      if (dlg.returnValue !== 'go') return;
-      store('variantOnlineSetup', { mode: mode ? mode.value : prev.mode, minutes: minutes.value, inc: inc.value, private: priv.checked, start: { ...(prev.start || {}), [v.id]: startName } });
-      const sp = starts.find((p) => p.name === startName);
-      const start = sp && sp.name !== 'Standard' ? { name: sp.name, text: sp.position } : undefined;
-      const base = minutes.value === 'none' ? null : Number(minutes.value) * 60000;
-      try {
-        const r = await edge('variant_create', { variant: v.id, mode: mode ? mode.value : undefined, base_ms: base, inc_ms: base ? Number(inc.value) * 1000 : 0, private: priv.checked, seat: Number(seat.value), start });
-        location.hash = `#/variants/online/${r.id}`;
-      } catch (e) { report(e); }
-    });
-    dlg.showModal();
   }
 
   async openOnline(id) {
@@ -450,8 +408,19 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
           el('span', { class: 'vr-room-player' + (taken ? '' : ' muted'), text: taken ? (r.names[i] || 'Guest') + (me ? ' (you)' : '') : 'Open' }),
           taken ? null : el('button', { class: 'btn sm', type: 'button', text: o.seat >= 0 ? 'Move here' : 'Sit here', onclick: () => this.page.onlinePlay.join(r.id, i).then((ok) => ok && this.refresh()) }));
       });
+      const mode = this.v.meta.modes ? this.v.meta.modes.find((m) => m.id === r.mode) : null;
+      const taken = r.players.filter((x) => x != null).length;
+      const facts = [
+        ['Start', r.start ? r.start.name.replace(/^Standard - /, '') : 'Standard'],
+        mode ? ['Mode', mode.name] : null,
+        ['Clock', r.base_ms ? `${r.base_ms / 60000} min + ${r.inc_ms / 1000} s per player` : 'Unlimited'],
+        ['Game', 'Casual'],
+        ['Room', r.private ? 'Private: only people with the link' : 'Open: listed in the lobby'],
+      ].filter(Boolean);
       this.dom.room.replaceChildren(
-        el('div', { class: 'vr-room-head' }, el('b', { text: this.v.meta.name }), el('span', { class: 'muted', text: r.private ? 'Private room: share the link' : 'Open room: in the lobby' })),
+        el('div', { class: 'vr-room-head' }, el('b', { text: this.v.meta.name }),
+          el('span', { class: 'muted', text: `Waiting for players: ${taken} of ${seats.length}` })),
+        el('dl', { class: 'vr-room-facts' }, facts.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])),
         ...rows,
         el('div', { class: 'vr-room-actions' },
           el('button', { class: 'btn sm', type: 'button', text: 'Copy link', onclick: () => navigator.clipboard.writeText(location.href).then(() => toast('Link copied'), () => toast(location.href)) }),

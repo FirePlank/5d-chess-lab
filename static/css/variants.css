@@ -127,3 +127,23 @@
 
 /* Links that are buttons: no underline. */
 a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, .vr-resume:hover { text-decoration: none; }
+
+/* The site's game dialog (setup.js): the Rules chips and, for 4 players, the seat buttons. */
+.rules-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.rules-chip { padding: 6px 12px; border-radius: 16px; border: 1px solid var(--border); background: var(--inset); color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; }
+.rules-chip:hover { border-color: var(--border-strong); color: var(--strong); }
+.rules-chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--strong); }
+
+/* Variant rooms in the home lobby. */
+.seek-row.variant-room .seek-variant b { color: var(--strong); font-weight: 600; }
+.seek-seats { display: inline-flex; gap: 3px; margin-left: 6px; vertical-align: -1px; }
+.seek-seats i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid; display: inline-block; }
+
+/* The analysis board's tools (start position, mode, whose view). */
+.vr-tools { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3); border-bottom: 1px solid var(--border); }
+.vr-tools .seg { margin: 0; flex-wrap: wrap; }
+.vr-card-actions .vr-rules-btn { padding: 0 10px; }
+.vr-room-facts { display: grid; grid-template-columns: auto 1fr; gap: 3px var(--s3); margin: 0 0 var(--s2); font-size: 13px; }
+.vr-room-facts dt { color: var(--muted); }
+.vr-room-facts dd { margin: 0; color: var(--strong); }
+.seat-king { display: block; width: 36px; height: 36px; background: var(--c); -webkit-mask: url(../pieces/king-white.svg) center / contain no-repeat; mask: url(../pieces/king-white.svg) center / contain no-repeat; }

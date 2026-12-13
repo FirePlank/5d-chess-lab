@@ -37,7 +37,7 @@ static/js/variants/
   fog/ruleset.js       Fog of war 5D
   registry.js          the list: id, module path, badges
   board.js             the multiverse canvas for any ruleset
-  page.js              #/variants: the list, the hot-seat game table, saved games
+  page.js              #/variants: the list, the analysis board, the game table, saved games
 static/css/variants.css
 tests/four.mjs, tests/variants-*.mjs
 ```
@@ -103,13 +103,20 @@ offered yet. A record keeps `start: {name, text}`, so it replays without the Kai
   pieces from the site's set (tinted to the seat colour for more than two players), grey for
   eliminated seats, the duck, drifting fog (a noise texture in two layers) from `visibility`, blindfold, arrows for travels, check (red)
   and threat (orange) glows, rotation per seat. It knows nothing about any particular variant.
-- **`page.js`** has the list (cards with Play and a Rules button), the rules modal (shown the first
-  time a variant is played, and from the "?" in the game header), the setup dialog (start
-  position, names, clocks) and the game table: hot-seat turns, the action bar (Undo, Clear, Submit, the reason
-  Submit is not allowed yet), placements, Fischer clocks per seat, resign/draw/claim, a curtain
-  between turns for hidden-information variants, the hand and drops, the move list, stepping through history, and
-  records saved in the browser (the current game survives a reload; finished games are listed on
-  the Variants page and replay in the same table).
+- **`page.js`** has the list (cards with Play online, Analysis board and the rules "?"), the rules
+  modal (shown the first time a variant is played, and from the "?" in the game header), the
+  analysis board (#/variants/<id>: both sides move, no clocks and no engine; the start position,
+  the mode and, with hidden information, whose view to show are in the side panel; stepping back
+  and moving plays on from there, and → brings back the turns that followed) and the game table
+  shared with online play: the action bar (Undo, Clear, Submit, the reason Submit is not allowed
+  yet), placements, the hand and drops, Fischer clocks per seat, resign/draw/claim, the move list
+  and stepping through history.
+- **Online games are created like any game**: the site's game dialog (`setup.js`, "Create online
+  game" and "Challenge a friend") has a Rules row (Standard, then every rule variant online), and
+  for a rule variant shows the start positions it can use, the mode, the clock (no per-timeline
+  delay), the side (a seat by colour for four players) and casual only. Rooms are listed in the
+  home lobby beside the seeks (variant, start, seats taken, clock) and on the Variants page; the
+  room page lists every detail until each seat is taken.
 
 ## 3. Records
 
@@ -152,5 +159,5 @@ out of time, or an untimed game ends as abandoned after a day without a turn), a
 ## 5. Engine support (later)
 
 A rule variant can get Kairos support when it is popular enough: the Rust core would need the
-same switches (N seats, check off, hooks for placements). Until then the Variants page says
-"Hot-seat" and saved games can be replayed and stepped through, but not analysed.
+same switches (N seats, check off, hooks for placements). Until then the
+analysis board has no engine for them.
