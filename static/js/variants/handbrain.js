@@ -16,7 +16,7 @@ import * as H from './handbrain/ruleset.js';
 import { Rules } from '../kairos.js';
 import { sounds } from '../sound.js';
 import { el, parseLan, confirmDialog } from '../util.js';
-import { edge, rpc, report } from '../net.js';
+import { edge, rpc, report, serverNow } from '../net.js';
 
 const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟', u: '♟', d: '♟', s: '♛', c: '♚' };
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -141,6 +141,8 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
 
     // ---- the server
     async onRow(row, force = false) {
+      this.lastRowAt = Date.now();
+      if (!this.engineTimer) this.engineTimer = setInterval(() => this.engineWatch(), 2000);
       await super.onRow(row, force);
       if (this.stopped) return;
       this.syncDraft();
@@ -162,7 +164,7 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
     /** Send one step: {kind: 'name' | 'move' | 'end' | 'resign', ...}. */
     async sendStep(s) {
       const o = this.online, r = o.row;
-      if (this.hbBusy && s.kind !== 'resign') return;
+      if (this.hbBusy && s.kind !== 'resign') return false;
       this.hbBusy = s.kind !== 'resign';
       const d = this.hbDraft;
       const n = d ? d.n || 0 : 0;
@@ -172,8 +174,10 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
         this.applyDraft(this.hbLocal);
         this.render();
       }
+      let ok = false;
       try {
         const res = await edge('variant_hb_step', { id: o.id, ply: r.ply, n: s.kind === 'resign' ? 0 : n, step: s });
+        ok = !!(res && res.ok);
         if (res && res.error) {
           this.hbLocal = null;
           if (res.error === 'illegal') toast(res.message || 'That step is not possible', { error: true });
@@ -182,6 +186,7 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
       } catch (e) { this.hbLocal = null; report(e); }
       this.hbBusy = false;
       this.refresh();
+      return ok;
     }
 
     resign() {
@@ -288,54 +293,127 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
       return this.kr.call({ cmd: 'view', node: this.krNodes[this.krNodes.length - 1] }).view.position;
     }
 
-    /** One search on the site's engine: its best action's LAN, or null. */
-    search(args) {
+    /**
+     * One search on the site's engine: its best action's LAN, or null. Never hangs: a search
+     * another one took the engine from, or one that never answers, gives null after `maxMs`.
+     */
+    search(args, maxMs) {
       const engine = this.app.engine;
       return new Promise((resolve) => {
-        let id = null;
-        const off = engine.on((m) => {
-          if (id == null || m.id !== id || (m.type !== 'done' && m.type !== 'error')) return;
+        let id = null, finished = false, off = () => {}, timer = 0;
+        const finish = (v) => {
+          if (finished) return;
+          finished = true;
           off();
-          resolve(m.type === 'done' ? m.bestmove : null);
+          clearTimeout(timer);
+          resolve(v);
+        };
+        off = engine.on((m) => {
+          if (id == null || m.id !== id || (m.type !== 'done' && m.type !== 'error')) return;
+          finish(m.type === 'done' ? m.bestmove : null);
         });
-        engine.search(args).catch(() => { off(); resolve(null); });
+        timer = setTimeout(() => { if (engine.reqId === id) engine.stop(); finish(null); }, maxMs);
+        engine.search(args).then((rid) => { if (rid !== id || engine.reqId !== id) finish(null); }, () => finish(null));
         id = engine.reqId; // taken when the call starts (Engine.search's first line)
       });
+    }
+
+    /**
+     * The clock Kairos sees for one step, scaled by `share` (the brain 0.2, the hand 0.9): the
+     * team's time left, its increment, and what is left of this turn's delay (free time; the
+     * engine's time manager spends nearly all of a delay). Untimed: a fixed time.
+     */
+    engineLimits(side, share) {
+      const r = this.online.row;
+      if (!r.base_ms) {
+        const ms = Math.round(2500 * share);
+        return { limits: { movetime: ms }, maxMs: ms + 5000 };
+      }
+      const left = Math.max(0, this.clockOf(side));
+      let delay = r.turn_delay_ms ?? r.delay_ms ?? 0;
+      if (r.ticking) delay = Math.max(0, delay - Math.max(0, serverNow() - Date.parse(r.turn_started_at)));
+      const limits = {
+        movetime: null,
+        timeLeft: Math.max(50, Math.round(left * share)),
+        increment: Math.round((r.inc_ms || 0) * share),
+        delay: Math.round(delay * share),
+        delayPerTimeline: 0,
+      };
+      return { limits, maxMs: Math.round((left + delay) * share) + 4000 };
+    }
+
+    /**
+     * The game on the standard analysis board (its moves are standard 5D chess, the engine there
+     * analyses it): the record as a 5D PGN with the teams' names.
+     */
+    async analyse() {
+      try {
+        await this.kairosPosition();
+        const names = this.constructor.names(this.v, this.online.row);
+        const headers = [['White', names[0]], ['Black', names[1]]];
+        const r = this.kr.call({ cmd: 'export', node: this.krNodes[this.krNodes.length - 1], headers });
+        location.hash = '#/analysis?uci=' + encodeURIComponent(r.pgn);
+      } catch (e) { report(e); }
+    }
+
+    /** The current engine step's key: the ply and the draft's step. */
+    engineStepKey() {
+      const d = this.hbDraft;
+      return `${this.online.row.ply}:${d ? d.n || 0 : 0}`;
     }
 
     async maybeEngine() {
       if (!this.engineActs || this.stopped) return;
       const o = this.online, r = o.row, a = this.acting;
       const d = this.hbDraft;
-      const key = `${r.ply}:${d ? d.n || 0 : 0}`;
+      const key = this.engineStepKey();
       if (this.engineKey === key) return;
       this.engineKey = key;
+      this.engineSentAt = 0;
+      this.engineThinking = true;
       const side = a.side, level = r.engines[a.seat];
       const ps = this.hbState;
       const played = d ? d.moves : [];
-      let action = [];
+      let action = null;
       try {
-        const position = await this.kairosPosition();
-        const left = r.base_ms ? this.clockOf(side) : null;
-        const movetime = left == null ? 1500 : Math.max(250, Math.min(4000, left / 30));
-        const best = await this.search({
-          position, movetime, skillLevel: level, book: false, draft: played.map(toKairos),
-          require: a.role === 'hand' ? { board: [d.name.l, (d.name.v >> 1) + 1], kind: d.name.k } : undefined,
-        });
-        action = (best || '').split(/\s+/).filter((t) => t && t !== 'submit').map(parseLan).filter(Boolean).map((m) => fromKairos(m, side));
+        // Kairos plans the rest of the turn when it searches and plays on from that plan while the
+        // turn follows it: the brain names its next move while the hand plays the moves it named;
+        // the hand plays its planned move when the brain names that piece. It searches again only
+        // when the turn went another way (the hand moved elsewhere, the brain named another piece).
+        const plan = this.hbPlan;
+        const follows = plan && plan.ply === r.ply && plan.role === a.role && played.every((m) => plan.action.some((p) => same(p, m)));
+        const planned = follows && (a.role === 'brain' || plan.action.some((m) => !played.some((p) => same(p, m))
+          && m[0] === d.name.l && m[1] === d.name.v && (R.pieceAt(ps, ...m.slice(0, 4)) || {}).k === d.name.k));
+        if (planned) {
+          action = plan.action;
+          await new Promise((res) => setTimeout(res, 300));
+        } else {
+          const position = await this.kairosPosition();
+          const { limits, maxMs } = this.engineLimits(side, a.role === 'brain' ? 0.2 : 0.9);
+          const best = await this.search({
+            position, ...limits, skillLevel: level, book: false, draft: played.map(toKairos),
+            require: a.role === 'hand' ? { board: [d.name.l, (d.name.v >> 1) + 1], kind: d.name.k } : undefined,
+          }, maxMs);
+          if (best != null) {
+            action = best.split(/\s+/).filter((t) => t && t !== 'submit').map(parseLan).filter(Boolean).map((m) => fromKairos(m, side));
+            this.hbPlan = { ply: r.ply, role: a.role, action: played.concat(action.filter((m) => !played.some((p) => same(p, m)))) };
+          }
+        }
       } catch (e) { console.warn('Kairos (Hand and Brain):', e); }
+      this.engineThinking = false;
       if (this.stopped || this.engineKey !== key || !this.engineActs) return;
-      const rest = action.filter((m) => !played.some((p) => same(p, m)));
+      const rest = (action || []).filter((m) => !played.some((p) => same(p, m)));
       let step = null;
       if (a.role === 'hand') {
         const n = d.name;
         const m = rest.find((x) => x[0] === n.l && x[1] === n.v);
         const ok = m && H.handMoves(ps, side, n, [m[2], m[3]]).some((x) => same(R.stepRecord(x), m));
-        const pick = ok ? m : (H.handMoves(ps, side, n)[0] && R.stepRecord(H.handMoves(ps, side, n)[0]));
+        const first = H.handMoves(ps, side, n)[0];
+        const pick = ok ? m : (first && R.stepRecord(first));
         if (pick) step = { kind: 'move', move: pick };
       } else {
         const ph = this.turnPhase;
-        if (!rest.length && ph === 'choose') step = { kind: 'end' };
+        if (action && !rest.length && ph === 'choose') step = { kind: 'end' };
         else {
           // Name the next move of its action: a board that must move first.
           const must = new Set(H.ownBoards(ps, side).filter((b) => b.must).map((b) => `${b.l},${b.v}`));
@@ -351,11 +429,45 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
           }
         }
       }
-      if (!step) return;
+      if (!step) { this.engineRetry(key); return; }
       // A moment to see it coming.
-      await new Promise((res) => setTimeout(res, 350));
+      await new Promise((res) => setTimeout(res, 250));
       if (this.stopped || this.engineKey !== key) return;
-      this.sendStep(step);
+      this.engineSentAt = Date.now();
+      const sent = await this.sendStep(step);
+      if (!sent && this.engineKey === key) this.engineRetry(key);
+    }
+
+    /** Try this step again soon (a send that failed or was refused), a few times. */
+    engineRetry(key) {
+      this.engineTries = this.engineTriesKey === key ? (this.engineTries || 0) + 1 : 1;
+      this.engineTriesKey = key;
+      if (this.engineTries > 5) return;
+      setTimeout(() => {
+        if (this.stopped || this.engineKey !== key) return;
+        this.engineKey = null;
+        this.refresh();
+      }, 600 * this.engineTries);
+    }
+
+    /**
+     * Every few seconds, while Kairos plays on this page: read the game again if nothing came for a
+     * while (a missed update would leave its turn waiting), and start a step nobody started.
+     */
+    engineWatch() {
+      if (this.stopped || this.online.row.status !== 'playing') return;
+      const r = this.online.row;
+      const mine = this.me;
+      if (!mine || !(r.engines || []).some((lv, i) => lv != null && (i >> 1) === mine.side)) return;
+      if (Date.now() - (this.lastRowAt || 0) > 8000) { this.lastRowAt = Date.now(); this.refresh(); return; }
+      if (!this.engineActs || this.engineThinking || this.hbBusy) return;
+      if (this.engineKey !== this.engineStepKey()) { this.maybeEngine(); return; }
+      // Sent, but the game hasn't moved on: read it again and take the step anew if it is still ours.
+      if (this.engineSentAt && Date.now() - this.engineSentAt > 6000) {
+        this.engineSentAt = 0;
+        this.engineKey = null;
+        this.refresh();
+      }
     }
 
     // ---- the panel
@@ -483,7 +595,7 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
       const ready = roles.every((_, i) => filled(i)) && [0, 1].every((side) => r.players[side * 2] != null || r.players[side * 2 + 1] != null);
       const facts = [
         ['Start', r.start ? r.start.name.replace(/^Standard - /, '') : 'Standard'],
-        ['Clock', r.base_ms ? `${r.base_ms / 60000} min + ${r.inc_ms / 1000} s per team${r.delay_ms ? `, ${r.delay_ms / 1000} s delay` : ''}` : 'Unlimited'],
+        ['Clock', r.base_ms ? `${r.base_ms / 60000} min + ${r.inc_ms / 1000} s per team${r.delay_ms ? `, ${r.delay_ms / 1000} s delay${r.tl_delay ? ' per active timeline' : ''}` : ''}` : 'Unlimited'],
         ['Game', 'Casual'],
         ['Room', r.private ? 'Private: only people with the link' : 'Open: listed in the lobby'],
       ];
@@ -521,7 +633,8 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
 
     stop() {
       super.stop();
-      if (this.engineKey) this.app.engine.stop();
+      clearInterval(this.engineTimer);
+      if (this.engineThinking) this.app.engine.stop();
     }
   };
 }

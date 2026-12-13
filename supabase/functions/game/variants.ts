@@ -44,6 +44,11 @@ export interface VariantDb {
 /** The last position of a few games, by id (a worker often takes a game's next turn too). */
 const CACHE = new Map<string, { ply: number; st: any }>();
 const CACHE_MAX = 64;
+/** The timelines active in a position: the next turn's delay is the room's delay for each (5D's). */
+function activeCount(st: any): number {
+  return [...st.lines.keys()].filter((l: number) => R.isActive(st, l)).length;
+}
+
 function remember(id: string, ply: number, st: any) {
   CACHE.delete(id);
   CACHE.set(id, { ply, st });
@@ -174,7 +179,7 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
         p_token: token, p_id: g.id, p_ply: g.ply, p_turn: t, p_next: next.over ? null : R.toMove(next),
         p_result: resultOf(next), p_flags: next.over ? [] : flagsFrom(next),
         ...(Number.isFinite(think) && think >= 0 && think < 86_400_000 ? { p_think_ms: Math.round(think) } : {}),
-        p_received_at: receivedAt,
+        p_received_at: receivedAt, p_active: activeCount(next),
       });
       if (r && r.ok) remember(g.id, r.ply, next);
       return r;
@@ -228,7 +233,7 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
       const out = await db.rpc('variant_hb_step', {
         p_token: token, p_id: g.id, p_ply: g.ply, p_n: n, p_draft: null, p_turn: r.turn,
         p_next: next.over ? null : R.toMove(next), p_result: resultOf(next), p_flags: next.over ? [] : flagsFrom(next),
-        p_received_at: receivedAt,
+        p_received_at: receivedAt, p_active: activeCount(next),
       });
       if (out && out.ok) remember(g.id, out.ply, next);
       return out;

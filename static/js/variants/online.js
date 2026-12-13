@@ -55,7 +55,7 @@ export class OnlineVariants {
       return el('div', { class: 'vr-room-row' + (open ? '' : ' playing') },
         el('span', { class: 'vr-saved-name', text: name + (mode ? ` · ${mode.name}` : '') + (r.start ? ` · ${r.start.replace(/^Standard - /, '')}` : '') }),
         el('span', { class: 'vr-room-seats' }, seats.map((s, i) => el('i', { class: 'vr-dot' + (r.taken[i] ? '' : ' free'), style: `background:${r.taken[i] ? s.color : 'transparent'}; border-color:${s.color}`, title: `${s.name}: ${r.engines && r.engines[i] ? `Kairos · Level ${r.engines[i]}` : r.taken[i] ? (r.names[i] || 'Anonymous') : 'open'}` }))),
-        el('span', { class: 'muted', text: r.base_ms ? `${r.base_ms / 60000}+${r.inc_ms / 1000}${r.delay_ms ? ` d${r.delay_ms / 1000}` : ''}` : 'Unlimited' }),
+        el('span', { class: 'muted', text: r.base_ms ? `${r.base_ms / 60000}+${r.inc_ms / 1000}${r.delay_ms ? (r.tl_delay ? ` tl${r.delay_ms / 1000}` : ` d${r.delay_ms / 1000}`) : ''}` : 'Unlimited' }),
         el('span', { class: 'muted', text: open ? `${taken}/${r.seats} players` : `playing · turn ${r.ply}` }),
         open ? el('button', { class: 'btn sm primary', type: 'button', text: 'Join', onclick: () => this.join(r.id) })
           : el('a', { class: 'btn sm', href: `#/variants/online/${r.id}`, text: 'Watch' }));
@@ -179,7 +179,7 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       return {
         variant: row.variant, mode: row.mode, online: row.id, start: row.start || null,
         names: this.names(v, row),
-        tc: row.base_ms ? { base: row.base_ms, inc: row.inc_ms, delay: row.delay_ms || 0 } : null,
+        tc: row.base_ms ? (row.tl_delay ? { base: row.base_ms, inc: row.inc_ms, delay: 0, delayPerTimeline: row.delay_ms || 0 } : { base: row.base_ms, inc: row.inc_ms, delay: row.delay_ms || 0 }) : null,
         turns: (view && view.turns ? view.turns : row.turns || []).slice(),
         clocks: row.clocks ? row.clocks.map(Number) : null,
         view: view && view.view ? view.view : null,
@@ -493,7 +493,7 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       const r = this.online.row;
       if (!r.clocks) return null;
       let ms = Number(r.clocks[s]);
-      if (r.status === 'playing' && r.ticking && r.to_move === s) ms -= Math.max(0, serverNow() - Date.parse(r.turn_started_at) - (r.delay_ms || 0));
+      if (r.status === 'playing' && r.ticking && r.to_move === s) ms -= Math.max(0, serverNow() - Date.parse(r.turn_started_at) - (r.turn_delay_ms ?? r.delay_ms ?? 0));
       return ms;
     }
     chargeClock() {}
@@ -598,7 +598,7 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       const facts = [
         ['Start', r.start ? r.start.name.replace(/^Standard - /, '') : 'Standard'],
         mode ? ['Mode', mode.name] : null,
-        ['Clock', r.base_ms ? `${r.base_ms / 60000} min + ${r.inc_ms / 1000} s per player${r.delay_ms ? `, ${r.delay_ms / 1000} s delay` : ''}` : 'Unlimited'],
+        ['Clock', r.base_ms ? `${r.base_ms / 60000} min + ${r.inc_ms / 1000} s per player${r.delay_ms ? `, ${r.delay_ms / 1000} s delay${r.tl_delay ? ' per active timeline' : ''}` : ''}` : 'Unlimited'],
         ['Game', 'Casual'],
         ['Room', r.private ? 'Private: only people with the link' : 'Open: listed in the lobby'],
       ].filter(Boolean);
