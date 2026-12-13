@@ -672,7 +672,7 @@ class Table {
     const playing = this.live && !this.over && !viewing;
     d.title.replaceChildren(...[this.analysis ? el('span', { class: 'muted', text: 'Analysis · ' }) : null, el('b', { text: this.v.meta.name }), el('span', { class: 'muted', text: this.v.meta.modes ? ' · ' + this.v.meta.modes.find((m) => m.id === this.rec.mode).name : '' }),
       this.rec.start ? el('span', { class: 'muted', text: ' · ' + this.rec.start.name }) : null,
-      this.rec.tc ? el('span', { class: 'muted', text: ` · ${this.rec.tc.base / 60000}+${this.rec.tc.inc / 1000}${this.rec.tc.delay ? ` d${this.rec.tc.delay / 1000}` : ''}` }) : null,
+      this.rec.tc ? el('span', { class: 'muted', text: ` · ${this.rec.tc.base / 60000}+${this.rec.tc.inc / 1000}${this.rec.tc.delay ? ` d${this.rec.tc.delay / 1000}` : ''}${this.rec.tc.delayPerTimeline ? ` · ${this.rec.tc.delayPerTimeline / 1000}s/TL` : ''}` }) : null,
       this.rec.blind ? el('span', { class: 'muted', text: ` · Blindfold${this.rec.peeks ? ` (${this.rec.peeks} peeks)` : ''}` }) : null,
       el('button', { class: 'vr-help', type: 'button', title: 'Rules', 'aria-label': 'Rules', text: '?', onclick: () => showRules(this.v) })].filter(Boolean));
     // Player bars, in turn order.

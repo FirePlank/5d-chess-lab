@@ -55,7 +55,7 @@ export class OnlineVariants {
       return el('div', { class: 'vr-room-row' + (open ? '' : ' playing') },
         el('span', { class: 'vr-saved-name', text: name + (mode ? ` · ${mode.name}` : '') + (r.start ? ` · ${r.start.replace(/^Standard - /, '')}` : '') }),
         el('span', { class: 'vr-room-seats' }, seats.map((s, i) => el('i', { class: 'vr-dot' + (r.taken[i] ? '' : ' free'), style: `background:${r.taken[i] ? s.color : 'transparent'}; border-color:${s.color}`, title: `${s.name}: ${r.engines && r.engines[i] ? `Kairos · Level ${r.engines[i]}` : r.taken[i] ? (r.names[i] || 'Anonymous') : 'open'}` }))),
-        el('span', { class: 'muted', text: r.base_ms ? `${r.base_ms / 60000}+${r.inc_ms / 1000}${r.delay_ms ? (r.tl_delay ? ` tl${r.delay_ms / 1000}` : ` d${r.delay_ms / 1000}`) : ''}` : 'Unlimited' }),
+        el('span', { class: 'muted', text: r.base_ms ? `${r.base_ms / 60000}+${r.inc_ms / 1000}${r.delay_ms ? (r.tl_delay ? ` · ${r.delay_ms / 1000}s/TL` : ` d${r.delay_ms / 1000}`) : ''}` : 'Unlimited' }),
         el('span', { class: 'muted', text: open ? `${taken}/${r.seats} players` : `playing · turn ${r.ply}` }),
         open ? el('button', { class: 'btn sm primary', type: 'button', text: 'Join', onclick: () => this.join(r.id) })
           : el('a', { class: 'btn sm', href: `#/variants/online/${r.id}`, text: 'Watch' }));

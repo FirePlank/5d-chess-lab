@@ -300,14 +300,17 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
     search(args, maxMs) {
       const engine = this.app.engine;
       return new Promise((resolve) => {
-        let id = null, finished = false, off = () => {}, timer = 0;
+        let id = null, finished = false, off = () => {}, timer = 0, watch = 0;
         const finish = (v) => {
           if (finished) return;
           finished = true;
           off();
           clearTimeout(timer);
+          clearInterval(watch);
           resolve(v);
         };
+        // Another search took the engine: this one's answer will never come.
+        watch = setInterval(() => { if (id != null && engine.reqId !== id) finish(null); }, 250);
         off = engine.on((m) => {
           if (id == null || m.id !== id || (m.type !== 'done' && m.type !== 'error')) return;
           finish(m.type === 'done' ? m.bestmove : null);
@@ -339,7 +342,9 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
         delay: Math.round(delay * share),
         delayPerTimeline: 0,
       };
-      return { limits, maxMs: Math.round((left + delay) * share) + 4000 };
+      // The engine spends about its share of the delay and a small part of the base; past this
+      // it has stopped answering.
+      return { limits, maxMs: Math.round((delay + left / 8) * share) + 3000 };
     }
 
     /**
@@ -389,7 +394,12 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
           await new Promise((res) => setTimeout(res, 300));
         } else {
           const position = await this.kairosPosition();
-          const { limits, maxMs } = this.engineLimits(side, a.role === 'brain' ? 0.2 : 0.9);
+          // A search mid-turn plans only what is left of it: its share shrinks with the boards
+          // still to move (the live clock already counts the time this turn has taken).
+          const left = H.ownBoards(ps, side).length;
+          if (!this.hbTurnBoards || this.hbTurnBoards.ply !== r.ply) this.hbTurnBoards = { ply: r.ply, n: played.length ? left + played.length : left };
+          const part = Math.max(0.3, Math.min(1, left / Math.max(1, this.hbTurnBoards.n)));
+          const { limits, maxMs } = this.engineLimits(side, (a.role === 'brain' ? 0.2 : 0.9) * part);
           const best = await this.search({
             position, ...limits, skillLevel: level, book: false, draft: played.map(toKairos),
             require: a.role === 'hand' ? { board: [d.name.l, (d.name.v >> 1) + 1], kind: d.name.k } : undefined,
@@ -424,8 +434,11 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
           }
           if (!step && ph === 'choose') step = { kind: 'end' };
           if (!step) {
+            // No answer from the engine: a piece other than the king if there is one.
+            const pref = ['n', 'b', 'p', 'q', 'r'];
+            const rank = (k) => (pref.includes(k) ? pref.indexOf(k) : pref.length);
             const b = H.nameable(ps, side)[0];
-            if (b) step = { kind: 'name', board: [b.l, b.v], piece: b.kinds[0] };
+            if (b) step = { kind: 'name', board: [b.l, b.v], piece: b.kinds.slice().sort((x, y) => rank(x) - rank(y))[0] };
           }
         }
       }
