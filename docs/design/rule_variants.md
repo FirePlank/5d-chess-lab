@@ -164,3 +164,21 @@ out of time, or an untimed game ends as abandoned after a day without a turn), a
 A rule variant can get Kairos support when it is popular enough: the Rust core would need the
 same switches (N seats, check off, hooks for placements). Until then the
 analysis board has no engine for them.
+
+## Notation and the move list
+
+Turns are written as the standard game writes them (Kairos's short 5dpgn): `(0T3)Nf3`,
+`(0T5)Q>>xg4~ (>L-1)`, with only as much of the source square and the target board as tells
+the move apart. Four players add the seat's letter to the board: `(0T3y)Nd12`. The variants'
+marks follow lichess and chess.com: a drop `(0T4)N@e5`, the duck's square after the move that
+made its board `(0T3)e4@e5`, `#` for a king lost (mated, captured, exploded) or a won game, and
+`R`/`T` for a resignation or a flag. An Atomic capture needs no explosion note: as on lichess,
+`x` is the explosion. The list is the standard game's: a numbered row per round, a column per
+side (two players) or the round's four turns with seat dots.
+
+## Inactive timelines
+
+A king lost on an inactive timeline (captured in Fog, Duck or 4-player, exploded in Atomic) does
+not end anything yet: it waits (`st.sleeping`) and counts the moment that timeline becomes
+active. 4-player points for captures on an inactive timeline wait the same way. Otherwise a
+timeline nobody has to play would decide games.

@@ -307,7 +307,7 @@ export class Home {
       const mode = v.meta.modes ? v.meta.modes.find((m) => m.id === r.mode) : null;
       const mine = r.id === myRoom;
       const who = r.names.find(Boolean) || 'Anonymous';
-      const tc = { base_ms: r.base_ms, inc_ms: r.inc_ms, delay_ms: 0, tl_delay_ms: 0 };
+      const tc = { base_ms: r.base_ms, inc_ms: r.inc_ms, delay_ms: r.delay_ms || 0, tl_delay_ms: 0 };
       const taken = r.taken.filter(Boolean).length;
       const waits = seats.length > 2; // four players: a waiting room fills its seats
       const row = el('div', { class: 'seek-row variant-room' + (mine ? ' ours' : ''), role: 'row', tabindex: '0',

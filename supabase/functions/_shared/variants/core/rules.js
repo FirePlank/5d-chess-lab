@@ -12,7 +12,7 @@
 // Ruleset fields (see variants/four/ruleset.js for a full one):
 //   id, width, height, files ('abc...'), onBoard(x, y)?, setup() -> [{x, y, s, k}]
 //   seats: [{name, letter, color, fwd: [dx, dy], ldir, side}]  (pawn directions; branch side +1/-1)
-//   promotes(seat, x, y), castling, check: 'next' | 'none', stalemate: 'draw' | 'out' | 'win',
+//   promotes(seat, x, y, mode), castling, check: 'next' | 'none', stalemate: 'draw' | 'out' | 'win',
 //   enPassant (on the same board, 2-player 5D's rule), pawnTimelineDouble (an unmoved pawn may
 //   step two timelines, through an empty square, as in 2-player 5D),
 //   teams: [team per seat] | null (used in mode 'teams'), scoring: bool (FFA points)
@@ -421,7 +421,7 @@ export function applyMove(st, m) {
   const pc = src.sq[sqIndex(st, x, y)];
   const seat = pc.s;
   const moved = { ...pc, m: true };
-  if (moved.k === 'p' && st.rs.promotes(seat, x2, y2)) { moved.k = 'q'; moved.pr = true; }
+  if (moved.k === 'p' && st.rs.promotes(seat, x2, y2, st.mode)) { moved.k = 'q'; moved.pr = true; }
   const target = boardAt(st, l2, v2);
   const cap = m.ep ? target.sq[sqIndex(st, m.ep[0], m.ep[1])] : target.sq[sqIndex(st, x2, y2)];
   const created = [];
@@ -461,8 +461,9 @@ export function applyMove(st, m) {
     }
   }
   if (cap && st.rs.hooks && st.rs.hooks.onCapture) st.rs.hooks.onCapture(s1, m, created);
-  if (cap) capture(s1, seat, cap);
+  if (cap) capture(s1, seat, cap, created[created.length - 1]);
   if (st.rs.hooks && st.rs.hooks.afterMove && !s1.over) st.rs.hooks.afterMove(s1, m, created);
+  wakeLosses(s1);
   return s1;
 }
 
@@ -491,9 +492,11 @@ export function removeAt(st, l, x, y) {
 }
 
 /** `seat` lost a royal to `by` (an explosion, say): out, and the game may end. */
-export function killRoyal(st, seat, by, how = 'royal') {
+export function killRoyal(st, seat, by, how = 'royal', l = null) {
   if (!st.alive[seat] || st.over) return;
+  if (l != null && !isActive(st, l)) { sleepLoss(st, seat, by, how, l); return; }
   if (st.scoring && by != null && by !== seat) st.points[by] += VALUES.k;
+  if (st.sleeping) st.sleeping = st.sleeping.filter((d) => d.pts || d.seat !== seat); // out already
   eliminate(st, seat, how, by);
   if (st.teams) endTeams(st, by != null && by !== seat ? st.teams[by] : st.teams.find((t) => t !== st.teams[seat]), how);
   else checkLastStanding(st);
@@ -506,17 +509,45 @@ export function endGame(st, winners, reason) {
   st.events.push({ type: 'win', seats: winners, reason });
 }
 
-function capture(st, seat, cap) {
+/**
+ * A royal lost on an inactive timeline counts only once that timeline is active (the present
+ * reaches it): until then it is "sleeping" (st.sleeping), and wakeLosses ends it when it wakes.
+ * Without this an inactive timeline, which nobody has to play, would decide games.
+ */
+function sleepLoss(st, seat, by, how, l) {
+  st.sleeping = (st.sleeping || []).concat({ seat, by, how, l });
+  st.events.push({ type: 'sleeping', seat, by, how, l });
+}
+
+/** Royals lost on timelines that are active now: the players are out. */
+function wakeLosses(st) {
+  if (!st.sleeping || !st.sleeping.length) return;
+  const now = st.sleeping.filter((d) => isActive(st, d.l));
+  if (!now.length) return;
+  st.sleeping = st.sleeping.filter((d) => !isActive(st, d.l));
+  for (const d of now) {
+    if (d.pts) st.points[d.seat] += d.pts;
+    else killRoyal(st, d.seat, d.by, d.how);
+  }
+}
+
+function capture(st, seat, cap, l) {
   const live = st.alive[cap.s];
   if (cap.k === 'k') {
     if (!live) return;
+    if (!isActive(st, l)) { sleepLoss(st, cap.s, seat, 'royal', l); return; }
     if (st.scoring) st.points[seat] += VALUES.k;
     eliminate(st, cap.s, 'royal', seat);
     if (st.teams) endTeams(st, st.teams[seat], 'royal');
     else checkLastStanding(st);
     return;
   }
-  if (live && st.scoring) st.points[seat] += cap.pr ? 1 : VALUES[cap.k];
+  if (live && st.scoring) {
+    const pts = cap.pr ? 1 : VALUES[cap.k];
+    // On an inactive timeline the points wait until it is active (as a lost royal does).
+    if (isActive(st, l)) st.points[seat] += pts;
+    else st.sleeping = (st.sleeping || []).concat({ seat, pts, l });
+  }
 }
 
 /** Placements a hook asks for (e.g. the duck) before the next move or the submit. */
@@ -916,6 +947,7 @@ function checkLastStanding(st, reason = 'last') {
  */
 export function beginTurn(st, opts = {}) {
   const s1 = cloneState(st);
+  wakeLosses(s1);
   for (let guard = 0; guard < 2 * seatCount(st); guard++) {
     skipDead(s1);
     if (s1.over) return s1;
@@ -1056,19 +1088,117 @@ export function replay(rs, rec, opts = {}) {
 
 export const squareName = (st, x, y) => st.rs.files[x] + (y + 1);
 /** A timeline's name: +1, 0, -1 (or with even timelines -0 for the stored -1, +0 for 0). */
-export const lineName = (st, l) => (st.rs.even ? (l >= 0 ? '+' + l : '-' + (-l - 1)) : l > 0 ? '+' + l : String(l));
-export const boardName = (st, l, v) => `(${lineName(st, l)}T${turnOf(st, v)}${st.rs.seats[seatOf(st, v)].letter})`;
+export const lineName = (st, l) => (st.rs.even ? (l >= 0 ? '+' + l : '-' + (-l - 1)) : String(l));
+/** A board's name: (lTt) as in 5D notation, with the seat's letter when there are more than two: (0T3y). */
+export const boardName = (st, l, v) => `(${lineName(st, l)}T${turnOf(st, v)}${st.rs.seats.length > 2 ? st.rs.seats[seatOf(st, v)].letter : ''})`;
 
-/** A move in 5D notation with seat letters, e.g. (0T3y)Nd14e12, (+1T4r)Qg7>>(0T2r)g5. */
-export function moveText(st, m) {
-  if (m.place) return `@${boardName(st, m.place[0], m.place[1])}${squareName(st, m.place[2], m.place[3])}`;
-  if (m.drop) return `${boardName(st, m.to[0], m.to[1])}${m.drop.toUpperCase()}@${squareName(st, m.to[2], m.to[3])}`;
+/** How a move goes: on its board (0), travelling to a board's end (1), or branching (2). */
+function travelKind(st, m) {
+  if (m.from[0] === m.to[0] && m.from[1] === m.to[1]) return 0;
+  return lineEnd(st.lines.get(m.to[0])) === m.to[1] ? 1 : 2;
+}
+
+/**
+ * A move in 5D notation, as the standard game writes it (short 5dpgn): (0T3)Nf3, (0T5)Q>>xg4,
+ * with only as much of the source square and the target board as tells it apart from the other
+ * moves of that kind of piece from that board to that square; with the variants' marks as
+ * lichess writes them: a drop N@e5, the duck's square @e5. `full`: every move's whole source
+ * square and target board. `lone`: leave out the source board.
+ */
+export function moveText(st, m, { full = false, lone = false } = {}) {
+  const board = (l, v) => (lone ? '' : boardName(st, l, v));
+  if (m.place) return `@${board(m.place[0], m.place[1])}${squareName(st, m.place[2], m.place[3])}`;
+  if (m.drop) return `${board(m.to[0], m.to[1])}${m.drop.toUpperCase()}@${squareName(st, m.to[2], m.to[3])}`;
   const [l, v, x, y] = m.from, [l2, v2, x2, y2] = m.to;
-  const pc = boardAt(st, l, v).sq[sqIndex(st, x, y)];
-  if (m.castle) return boardName(st, l, v) + (Math.abs(m.castle.from[0] - x) + Math.abs(m.castle.from[1] - y) === 3 ? 'O-O' : 'O-O-O');
+  const b = boardAt(st, l, v), w = st.rs.width;
+  const pc = b.sq[sqIndex(st, x, y)];
+  if (m.castle) return board(l, v) + (Math.abs(m.castle.from[0] - x) + Math.abs(m.castle.from[1] - y) === 3 ? 'O-O' : 'O-O-O');
+  const kind = travelKind(st, m);
   const p = pc.k === 'p' ? '' : pc.k.toUpperCase();
+  // As the standard game's short notation (Kairos's short_core): the least of source file, rank
+  // and target board that reads back as this move alone (`>>` only branches, `x` only captures).
+  const rivals = [];
+  for (let i = 0; i < b.sq.length; i++) {
+    const q = b.sq[i];
+    if (!q || q.s !== pc.s || q.k !== pc.k) continue;
+    const ox = i % w, oy = (i - ox) / w;
+    for (const o of pieceMoves(st, l, v, ox, oy)) {
+      if (o.to[2] !== x2 || o.to[3] !== y2 || !!o.cap !== !!m.cap || travelKind(st, o) !== kind || !allowed(st, o)) continue;
+      if (ox === x && oy === y && o.to[0] === l2 && o.to[1] === v2) continue;
+      rivals.push(o);
+    }
+  }
+  let file = full, rank = full, target = full && kind > 0;
+  if (!full) {
+    const pawnFile = pc.k === 'p' && (m.cap || kind > 0);
+    for (const [f, r, tb] of [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]]) {
+      if (tb && !kind) continue;
+      const fileOn = f || pawnFile;
+      const left = rivals.filter((o) => (!fileOn || o.from[2] === x) && (!r || o.from[3] === y) && (!tb || (o.to[0] === l2 && o.to[1] === v2)));
+      file = !!fileOn; rank = !!r; target = !!tb;
+      if (!left.length) break;
+    }
+  }
+  const from = (file ? st.rs.files[x] : '') + (rank ? String(y + 1) : '');
   const x_ = m.cap ? 'x' : '';
-  if (l === l2 && v === v2) return `${boardName(st, l, v)}${p}${squareName(st, x, y)}${x_}${squareName(st, x2, y2)}`;
-  const branches = lineEnd(st.lines.get(l2)) !== v2;
-  return `${boardName(st, l, v)}${p}${squareName(st, x, y)}${branches ? '>>' : '>'}${x_}${boardName(st, l2, v2)}${squareName(st, x2, y2)}`;
+  const promo = pc.k === 'p' && st.rs.promotes(pc.s, x2, y2, st.mode) ? '=Q' : '';
+  if (!kind) return `${board(l, v)}${p}${from}${x_}${squareName(st, x2, y2)}${promo}`;
+  return `${board(l, v)}${p}${from}${kind === 2 ? '>>' : '>'}${x_}${target ? boardName(st, l2, v2) : ''}${squareName(st, x2, y2)}${promo}`;
+}
+
+/** Marks for events in a move list (as chess.com's four-player list): resign, time, claim, draw. */
+export const EVENT_MARK = { resign: 'R', flag: 'T', claim: 'C', draw: '½' };
+
+/**
+ * A recorded turn as notation, from the position `st` before it to `after`: the moves (a duck's
+ * square after its move: e4@e5), new timelines (>L1), the present moved (~), then + for check,
+ * # for a king lost (mate, capture, explosion) or a won game, as in 5D and lichess notation.
+ */
+export function turnText(st, t, after, opts = {}) {
+  if (t.event) return EVENT_MARK[t.event] || t.event;
+  const parts = []; // {t: the move, note: what follows it (a new timeline)}
+  let s = st, last = null;
+  // The present as the standard game keeps it through an action: the turn's, lowered by branches.
+  let present = turnOf(st, presentV(st));
+  for (const r of t.moves) {
+    let step;
+    if (r.length === 4) step = { place: r };
+    else if (r.length === 5) step = extraMovesOn(s, t.seat, r[0], r[1]).find((m) => m.drop === r[4] && m.to[2] === r[2] && m.to[3] === r[3]);
+    else step = findMove(s, t.seat, r.slice(0, 4), r.slice(4, 8));
+    if (!step) { parts.push({ t: '?', note: '' }); break; }
+    if (step.place) {
+      // The duck: its square right after the move that made its board: e4@e5.
+      const same = last && last[0] === r[0] && parts.length;
+      const text = `@${same ? '' : boardName(s, r[0], r[1])}${squareName(s, r[2], r[3])}`;
+      if (same) parts[parts.length - 1].t += text; else parts.push({ t: text, note: '' });
+      s = place(s, r);
+      continue;
+    }
+    const lines = s.lines.size;
+    const text = moveText(s, step, opts);
+    const s1 = applyMove(s, step);
+    let note = '';
+    if (s1.lines.size > lines) {
+      // ~: the present moved back (the new timeline is active and starts before it).
+      const nl = [...s1.lines.keys()].find((k) => !s.lines.has(k));
+      const t1 = turnOf(s1, lineEnd(s1.lines.get(nl)));
+      if (isActive(s1, nl) && t1 < present) { note = '~'; present = t1; }
+      note += ` (>L${lineName(s1, nl)})`;
+    }
+    // Branching moves keep their place; the rest are listed by timeline (see below).
+    parts.push({ t: text, note, l: step.drop ? step.to[0] : step.from[0], branch: s1.lines.size > lines });
+    last = step.to;
+    s = s1;
+  }
+  if (after && parts.length) {
+    const outs = after.events.slice(st.events.length).filter((e) => e.type === 'out' && e.how !== 'stalemate' && e.how !== 'resign' && e.how !== 'flag');
+    const won = after.over && !after.over.draw && after.over.winners.includes(t.seat);
+    if (outs.length || won) parts[parts.length - 1].t += '#';
+    else if (!after.over && after.rs.check !== 'none' && after.alive[toMove(after)] && inCheck(after, toMove(after))) parts[parts.length - 1].t += '+';
+  }
+  // As the standard game lists an action: the moves on one board first, by timeline (from the
+  // mover's side), then the time travels in the order played.
+  const dir = st.rs.seats[t.seat].side > 0 ? 1 : -1;
+  const still = parts.filter((p) => !p.branch).sort((a, b) => (a.l == null || b.l == null ? 0 : dir * (a.l - b.l)));
+  return still.concat(parts.filter((p) => p.branch)).map((p) => p.t + p.note).join(' ');
 }

@@ -84,7 +84,7 @@ assert.equal(crazyhouse.check, 'next');
   assert.equal(ds.filter((m) => m.drop === 'n').length, 62, 'a knight onto any empty square');
   assert.equal(ds.filter((m) => m.drop === 'p').length, 62 - 16 + 2, 'pawns: not on ranks 1 and 8 (h1, h8 hold the kings)');
   assert.ok(!ds.some((m) => m.drop === 'q'), 'only White\'s own hand');
-  assert.equal(R.moveText(c, dropOf(c, 0, 'n', at(0, 0, 'e5'))), '(0T1w)N@e5');
+  assert.equal(R.moveText(c, dropOf(c, 0, 'n', at(0, 0, 'e5'))), '(0T1)N@e5');
   c = drop(c, 0, 'n', at(0, 0, 'e5'));
   assert.equal(handStr(c, 0), 'p1 n1');
   const b1 = boardAt(c, 0, 1);

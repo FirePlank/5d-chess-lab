@@ -307,7 +307,7 @@ class Table {
     d.title = el('div', { class: 'vr-title' });
     d.bars = el('div', { class: 'vr-bars' });
     d.status = el('div', { class: 'play-status' });
-    d.moves = el('div', { class: 'vr-moves' });
+    d.moves = el('div', { class: 'moves play-moves vr-moves' });
     const ctrl = (icon, title, fn) => el('button', { class: 'ctrl', type: 'button', title, 'aria-label': title, onclick: fn }, svg(icon));
     d.nav = el('div', { class: 'controls og-nav', role: 'toolbar' },
       ctrl('i-first', 'First (Home)', () => this.go(0)), ctrl('i-prev', 'Previous (←)', () => this.step(-1)),
@@ -648,7 +648,7 @@ class Table {
     const playing = this.live && !this.over && !viewing;
     d.title.replaceChildren(...[this.analysis ? el('span', { class: 'muted', text: 'Analysis · ' }) : null, el('b', { text: this.v.meta.name }), el('span', { class: 'muted', text: this.v.meta.modes ? ' · ' + this.v.meta.modes.find((m) => m.id === this.rec.mode).name : '' }),
       this.rec.start ? el('span', { class: 'muted', text: ' · ' + this.rec.start.name }) : null,
-      this.rec.tc ? el('span', { class: 'muted', text: ` · ${this.rec.tc.base / 60000}+${this.rec.tc.inc / 1000}` }) : null,
+      this.rec.tc ? el('span', { class: 'muted', text: ` · ${this.rec.tc.base / 60000}+${this.rec.tc.inc / 1000}${this.rec.tc.delay ? ` d${this.rec.tc.delay / 1000}` : ''}` }) : null,
       this.rec.blind ? el('span', { class: 'muted', text: ` · Blindfold${this.rec.peeks ? ` (${this.rec.peeks} peeks)` : ''}` }) : null,
       el('button', { class: 'vr-help', type: 'button', title: 'Rules', 'aria-label': 'Rules', text: '?', onclick: () => showRules(this.v) })].filter(Boolean));
     // Player bars, in turn order.
@@ -691,9 +691,9 @@ class Table {
     d.online.classList.toggle('hidden', !!this.online);
     d.tools.classList.toggle('hidden', !this.analysis);
     // The action bar.
-    d.draft.classList.toggle('hidden', !playing);
+    // As the standard game's: only once the turn has a move (or, blindfolded, for the peek).
+    d.draft.classList.toggle('hidden', !playing || (!this.draft.length && !this.rec.blind));
     d.chips.replaceChildren(...this.draft.map((x) => el('span', { class: 'chip', text: x.text })));
-    if (!this.draft.length) d.chips.append(el('span', { class: 'muted', text: this.seat != null ? `${names[this.seat]}: your turn` : '' }));
     d.undo.disabled = !this.draft.length;
     d.clear.disabled = !this.draft.length;
     d.peek.classList.toggle('hidden', !this.rec.blind);
@@ -754,44 +754,38 @@ class Table {
   }
 
   renderMoves() {
-    const d = this.dom, names = this.rec.names, seats = this.rs.seats;
+    // As the standard game's list: a numbered row per round, a column per side (two players), or
+    // the round's turns one under another, each with its seat's dot (four players).
+    const d = this.dom, seats = this.rs.seats, n = seats.length;
     const rows = [];
+    let row = null, round = -1;
+    if (!this.rec.turns.length) rows.push(el('div', { class: 'moves-empty', text: 'No actions yet.' }));
+    const first = this.positions[0] ? R.toMove(this.positions[0]) : 0;
     this.rec.turns.forEach((t, i) => {
-      const before = this.positions[i];
-      const after = this.positions[i + 1];
+      const before = this.positions[i], after = this.positions[i + 1];
       let text;
-      if (t.event) text = { resign: 'resigns', flag: 'runs out of time', claim: 'claims the win', draw: 'draw agreed' }[t.event];
-      else {
-        let s = before;
-        const parts = [];
-        if (this.hidden && !this.over) {
-          const n = t.n != null ? t.n : t.moves.filter((r) => r.length === 8).length;
-          text = `${n} move${n === 1 ? '' : 's'}`;
-        }
-        else {
-          for (const r of t.moves) {
-            try {
-              const step = r.length === 4 ? { place: r } : r.length === 5 ? R.extraMovesOn(s, t.seat, r[0], r[1]).find((m) => m.drop === r[4] && m.to[2] === r[2] && m.to[3] === r[3]) : R.findMove(s, t.seat, r.slice(0, 4), r.slice(4, 8));
-              parts.push(R.moveText(s, step));
-              s = r.length === 4 ? R.place(s, r) : R.applyMove(s, step);
-            } catch (e) { parts.push('?'); }
-          }
-          text = parts.join(' ');
-        }
+      if (this.hidden && !this.over && !t.event) {
+        const k = t.n != null ? t.n : t.moves.filter((r) => r.length === 8).length;
+        text = `${k} move${k === 1 ? '' : 's'}`;
+      } else {
+        try { text = R.turnText(before, t, after); } catch (e) { text = '?'; }
       }
-      const row = el('button', { class: 'vr-turn' + (this.viewAt === i + 1 || (this.viewAt == null && i === this.rec.turns.length - 1) ? ' cur' : ''), type: 'button', onclick: () => this.go(i + 1) },
-        el('i', { class: 'vr-dot', style: `background:${seats[t.seat].color}` }),
-        el('span', { class: 'vr-turn-n', text: `${names[t.seat]}` }),
-        el('span', { class: 'vr-turn-moves', text }));
-      rows.push(row);
-      if (after) for (const e of after.events.slice(before.events.length)) {
-        if (e.type === 'explosion') rows.push(el('div', { class: 'vr-event', text: `Explosion on ${R.boardName(after, e.l, e.v)} ${R.squareName(after, e.x, e.y)}` }));
-        if (e.type === 'out') rows.push(el('div', { class: 'vr-event', text: `${names[e.seat]} is out (${e.how})${e.by != null ? ` · ${names[e.by]}` : ''}` }));
-        if (e.type === 'multicheck') rows.push(el('div', { class: 'vr-event', text: `${names[e.seat]} attacks ${e.n} kings: +${e.n === 2 ? 5 : 20}` }));
+      // The round: by the first seat's turns (a seat that is out has none).
+      if (!row || t.seat <= this.rec.turns[i - 1].seat || (n === 2 && t.seat === first)) {
+        round++;
+        row = el('div', { class: 'mv-row' + (n > 2 ? ' vr-row4' : '') }, el('div', { class: 'mv-num', text: `${round + 1}.` }));
+        rows.push(row);
+        if (n === 2 && t.seat !== first) row.append(el('div', { class: 'mv empty', text: '…' }));
+        if (n > 2) row.append(el('div', { class: 'vr-cell' }));
       }
+      const cur = this.viewAt === i + 1 || (this.viewAt == null && i === this.rec.turns.length - 1);
+      const mv = el('div', { class: 'mv' + (cur ? ' cur' : '') + (this.hidden && !this.over ? ' vr-hidden' : ''), title: this.rec.names[t.seat], onclick: () => this.go(i + 1) },
+        n > 2 ? el('i', { class: 'vr-dot', style: `background:${seats[t.seat].color}` }) : null, text);
+      (n > 2 ? row.lastChild : row).append(mv);
     });
     d.moves.replaceChildren(...rows);
-    if (this.viewAt == null) d.moves.scrollTop = d.moves.scrollHeight;
+    const cur = d.moves.querySelector('.cur');
+    if (cur) cur.scrollIntoView({ block: 'nearest' });
   }
 }
 
