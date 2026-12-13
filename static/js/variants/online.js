@@ -50,7 +50,7 @@ export class OnlineVariants {
       const taken = r.taken.filter(Boolean).length;
       const open = r.status === 'open';
       return el('div', { class: 'vr-room-row' + (open ? '' : ' playing') },
-        el('span', { class: 'vr-saved-name', text: name + (mode ? ` · ${mode.name}` : '') }),
+        el('span', { class: 'vr-saved-name', text: name + (mode ? ` · ${mode.name}` : '') + (r.start ? ` · ${r.start.replace(/^Standard - /, '')}` : '') }),
         el('span', { class: 'vr-room-seats' }, seats.map((s, i) => el('i', { class: 'vr-dot' + (r.taken[i] ? '' : ' free'), style: `background:${r.taken[i] ? s.color : 'transparent'}; border-color:${s.color}`, title: `${s.name}: ${r.taken[i] ? (r.names[i] || 'Anonymous') : 'open'}` }))),
         el('span', { class: 'muted', text: r.base_ms ? `${r.base_ms / 60000}+${r.inc_ms / 1000}` : 'Unlimited' }),
         el('span', { class: 'muted', text: open ? `${taken}/${r.seats} players` : `playing · turn ${r.ply}` }),
@@ -68,7 +68,7 @@ export class OnlineVariants {
   }
 
   /** The options of a new online game: mode, clock, seat, private. */
-  setupOnline(v) {
+  async setupOnline(v) {
     const prev = store('variantOnlineSetup') || {};
     const modes = v.meta.modes || null;
     const mode = modes ? el('select', { class: 'input' }, modes.map((m) => el('option', { value: m.id, text: m.name, selected: prev.mode === m.id }))) : null;
@@ -76,12 +76,19 @@ export class OnlineVariants {
     const inc = el('select', { class: 'input' }, [0, 2, 5, 10, 20, 30].map((x) => el('option', { value: x, text: `+${x} s`, selected: String(prev.inc ?? 5) === String(x) })));
     const seat = el('select', { class: 'input' }, v.ruleset.seats.map((s, i) => el('option', { value: i, text: s.name, selected: i === 0 })));
     const priv = el('input', { type: 'checkbox', checked: !!prev.private });
+    // Two players: any of the site's start positions this variant can be played from.
+    const starts = v.ruleset.seats.length === 2 ? await this.deps.startPositions(v) : [];
+    let startName = (prev.start && prev.start[v.id]) || 'Standard';
+    if (!starts.some((p) => p.name === startName)) startName = 'Standard';
+    const pickerRoot = el('div', { class: 'variant-selector vr-start' });
+    if (starts.length > 1) new this.deps.VariantPicker(pickerRoot, { variants: starts, value: startName, onChange: (name) => { startName = name; } });
     const dlg = el('dialog', { class: 'modal vr-setup' },
       el('form', { method: 'dialog', class: 'modal-body' },
         el('h2', { class: 'panel-title', text: `${v.meta.name} online` }),
-        mode ? el('div', { class: 'vr-row' }, el('span', { text: 'Mode' }), mode) : null,
-        el('div', { class: 'vr-row' }, el('span', { text: 'Clock' }), minutes, inc),
-        el('div', { class: 'vr-row' }, el('span', { text: 'Your seat' }), seat),
+        starts.length > 1 ? el('div', { class: 'vr-field' }, el('span', { class: 'vr-label', text: 'Start position' }), pickerRoot) : null,
+        mode ? el('div', { class: 'vr-field' }, el('span', { class: 'vr-label', text: 'Mode' }), mode) : null,
+        el('div', { class: 'vr-field' }, el('span', { class: 'vr-label', text: 'Clock (per player)' }), el('div', { class: 'vr-row' }, minutes, inc)),
+        el('div', { class: 'vr-field' }, el('span', { class: 'vr-label', text: 'Your seat' }), seat),
         el('label', { class: 'vr-row' }, priv, el('span', { text: 'Private (only players with the link can join)' })),
         el('div', { class: 'modal-actions' },
           el('button', { class: 'btn', value: 'cancel', type: 'submit', text: 'Cancel' }),
@@ -90,10 +97,12 @@ export class OnlineVariants {
     dlg.addEventListener('close', async () => {
       dlg.remove();
       if (dlg.returnValue !== 'go') return;
-      store('variantOnlineSetup', { mode: mode ? mode.value : prev.mode, minutes: minutes.value, inc: inc.value, private: priv.checked });
+      store('variantOnlineSetup', { mode: mode ? mode.value : prev.mode, minutes: minutes.value, inc: inc.value, private: priv.checked, start: { ...(prev.start || {}), [v.id]: startName } });
+      const sp = starts.find((p) => p.name === startName);
+      const start = sp && sp.name !== 'Standard' ? { name: sp.name, text: sp.position } : undefined;
       const base = minutes.value === 'none' ? null : Number(minutes.value) * 60000;
       try {
-        const r = await edge('variant_create', { variant: v.id, mode: mode ? mode.value : undefined, base_ms: base, inc_ms: base ? Number(inc.value) * 1000 : 0, private: priv.checked, seat: Number(seat.value) });
+        const r = await edge('variant_create', { variant: v.id, mode: mode ? mode.value : undefined, base_ms: base, inc_ms: base ? Number(inc.value) * 1000 : 0, private: priv.checked, seat: Number(seat.value), start });
         location.hash = `#/variants/online/${r.id}`;
       } catch (e) { report(e); }
     });
@@ -162,7 +171,7 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
     /** The record of a game row (with this player's view of a hidden game). */
     static record(v, row, view) {
       return {
-        variant: row.variant, mode: row.mode, online: row.id,
+        variant: row.variant, mode: row.mode, online: row.id, start: row.start || null,
         names: OnlineTable.names(v, row),
         tc: row.base_ms ? { base: row.base_ms, inc: row.inc_ms } : null,
         turns: (view && view.turns ? view.turns : row.turns || []).slice(),
