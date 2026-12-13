@@ -20,8 +20,8 @@ const on = (st, l, v, name) => {
 };
 
 /** A custom position: `lines` maps a timeline to its boards from v = 0, each {'Kh1': 0, ...}. */
-function custom(lines) {
-  const st = R.initialState(atomic);
+function custom(lines, rs = atomic) {
+  const st = R.initialState(rs);
   st.lines = new Map();
   for (const [l, boards] of Object.entries(lines)) {
     const bs = boards.map((pieces) => {
@@ -37,6 +37,10 @@ function custom(lines) {
   return beginTurn(st);
 }
 const kings = { Ka1: 0, Kh8: 1 };
+/** The rules of games created before branching captures spared kings. */
+const old = R.rulesAt(atomic, Date.parse('2026-12-13T12:00:00Z'));
+assert.equal(old.branchSparesKings, false);
+assert.equal(R.rulesAt(atomic, Date.now()).branchSparesKings, true);
 
 // --- meta
 assert.equal(meta.id, 'atomic');
@@ -119,8 +123,12 @@ assert.equal(atomic.stalemate, 'draw');
   const adj = custom({ 0: [{ Kd4: 0, Kd5: 1, Rc1: 0, Bc5: 1 }] });
   assert.equal(findMove(adj, 0, at(0, 0, 'c1'), at(0, 0, 'c5')), null);
   // Through time: the past board's own king next to the capture square forbids the travel.
-  const t = custom({ 0: [{ Kf2: 0, Bg3: 1, Kh8: 1 }, { Kf2: 0, Kh8: 1 }, { Ka1: 0, Ng1: 0, Kh8: 1 }] });
-  assert.equal(findMove(t, 0, at(0, 2, 'g1'), at(0, 0, 'g3')), null, 'the past king would explode on the new timeline');
+  const pastOwn = { 0: [{ Kf2: 0, Bg3: 1, Kh8: 1 }, { Kf2: 0, Kh8: 1 }, { Ka1: 0, Ng1: 0, Kh8: 1 }] };
+  assert.equal(findMove(custom(pastOwn, old), 0, at(0, 2, 'g1'), at(0, 0, 'g3')), null, 'the past king would explode on the new timeline');
+  // Now a branching capture spares kings, the mover's too: legal, and its king lives.
+  const t = play(custom(pastOwn), 0, at(0, 2, 'g1'), at(0, 0, 'g3'));
+  assert.equal(on(t, 1, 1, 'f2'), 'wK', 'the own king survives the branching blast');
+  assert.equal(on(t, 1, 1, 'g3'), '', 'the capture still explodes');
 }
 
 // --- blowing up the enemy king wins
@@ -134,11 +142,25 @@ assert.equal(atomic.stalemate, 'draw');
   assert.ok(c.events.some((e) => e.type === 'out' && e.seat === 1 && e.how === 'explosion' && e.by === 0));
   assert.deepEqual(submitStatus(c, 0), { ok: true });
   // Through time: exploding the past king on a new timeline wins too.
-  let t = custom({ 0: [{ Ka1: 0, Bg3: 1, Kh3: 1 }, { Ka1: 0, Kh8: 1 }, { Ka1: 0, Ng1: 0, Kh8: 1 }] });
-  t = play(t, 0, at(0, 2, 'g1'), at(0, 0, 'g3'));
-  assert.ok(t.over);
+  const pastKing = { 0: [{ Ka1: 0, Bg3: 1, Kh3: 1 }, { Ka1: 0, Kh8: 1 }, { Ka1: 0, Ng1: 0, Kh8: 1 }] };
+  let t = play(custom(pastKing, old), 0, at(0, 2, 'g1'), at(0, 0, 'g3'));
+  assert.ok(t.over, 'old games: exploding the past king on a new timeline wins');
   assert.deepEqual(t.over.winners, [0]);
   assert.equal(on(t, 1, 1, 'h3'), '');
+  // Now the king survives a branching capture's blast; the other pieces still go.
+  t = play(custom(pastKing), 0, at(0, 2, 'g1'), at(0, 0, 'g3'));
+  assert.ok(!t.over, 'a branching capture cannot destroy a king');
+  assert.equal(on(t, 1, 1, 'h3'), 'bK');
+  assert.equal(on(t, 1, 1, 'g3'), '');
+  // Nor take one: travelling to a past board onto the king itself is not a move.
+  const onKing = custom({ 0: [{ Ka1: 0, Kg3: 1 }, { Ka1: 0, Kh8: 1 }, { Ka1: 0, Ng1: 0, Kh8: 1 }] });
+  assert.equal(findMove(onKing, 0, at(0, 2, 'g1'), at(0, 0, 'g3')), null, 'a branching move cannot capture a king');
+  assert.ok(findMove(custom({ 0: [{ Ka1: 0, Kg3: 1 }, { Ka1: 0, Kh8: 1 }, { Ka1: 0, Ng1: 0, Kh8: 1 }] }, old), 0, at(0, 2, 'g1'), at(0, 0, 'g3')), 'old games: it was');
+  // A travel onto another timeline's latest board still kills: no branch.
+  let x = custom({ 0: [{ Ka1: 0, Ng1: 0, Kh8: 1 }], 1: [{ Ka1: 0, Bg3: 1, Kh3: 1 }] });
+  x = play(x, 0, at(0, 0, 'g1'), at(1, 0, 'g3'));
+  assert.ok(x.over, 'a jump onto a latest board still blows up the king');
+  assert.deepEqual(x.over.winners, [0]);
   // Capturing the king itself also wins.
   let d = custom({ 0: [{ Ka1: 0, Qd1: 0, Kd8: 1 }] });
   d = play(d, 0, at(0, 0, 'd1'), at(0, 0, 'd8'));

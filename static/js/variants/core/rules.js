@@ -1133,7 +1133,8 @@ export function leave(st, seat, how) {
 /**
  * The ruleset a game is played under: a game keeps the rules it was created with, so its record
  * replays. 4-player games created before chess.com's check rule (rs.checkAllFrom) keep check by
- * the next player only; before own timeline counts (rs.seatLinesFrom), counts by side.
+ * the next player only; before own timeline counts (rs.seatLinesFrom), counts by side. Atomic
+ * games before rs.branchSparesFrom let branching captures kill kings.
  */
 export function rulesAt(rs, created) {
   if (created == null) return rs;
@@ -1141,6 +1142,8 @@ export function rulesAt(rs, created) {
   if (rs.check === 'all' && rs.checkAllFrom && created < Date.parse(rs.checkAllFrom)) out = { ...out, check: 'next' };
   // Free-for-all games created before each seat counted its own timelines count them by side.
   if (rs.seatLines && rs.seatLinesFrom && created < Date.parse(rs.seatLinesFrom)) out = { ...out, seatLines: false };
+  // Atomic games created before branching captures spared kings keep the old rule.
+  if (rs.branchSparesKings && rs.branchSparesFrom && created < Date.parse(rs.branchSparesFrom)) out = { ...out, branchSparesKings: false };
   return out;
 }
 

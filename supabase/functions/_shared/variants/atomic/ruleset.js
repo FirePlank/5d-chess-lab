@@ -12,6 +12,12 @@
 // A blast that reaches an enemy king wins. No check (v1): you may leave your king attacked, and
 // you win by exploding (or capturing, which explodes it too) the enemy king. Stalemate is a draw,
 // as on lichess.
+//
+// A capture that branches (lands on a past board, so starts a timeline) still explodes, but it
+// cannot destroy a king: kings survive its blast, and such a move cannot capture a king. Without
+// this a queen travelling back to the pawn beside a boxed-in king won on the spot (the defender
+// can never move on that past board): a forced win in 4 turns from the standard start. Games
+// created before rs.branchSparesFrom keep the old rule (core's rulesAt).
 
 import { classic } from '../classic/ruleset.js';
 import { boardAt, lineEnd, onBoard, sqIndex, partners, replaceLatest, killRoyal } from '../core/rules.js';
@@ -28,6 +34,9 @@ function blastSquares(st, x, y) {
 /** Whether a piece on a blast square dies: the capture square always, neighbours unless pawns. */
 const dies = (pc, centre) => !!pc && pc.s >= 0 && (centre || pc.k !== 'p');
 
+/** Whether a move lands on a board that isn't its timeline's latest (and so branches). */
+const branches = (st, m) => lineEnd(st.lines.get(m.to[0])) !== m.to[1];
+
 const mine = (st, seat, pc) => pc.s === seat || partners(st, seat, pc.s);
 
 const hooks = {
@@ -42,6 +51,8 @@ const hooks = {
     const pc = boardAt(st, l, v).sq[sqIndex(st, x, y)];
     if (pc.k === 'k') return false;
     const [l2, v2, x2, y2] = m.to;
+    // A branching capture spares kings: it can't take one, and its blast can't hurt the mover's.
+    if (st.rs.branchSparesKings && branches(st, m)) return m.cap.k !== 'k';
     const target = boardAt(st, l2, v2);
     for (const [bx, by] of blastSquares(st, x2, y2)) {
       if (bx === x2 && by === y2) continue; // the captured piece is the enemy's
@@ -60,12 +71,13 @@ const hooks = {
     const b = line.boards[line.boards.length - 1];
     const [, , x, y] = m.to;
     const seat = b.mv.seat;
+    const spare = !!st.rs.branchSparesKings && l !== m.to[0]; // a new timeline: the capture branched
     const nb = { ...b, sq: b.sq.slice(), boom: { x, y } };
     const killed = [];
     for (const [bx, by] of blastSquares(st, x, y)) {
       const i = sqIndex(st, bx, by);
       const q = nb.sq[i];
-      if (!dies(q, bx === x && by === y)) continue;
+      if (!dies(q, bx === x && by === y) || (spare && q.k === 'k')) continue;
       nb.sq[i] = null;
       if (q.k === 'k') killed.push(q.s);
     }
@@ -82,6 +94,8 @@ export const atomic = {
   id: 'atomic',
   check: 'none',
   stalemate: 'draw',
+  branchSparesKings: true,
+  branchSparesFrom: '2026-12-13T20:45:00Z',
   hooks,
 };
 export const ruleset = atomic;
@@ -97,6 +111,7 @@ export const meta = {
     'It happens only on the board the capture creates, in space: a time-travel capture explodes on the board it arrives on (often the first board of a new timeline); the board it left and all past boards are untouched.',
     'Kings cannot capture.',
     'You may not make a capture whose explosion would destroy your own king, so kings standing next to each other cannot be blown up by a capture next to both.',
+    'A capture that travels to a past board (and so starts a new timeline) still explodes, but it cannot destroy a king: kings survive its explosion, and such a move cannot capture a king. Kings can be blown up by captures on a timeline\'s latest board, including time-travel captures that arrive on one.',
     'There is no check or checkmate: you may leave your king attacked. You win by blowing up the enemy king (capturing it explodes it too), on any board of any timeline.',
     'A player with no legal move at all draws (stalemate).',
   ],
