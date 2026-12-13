@@ -39,19 +39,24 @@ export function loadModule() {
 }
 
 /**
- * A shared memory with the module's limits. The module allows up to 4 GB, but a browser reserves a
- * shared memory's whole maximum up front, and iOS WebKit (Safari and every other iOS browser)
- * refuses one that large ("Out of memory"), which left the whole site dead there. So smaller
- * maximums are tried in turn (a smaller one still fits the module's import), and the one that
- * worked is kept in `desc` for every later memory: the engine worker's and its helpers'.
+ * The most memory a rules instance (Rules: move generation and the game tree, no hash) may grow
+ * to, in 64 KB pages: 512 MB. Every page keeps its own instance (seven at startup), and a browser
+ * reserves a shared memory's whole maximum up front, so the module's own 4 GB for each is more
+ * address space than iOS gives a tab. Only the engine's search memory keeps the module's limit.
  */
-export function newMemory(desc) {
+const RULES_MAX_PAGES = 8192;
+
+/**
+ * A shared memory with the module's limits, its maximum at most `cap` pages. A browser that
+ * refuses that maximum gets the next smaller one that still holds the module's initial memory:
+ * iOS WebKit (Safari and every other iOS browser) refuses a 4 GB one ("Out of memory"), which
+ * left the whole site dead there.
+ */
+export function newMemory(desc, cap = Infinity) {
   let error = null;
-  for (const maximum of memoryMaximums(desc)) {
+  for (const maximum of memoryMaximums(desc, cap)) {
     try {
-      const memory = new WebAssembly.Memory({ initial: desc.initial, maximum, shared: true });
-      desc.maximum = maximum;
-      return memory;
+      return new WebAssembly.Memory({ initial: desc.initial, maximum, shared: true });
     } catch (e) {
       error = e;
     }
@@ -59,10 +64,12 @@ export function newMemory(desc) {
   throw new Error('This browser cannot give the Kairos core shared WebAssembly memory here: ' + error.message);
 }
 
-/** The maximums to try, in 64 KB pages: the module's own, then 2 GB, 1 GB, 512 MB and 256 MB. */
-export function memoryMaximums(desc) {
-  const own = desc.maximum ?? 65536;
-  return [own, ...[32768, 16384, 8192, 4096].filter((m) => m < own && m >= desc.initial)];
+/** The maximums to try, in 64 KB pages: the module's own (at most `cap`), then halves of it. */
+function memoryMaximums(desc, cap) {
+  const top = Math.min(desc.maximum ?? 65536, cap);
+  const out = [top];
+  for (let m = top >> 1; m >= desc.initial && out.length < 6; m >>= 1) out.push(m);
+  return out;
 }
 
 /** Threads the browser can use: workers can share memory only when cross-origin isolated. */
@@ -82,7 +89,7 @@ export class Rules {
   static async create() {
     const r = new Rules();
     r.core = await loadModule();
-    r.inst = await instantiate(r.core.module, { memory: newMemory(r.core.memory) });
+    r.inst = await instantiate(r.core.module, { memory: newMemory(r.core.memory, RULES_MAX_PAGES) });
     return r;
   }
   raw(req) {
@@ -101,7 +108,7 @@ export class Rules {
     return r;
   }
   async reset() {
-    this.inst = await instantiate(this.core.module, { memory: newMemory(this.core.memory) });
+    this.inst = await instantiate(this.core.module, { memory: newMemory(this.core.memory, RULES_MAX_PAGES) });
     this.broken = false;
   }
 }

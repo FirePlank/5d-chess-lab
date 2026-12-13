@@ -35,12 +35,13 @@ async function threadPool(n, module, memory, clock) {
 }
 
 /**
- * A shared memory with the limits that worked on the page (kairos.js's newMemory), or a smaller
- * maximum if this worker can't reserve that much (iOS WebKit refuses large shared memories).
+ * The search's shared memory: the module's limits, or a smaller maximum if the browser won't
+ * reserve that much (iOS WebKit refuses 4 GB; see kairos.js's newMemory).
  */
 function sharedMemory(desc) {
   const own = desc.maximum ?? 65536;
-  const maximums = [own, ...[32768, 16384, 8192, 4096].filter((m) => m < own && m >= desc.initial)];
+  const maximums = [own];
+  for (let m = own >> 1; m >= desc.initial && maximums.length < 6; m >>= 1) maximums.push(m);
   for (let i = 0; ; i++) {
     try {
       return new WebAssembly.Memory({ initial: desc.initial, maximum: maximums[i], shared: true });
