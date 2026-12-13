@@ -34,11 +34,27 @@ async function threadPool(n, module, memory, clock) {
   };
 }
 
+/**
+ * A shared memory with the limits that worked on the page (kairos.js's newMemory), or a smaller
+ * maximum if this worker can't reserve that much (iOS WebKit refuses large shared memories).
+ */
+function sharedMemory(desc) {
+  const own = desc.maximum ?? 65536;
+  const maximums = [own, ...[32768, 16384, 8192, 4096].filter((m) => m < own && m >= desc.initial)];
+  for (let i = 0; ; i++) {
+    try {
+      return new WebAssembly.Memory({ initial: desc.initial, maximum: maximums[i], shared: true });
+    } catch (e) {
+      if (i + 1 >= maximums.length) throw e;
+    }
+  }
+}
+
 self.onmessage = async (e) => {
   const msg = e.data;
   try {
     if (msg.type === 'init') {
-      const memory = new WebAssembly.Memory({ initial: msg.memory.initial, maximum: msg.memory.maximum, shared: true });
+      const memory = sharedMemory(msg.memory);
       const threads = Math.max(1, msg.threads | 0);
       const threadSpawn = threads > 1 ? await threadPool(threads - 1, msg.module, memory, msg.clock) : () => -6;
       clock = msg.clock;

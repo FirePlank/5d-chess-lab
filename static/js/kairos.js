@@ -38,13 +38,31 @@ export function loadModule() {
   return modulePromise;
 }
 
-/** A shared memory with the module's limits. */
+/**
+ * A shared memory with the module's limits. The module allows up to 4 GB, but a browser reserves a
+ * shared memory's whole maximum up front, and iOS WebKit (Safari and every other iOS browser)
+ * refuses one that large ("Out of memory"), which left the whole site dead there. So smaller
+ * maximums are tried in turn (a smaller one still fits the module's import), and the one that
+ * worked is kept in `desc` for every later memory: the engine worker's and its helpers'.
+ */
 export function newMemory(desc) {
-  try {
-    return new WebAssembly.Memory({ initial: desc.initial, maximum: desc.maximum, shared: true });
-  } catch (e) {
-    throw new Error('This browser cannot give the Kairos core shared WebAssembly memory here: ' + e.message);
+  let error = null;
+  for (const maximum of memoryMaximums(desc)) {
+    try {
+      const memory = new WebAssembly.Memory({ initial: desc.initial, maximum, shared: true });
+      desc.maximum = maximum;
+      return memory;
+    } catch (e) {
+      error = e;
+    }
   }
+  throw new Error('This browser cannot give the Kairos core shared WebAssembly memory here: ' + error.message);
+}
+
+/** The maximums to try, in 64 KB pages: the module's own, then 2 GB, 1 GB, 512 MB and 256 MB. */
+export function memoryMaximums(desc) {
+  const own = desc.maximum ?? 65536;
+  return [own, ...[32768, 16384, 8192, 4096].filter((m) => m < own && m >= desc.initial)];
 }
 
 /** Threads the browser can use: workers can share memory only when cross-origin isolated. */
