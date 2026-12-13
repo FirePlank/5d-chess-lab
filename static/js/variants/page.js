@@ -810,7 +810,7 @@ class OnlineTable extends Table {
   }
 
   static names(v, row) {
-    return v.ruleset.seats.map((s, i) => row.names[i] || (row.players[i] ? 'Anonymous' : 'Open seat'));
+    return v.ruleset.seats.map((s, i) => row.names[i] || (row.players[i] ? s.name : 'Open seat'));
   }
 
   loadPositions(rec) {
@@ -1059,7 +1059,8 @@ class OnlineTable extends Table {
     } else if (r.status === 'playing' && this.viewAt == null) {
       const s = this.seat;
       d.status.textContent = o.pending != null ? 'Sending your turn…' : this.myTurn ? 'Your turn' : s != null ? `${this.rec.names[s]} to move` : '';
-      d.status.style.color = s != null ? this.rs.seats[s].color : '';
+      // Seat colours read on the dark panel only with more than two players (White and Black don't).
+      d.status.style.color = s != null && this.n > 2 ? this.rs.seats[s].color : '';
     } else if (r.status === 'over') {
       d.status.textContent = '';
     }
@@ -1074,7 +1075,7 @@ class OnlineTable extends Table {
       return el('div', { class: 'vr-room-seat' + (me ? ' me' : '') },
         el('i', { class: 'vr-dot', style: `background:${s.color}` }),
         el('span', { class: 'vr-room-seat-name', text: s.name }),
-        el('span', { class: 'vr-room-player' + (taken ? '' : ' muted'), text: taken ? (r.names[i] || 'Anonymous') + (me ? ' (you)' : '') : 'Open' }),
+        el('span', { class: 'vr-room-player' + (taken ? '' : ' muted'), text: taken ? (r.names[i] || 'Guest') + (me ? ' (you)' : '') : 'Open' }),
         taken ? null : el('button', { class: 'btn sm', type: 'button', text: o.seat >= 0 ? 'Move here' : 'Sit here', onclick: () => this.page.join(r.id, i).then((ok) => ok && this.refresh()) }));
     });
     this.dom.room.replaceChildren(
