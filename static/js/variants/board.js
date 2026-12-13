@@ -731,6 +731,13 @@ export class VariantBoard {
       g.fillStyle = 'rgba(230, 180, 40, .32)';
       g.fillRect(bx + cx, by + cy, 1, 1);
     }
+    // Highlighted squares of this board (Hand and Brain: the pieces the brain named).
+    for (const q of o.hl || []) {
+      if (q[0] !== l || q[1] !== v) continue;
+      const [cx, cy] = this.cell(q[2], q[3]);
+      g.fillStyle = 'rgba(70, 150, 255, .38)';
+      g.fillRect(bx + cx, by + cy, 1, 1);
+    }
     if (b.boom) {
       const [cx, cy] = this.cell(b.boom.x, b.boom.y);
       const r = g.createRadialGradient(bx + cx + 0.5, by + cy + 0.5, 0, bx + cx + 0.5, by + cy + 0.5, 1.6);

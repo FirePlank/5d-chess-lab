@@ -205,9 +205,64 @@ assert.equal(await game(o), undefined, 'a stale open room is dropped');
 const grants = await q(`select p.proname, has_function_privilege('anon', p.oid, 'execute') as anon
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'variant%'`);
 const anon = Object.fromEntries(grants.map((x) => [x.proname, x.anon]));
-assert.deepEqual(anon, { variant_create: false, variant_get: false, variant_apply: false, variant_join: true, variant_leave: true, variant_rooms: true, variant_check: true });
+assert.deepEqual(anon, { variant_create: false, variant_get: false, variant_apply: false, variant_join: true, variant_leave: true, variant_rooms: true, variant_check: true,
+  variant_hb_engine: true, variant_hb_swap: true, variant_hb_start: true, variant_hb_step: false });
 assert.equal((await one(`select has_table_privilege('anon', 'private.variant_turns', 'select') as x`)).x, false);
 rooms = await call('variant_rooms', {});
 assert.ok(!rooms.some((x) => x.id === h || x.id === a), 'finished games are not in the lobby');
+
+// ---- Hand and Brain: four seats (side * 2 + brain/hand), Kairos in empty seats, the owner starts
+await noFlood();
+const hb = (await create(0, { p_variant: 'handbrain', p_seats: 4, p_seat: 0 })).id;
+const hbEngine = (who, seat, level) => call('variant_hb_engine', { p_token: T[who], p_id: hb, p_seat: seat, p_level: level });
+await join(1, hb, 2);
+await fails(hbEngine(1, 1, 5), /creator/);
+await fails(hbEngine(0, 2, 5), /taken/);
+await fails(hbEngine(0, 1, 9), /levels 1 to 8/);
+assert.ok((await hbEngine(0, 1, 5)).ok);
+await fails(join(2, hb, 1), /taken/, 'Kairos holds the seat');
+await fails(hbEngine(0, 0, 3), /taken/);
+await fails(call('variant_hb_start', { p_token: T[0], p_id: hb }), /Fill every seat/);
+assert.equal((await join(2, hb)).seat, 3, 'the first free seat skips Kairos');
+assert.equal((await game(hb)).status, 'open', 'a full Hand and Brain room waits for its creator');
+rooms = await call('variant_rooms', {});
+assert.ok(rooms.some((x) => x.id === hb && x.taken.join() === 'true,true,true,true' && x.engines[1] === 5));
+// Swaps: only the owner; Kairos never alone on a team.
+await fails(call('variant_hb_swap', { p_token: T[1], p_id: hb, p_a: 0, p_b: 2 }), /creator/);
+assert.ok((await call('variant_hb_swap', { p_token: T[0], p_id: hb, p_a: 0, p_b: 2 })).ok);
+g = await game(hb);
+assert.equal(g.players[0], (await one('select private.pid($1) as p', [T[1]])).p, 'B is now White brain');
+// Kairos can move to another team's seat, but never to its own teammate's.
+assert.ok((await call('variant_hb_swap', { p_token: T[0], p_id: hb, p_a: 1, p_b: 2 })).ok);
+assert.equal((await game(hb)).engines[2], 5);
+await fails(call('variant_hb_swap', { p_token: T[0], p_id: hb, p_a: 3, p_b: 0 }).then(() => hbEngine(0, 0, 3)), /taken|team/);
+await call('variant_hb_swap', { p_token: T[0], p_id: hb, p_a: 3, p_b: 0 });
+await call('variant_hb_swap', { p_token: T[0], p_id: hb, p_a: 1, p_b: 2 });
+g = await game(hb);
+assert.equal(g.engines[1], 5);
+await fails(call('variant_hb_start', { p_token: T[1], p_id: hb }), /creator/);
+assert.ok((await call('variant_hb_start', { p_token: T[0], p_id: hb })).ok);
+g = await game(hb);
+assert.equal(g.status, 'playing');
+assert.deepEqual(g.clocks.map(Number), [60000, 60000], 'the sides\' clocks');
+// Steps: the draft grows; a stale step resyncs; the step that ends the turn appends it.
+const step = (tok, ply, n, draft, extra = {}) => call('variant_hb_step', { p_token: tok, p_id: hb, p_ply: ply, p_n: n, p_draft: draft, ...extra });
+let st1 = await step(T[0], 0, 0, { moves: [], name: { l: 0, v: 0, k: 'p' } });
+assert.equal(st1.error, 'resync', 'Black (A) can\'t step on White\'s turn');
+st1 = await step(T[1], 0, 0, { moves: [], name: { l: 0, v: 0, k: 'p' } });
+assert.ok(st1.ok && st1.n === 1);
+assert.equal((await game(hb)).draft.name.k, 'p');
+assert.equal((await step(T[1], 0, 0, { moves: [] })).error, 'resync', 'a stale step');
+assert.ok((await step(T[1], 0, 1, { moves: [[0, 0, 4, 1, 0, 0, 4, 3]], name: null }, { p_turn: { seat: 0, moves: [[0, 0, 4, 1, 0, 0, 4, 3]] }, p_next: 1 })).ok);
+g = await game(hb);
+assert.equal(g.ply, 1);
+assert.equal(g.to_move, 1);
+assert.equal(g.draft, null);
+assert.equal(g.turns.length, 1);
+// Resignation by either side at any time.
+assert.ok((await step(T[1], 1, 0, null, { p_turn: { seat: 0, event: 'resign' }, p_next: null, p_result: { winners: [1], draw: false, reason: 'resign' } })).ok);
+g = await game(hb);
+assert.equal(g.status, 'over');
+assert.equal(g.turns.at(-1).event, 'resign');
 
 console.log('variants-sql: rooms, seats, turns, clocks, lag, events, flags, hidden records, aborts and the lobby passed');

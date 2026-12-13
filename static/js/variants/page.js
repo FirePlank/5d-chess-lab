@@ -79,7 +79,7 @@ export function resultText(st, names) {
   const o = st.over;
   if (!o) return '';
   const nm = (s) => names[s] || st.rs.seats[s].name;
-  const why = { hill: 'king of the hill', explosion: 'king blown up', last: 'last player standing', claim: 'claimed win', royal: 'king captured', checkmate: 'checkmate', stalemate: 'stalemate', resign: 'resignation', flag: 'time out', agreement: 'agreement', abandoned: 'abandoned' }[o.reason] || o.reason;
+  const why = { hill: 'king of the hill', explosion: 'king blown up', last: 'last player standing', claim: 'claimed win', royal: 'king captured', checkmate: 'checkmate', stalemate: 'stalemate', exiled: 'stalemate, the other side exiled', resign: 'resignation', flag: 'time out', agreement: 'agreement', abandoned: 'abandoned' }[o.reason] || o.reason;
   if (o.reason === 'aborted') return 'Aborted';
   if (o.draw) return `Draw (${why})`;
   if (o.ranking && st.scoring) return `${nm(o.winners[0])} wins on points (${why})`;
@@ -149,7 +149,7 @@ export class VariantsPage {
       el('p', { class: 'vr-tagline', text: m.tagline }),
       el('div', { class: 'vr-card-actions' },
         el('button', { class: 'btn primary', type: 'button', text: 'Play online', title: 'The game options, as for any game: start position, clock, side, open or for a friend', onclick: () => this.playOnline(v) }),
-        el('a', { class: 'btn', href: `#/variants/${v.id}`, text: 'Analysis board', title: 'Move both sides freely (no engine for these rules)' }),
+        m.format ? null : el('a', { class: 'btn', href: `#/variants/${v.id}`, text: 'Analysis board', title: 'Move both sides freely (no engine for these rules)' }),
         el('button', { class: 'btn vr-rules-btn', type: 'button', title: 'Rules', 'aria-label': `${m.name} rules`, onclick: () => showRules(v) }, el('span', { class: 'vr-q', text: '?' }))));
   }
 

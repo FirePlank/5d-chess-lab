@@ -9,6 +9,7 @@ export const VARIANTS = [
   { id: 'koth', path: './koth/ruleset.js', tags: ['2 players', 'Online'] },
   { id: 'atomic', path: './atomic/ruleset.js', tags: ['2 players', 'Online'] },
   { id: 'crazyhouse', path: './crazyhouse/ruleset.js', tags: ['2 players', 'Drops', 'Online'] },
+  { id: 'handbrain', path: './handbrain/ruleset.js', tags: ['4 players', 'Teams', 'Kairos', 'Online'] },
 ];
 
 const loaded = new Map();

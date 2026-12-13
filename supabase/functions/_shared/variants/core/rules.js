@@ -12,7 +12,7 @@
 // Ruleset fields (see variants/four/ruleset.js for a full one):
 //   id, width, height, files ('abc...'), onBoard(x, y)?, setup() -> [{x, y, s, k}]
 //   seats: [{name, letter, color, fwd: [dx, dy], ldir, side}]  (pawn directions; branch side +1/-1)
-//   promotes(seat, x, y, mode), castling, check: 'next' | 'none', stalemate: 'draw' | 'out' | 'win',
+//   promotes(seat, x, y, mode), castling, check: 'next' | 'none', stalemate: 'draw' | 'out' | 'win' | 'exiled',
 //   enPassant (on the same board, 2-player 5D's rule), pawnTimelineDouble (an unmoved pawn may
 //   step two timelines, through an empty square, as in 2-player 5D),
 //   teams: [team per seat] | null (used in mode 'teams'), scoring: bool (FFA points)
@@ -1060,6 +1060,12 @@ export function beginTurn(st, opts = {}) {
       eliminate(s1, seat, 'checkmate', by);
       if (s1.teams) { endTeams(s1, s1.teams[by], 'checkmate'); return s1; }
       if (s1.scoring) s1.points[by] += MATE_POINTS;
+    } else if (s1.rs.stalemate === 'exiled' && !s1.teams && seatCount(s1) === 2) {
+      // The standard game's tournament rule: at a stalemate, a side whose kings all stand on
+      // inactive timelines loses; if both or neither are exiled, a draw.
+      const ex = [exiled(s1, 0), exiled(s1, 1)];
+      s1.over = ex[0] !== ex[1] ? { reason: 'exiled', winners: [ex[0] ? 1 : 0], draw: false } : { reason: 'stalemate', winners: [], draw: true };
+      return s1;
     } else if (s1.rs.stalemate === 'win' && !s1.teams) {
       // Duck chess: a player without a legal turn wins.
       s1.over = { reason: 'stalemate', winners: [seat], draw: false };
@@ -1075,6 +1081,18 @@ export function beginTurn(st, opts = {}) {
     checkLastStanding(s1);
   }
   return s1;
+}
+
+/** Whether `seat` has kings on the latest boards but none on an active timeline's. */
+export function exiled(st, seat) {
+  let any = false;
+  for (const line of st.lines.values()) {
+    const b = line.boards[line.boards.length - 1];
+    if (!b.sq.some((pc) => pc && pc.k === 'k' && pc.s === seat)) continue;
+    if (isActive(st, line.l)) return false;
+    any = true;
+  }
+  return any;
 }
 
 /** Submit `seat`'s turn: points for attacking several kings, then the next turn begins. */
