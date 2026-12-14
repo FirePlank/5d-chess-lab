@@ -924,8 +924,17 @@ class Table {
   }
 
   /** Pick a piece from the hand (Crazyhouse): its drops show on every board it can go to. */
+  /**
+   * Whether this page may use seat i's hand now (it is that seat's turn): online, only the
+   * player's own seat on their turn; never Kairos's seat.
+   */
+  handIsMine(i) {
+    if (this.rec.engine && this.rec.engine.seat === i) return false;
+    return !this.online || this.myTurn;
+  }
+
   pickDrop(k) {
-    if (!this.live || this.over || this.viewAt != null || this.curtain) return;
+    if (!this.live || this.over || this.viewAt != null || this.curtain || !this.handIsMine(this.seat)) return;
     this.selected = null;
     this.dropKind = this.dropKind === k ? null : k;
     this.render();
@@ -1193,14 +1202,14 @@ class Table {
       }
       const hand = this.rs.hooks && this.rs.hooks.hand ? this.rs.hooks.hand(viewing ? st : this.cur, i) : null;
       if (hand) {
-        const mine = playing && i === this.seat && !this.cur.pending.length;
+        const mine = playing && i === this.seat && !this.cur.pending.length && this.handIsMine(i);
         return el('div', { class: 'vr-seat' }, bar, el('div', { class: 'vr-hand' + (mine ? ' mine' : '') },
           hand.length ? hand.map(({ k, n }) => el('button', {
             class: 'vr-hand-pc' + (this.dropKind === k && mine ? ' on' : ''), type: 'button', disabled: !mine,
             title: mine ? `Drop a ${{ p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' }[k]}` : '',
             style: `color:${this.n === 2 ? (i === 0 ? '#f4f4f0' : '#1c1c1c') : s.color}`, onclick: () => this.pickDrop(k),
           }, el('span', { class: 'g', text: GLYPH[k] }), n > 1 ? el('span', { class: 'n', text: String(n) }) : null))
-            : el('span', { class: 'muted', text: 'Empty hand' })));
+            : null)); // an empty hand takes no room (.vr-hand:empty)
       }
       return bar;
     }));
