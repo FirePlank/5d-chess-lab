@@ -50,6 +50,8 @@ function diff(kind, detail) {
   const n = diffs.filter((d) => d.kind === kind).length;
   diffs.push({ kind, detail });
   if (n < 3) console.log('DIFF', kind, JSON.stringify(detail).slice(0, 1500));
+  if (n < 3 && detail.undo) console.log('UNDO', JSON.stringify(detail.undo).slice(0, 4000));
+  if (n < 3 && detail.divide) { const { state, ...rest } = detail.divide; console.log('DIVIDE', JSON.stringify(rest), JSON.stringify(state)); }
 }
 
 /** The core's steps of `seat` now (as the engine lists them) and whether it may submit. */
@@ -73,6 +75,37 @@ function perft(st, seat, d, budget) {
     n += perft(s1, s1.over ? seat : R.toMove(s1), d - 1, budget);
   }
   return n;
+}
+
+/**
+ * Where a perft count differs: down the first child whose counts differ, to the position whose
+ * step lists differ (or a submit or end that differs), as the path and both lists' differences.
+ */
+function divide(v, st, seat, d, path = []) {
+  const state = engineState(st);
+  const e = call({ cmd: 'vmoves', variant: v, state, seat });
+  const core = coreSteps(st, seat);
+  const cs = core.steps.map((r) => JSON.stringify(r)), es = e.steps.map((r) => JSON.stringify(r));
+  const coreOnly = cs.filter((x) => !es.includes(x)), engineOnly = es.filter((x) => !cs.includes(x));
+  if (coreOnly.length || engineOnly.length || core.submit !== e.submit) return { path, coreOnly, engineOnly, submit: [core.submit, e.submit], state };
+  if (d <= 1) return { path, same: true };
+  const kids = core.steps.map((r) => [r, R.playStep(st, seat, r), seat]);
+  if (core.submit) { const s1 = R.submitTurn(st, seat); kids.push(['submit', s1, s1.over ? seat : R.toMove(s1)]); }
+  const counts = [];
+  for (const [r, s1, seat1] of kids) {
+    let n;
+    try { n = perft(s1, seat1, d - 1, { n: 200000 }); } catch { counts.push([r, 'budget']); continue; }
+    // The engine's own child (its step), not the core's child read by the engine.
+    const own = call({ cmd: 'vplay', variant: v, state, seat, steps: [r] }).state;
+    const en = call({ cmd: 'vperft', variant: v, state: own, seat: seat1, depth: d - 1 }).count;
+    if (n !== en) {
+      const a = stateKey(engineState(s1)), b = stateKey(own);
+      if (a !== b) return { path: [...path, r], childDiffers: true, core: JSON.parse(a), engine: JSON.parse(b) };
+      return divide(v, s1, seat1, d - 1, [...path, r]);
+    }
+    counts.push([r, n]);
+  }
+  return { path, unresolved: true, d, counts, total: counts.reduce((a, c) => a + (typeof c[1] === 'number' ? c[1] : 0), 0) };
 }
 
 const stats = {};
@@ -121,7 +154,11 @@ function compare(v, rs, st, seat, ctx) {
     try { n = perft(st, seat, d, { n: PERFT_NODES }); } catch { break; }
     const en = call({ cmd: 'vperft', variant: v, state, seat, depth: d }).count;
     bump(v, `perft${d}`);
-    if (n !== en) { diff(`${v} perft`, { ...ctx, depth: d, core: n, engine: en, state }); break; }
+    if (n !== en) {
+      const chk = call({ cmd: 'vperft', variant: v, state, seat, depth: d, check: true });
+      diff(`${v} perft`, { ...ctx, depth: d, core: n, engine: en, undo: chk.ok ? 'ok' : { path: chk.path, before: chk.before, after: chk.after }, divide: divide(v, st, seat, d), state });
+      break;
+    }
   }
 }
 

@@ -18,6 +18,12 @@
 // this a queen travelling back to the pawn beside a boxed-in king won on the spot (the defender
 // can never move on that past board): a forced win in 4 turns from the standard start. Games
 // created before rs.branchSparesFrom keep the old rule (core's rulesAt).
+//
+// The shield: a capture on the first board of a timeline a move created spares kings too (and
+// cannot capture one), so a defender gets one turn on every new timeline before a king there can
+// be blown up. Without it 1.e3 d5 2.Qh5 g6 3.Q>>f5 still won by force: the king's escape to a new
+// timeline was met by Qxf7 on that timeline's first board (Kairos: mate in 4 from the start, none
+// through depth 11 with the shield). Games created before rs.youngSparesFrom keep the old rule.
 
 import { classic } from '../classic/ruleset.js';
 import { boardAt, lineEnd, onBoard, sqIndex, partners, replaceLatest, killRoyal } from '../core/rules.js';
@@ -37,6 +43,12 @@ const dies = (pc, centre) => !!pc && pc.s >= 0 && (centre || pc.k !== 'p');
 /** Whether a move lands on a board that isn't its timeline's latest (and so branches). */
 const branches = (st, m) => lineEnd(st.lines.get(m.to[0])) !== m.to[1];
 
+/** The shield: whether a move lands on the first board of a timeline a move created. */
+const young = (st, m) => { const line = st.lines.get(m.to[0]); return !!line && line.creator >= 0 && line.start === m.to[1]; };
+
+/** Whether a capture's blast spares kings (and it may not take one). */
+const sparesKings = (st, m) => (!!st.rs.branchSparesKings && branches(st, m)) || (!!st.rs.youngSparesKings && young(st, m));
+
 const mine = (st, seat, pc) => pc.s === seat || partners(st, seat, pc.s);
 
 const hooks = {
@@ -51,8 +63,9 @@ const hooks = {
     const pc = boardAt(st, l, v).sq[sqIndex(st, x, y)];
     if (pc.k === 'k') return false;
     const [l2, v2, x2, y2] = m.to;
-    // A branching capture spares kings: it can't take one, and its blast can't hurt the mover's.
-    if (st.rs.branchSparesKings && branches(st, m)) return m.cap.k !== 'k';
+    // A branching capture, or one on a new timeline's first board, spares kings: it can't take
+    // one, and its blast can't hurt the mover's.
+    if (sparesKings(st, m)) return m.cap.k !== 'k';
     const target = boardAt(st, l2, v2);
     for (const [bx, by] of blastSquares(st, x2, y2)) {
       if (bx === x2 && by === y2) continue; // the captured piece is the enemy's
@@ -71,7 +84,8 @@ const hooks = {
     const b = line.boards[line.boards.length - 1];
     const [, , x, y] = m.to;
     const seat = b.mv.seat;
-    const spare = !!st.rs.branchSparesKings && l !== m.to[0]; // a new timeline: the capture branched
+    // A new timeline (the capture branched), or the shield (it landed on a young timeline's first board).
+    const spare = (!!st.rs.branchSparesKings && l !== m.to[0]) || (!!st.rs.youngSparesKings && young(st, m));
     const nb = { ...b, sq: b.sq.slice(), boom: { x, y } };
     const killed = [];
     for (const [bx, by] of blastSquares(st, x, y)) {
@@ -96,6 +110,8 @@ export const atomic = {
   stalemate: 'draw',
   branchSparesKings: true,
   branchSparesFrom: '2026-12-13T20:45:00Z',
+  youngSparesKings: true,
+  youngSparesFrom: '2026-12-14T17:30:00Z',
   hooks,
 };
 export const ruleset = atomic;
@@ -112,6 +128,7 @@ export const meta = {
     'Kings cannot capture.',
     'You may not make a capture whose explosion would destroy your own king, so kings standing next to each other cannot be blown up by a capture next to both.',
     'A capture that travels to a past board (and so starts a new timeline) still explodes, but it cannot destroy a king: kings survive its explosion, and such a move cannot capture a king. Kings can be blown up by captures on a timeline\'s latest board, including time-travel captures that arrive on one.',
+    'A new timeline shields kings for one turn: a capture on a timeline\'s first board cannot destroy a king or capture one. Kings there can be blown up once the timeline has its next board.',
     'There is no check or checkmate: you may leave your king attacked. You win by blowing up the enemy king (capturing it explodes it too), on any board of any timeline.',
     'A player with no legal move at all draws (stalemate).',
   ],

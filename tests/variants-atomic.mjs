@@ -42,6 +42,36 @@ const old = R.rulesAt(atomic, Date.parse('2026-12-13T12:00:00Z'));
 assert.equal(old.branchSparesKings, false);
 assert.equal(R.rulesAt(atomic, Date.now()).branchSparesKings, true);
 
+// --- the shield: a capture on a new timeline's first board spares kings. Kairos's forced mate in
+// 4 from the start under the old rule: 1.e3 d5 2.Qh5 g6 3.Q>>f5 K>>d7 f6 4.Qxd7 and Qxf7 on the
+// first board of the timeline the king's travel made.
+{
+  const line = [[[0,0,4,1,0,0,4,2]],[[0,1,3,6,0,1,3,4]],[[0,2,3,0,0,2,7,4]],[[0,3,6,6,0,3,6,5]],[[0,4,7,4,0,0,5,4]],
+    [[1,1,4,7,0,3,3,6],[0,5,5,6,0,5,5,5]],[[1,2,5,4,1,2,3,6],[-1,4,7,4,-1,4,5,6]]];
+  const play = (rs) => {
+    let s = R.beginTurn(R.initialState(rs));
+    for (const turn of line) {
+      const seat = R.toMove(s);
+      for (const x of turn) {
+        const m = R.findMove(s, seat, x.slice(0, 4), x.slice(4, 8));
+        assert.ok(m, `legal: ${x}`);
+        s = R.applyMove(s, m);
+        if (s.over) return s;
+      }
+      s = R.submitTurn(s, seat);
+    }
+    return s;
+  };
+  const before = R.rulesAt(atomic, Date.parse('2026-12-14T16:00:00Z'));
+  assert.equal(before.youngSparesKings, false);
+  assert.deepEqual(play(before).over.winners, [0], 'the old rule: Qxf7 blows up the king');
+  const now = R.rulesAt(atomic, Date.parse('2026-12-15T00:00:00Z'));
+  assert.equal(now.youngSparesKings, true);
+  const s = play(now);
+  assert.ok(!s.over, 'the shield: the king on the young timeline survives');
+  assert.ok(R.pieceAt(s, -1, 5, 4, 7), 'the black king is still on e8 of L-1');
+}
+
 // --- meta
 assert.equal(meta.id, 'atomic');
 assert.equal(meta.players, 2);
