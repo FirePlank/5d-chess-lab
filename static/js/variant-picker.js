@@ -30,7 +30,7 @@ export class VariantPicker {
       const [name, ...rest] = variant.name.split(' - ');
       let group = this.groups.find((g) => g.name === name);
       if (!group) this.groups.push((group = { name, variants: [] }));
-      group.variants.push({ name: variant.name, label: rest.join(' - ') || name });
+      group.variants.push({ name: variant.name, label: variant.label || rest.join(' - ') || name });
     }
     this.label = el('span', { class: 'variant-name' });
     this.button = el('button', { type: 'button', class: 'variant-display', 'aria-label': 'Variant', 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
@@ -58,9 +58,20 @@ export class VariantPicker {
 
   setValue(value) {
     this.value = value;
+    // The closed picker shows the short name ("Turn Zero", not "Standard - Turn Zero") so it fits.
+    const v = this.variants.find((x) => x.name === value);
     this.label.textContent = this.custom?.value === value ? this.custom.label
-      : this.variants.some((v) => v.name === value) ? value : 'Custom position';
+      : v ? (this.title(v)) : 'Custom position';
+    if (v) this.button.title = v.name;
     this.close();
+  }
+
+  /** A variant's short name: its own label, or its name without the group. */
+  title(variant) {
+    if (variant.label) return variant.label;
+    if (this.flat) return variant.name;
+    const [name, ...rest] = variant.name.split(' - ');
+    return rest.join(' - ') || name;
   }
 
   setCustom(value, label) {
@@ -83,7 +94,7 @@ export class VariantPicker {
     if (this.flat) {
       this.menu.replaceChildren(...this.variants.map(variant => el('button', {
         type: 'button', class: 'variant-item' + (variant.name === this.value ? ' on' : ''),
-        role: 'menuitem', text: variant.name, onclick: () => this.choose(variant.name),
+        role: 'menuitem', text: this.title(variant), onclick: () => this.choose(variant.name),
       })));
       this.menu.scrollTop = 0;
       return;
