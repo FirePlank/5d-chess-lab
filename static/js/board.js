@@ -1380,7 +1380,7 @@ export class MultiverseView {
     }
     // The user's marked squares (purple, as 5dcol's markers), and a teammate's in their colour.
     const tm = this.teamMarks;
-    for (const [m, color] of [...[...this.marks.squares.values()].map((m) => [m, MARK_SQUARE]), ...((tm && tm.squares) || []).map((m) => [m, hexAlpha(tm.color, 0.5)])]) {
+    for (const [m, color] of [...[...this.marks.squares.values()].map((m) => [m, this.markSquare]), ...((tm && tm.squares) || []).map((m) => [m, hexAlpha(tm.color, 0.5)])]) {
       if (!m || !this.boards.has(`${m.l},${m.v}`)) continue;
       const [x0, y0] = this.squareRect(m.l, m.v, m.x, m.y);
       ctx.fillStyle = color;
@@ -1389,7 +1389,7 @@ export class MultiverseView {
     if (this.pendingArrow && this.boards.has(`${this.pendingArrow.l},${this.pendingArrow.v}`)) {
       const m = this.pendingArrow;
       const [x0, y0] = this.squareRect(m.l, m.v, m.x, m.y);
-      ctx.strokeStyle = MARK_ARROW;
+      ctx.strokeStyle = this.markArrow;
       ctx.lineWidth = 0.08;
       ctx.strokeRect(x0 + 0.04, y0 + 0.04, 0.92, 0.92);
     }
@@ -1540,7 +1540,7 @@ export class MultiverseView {
     const marks = [...this.marks.arrows.values()];
     if (this.markDrag && this.markDrag.to) marks.push(this.markDrag);
     const tm = this.teamMarks;
-    for (const [m, color] of [...marks.map((m) => [m, MARK_ARROW]), ...((tm && tm.arrows) || []).map((m) => [m, hexAlpha(tm.color, 0.75)])]) {
+    for (const [m, color] of [...marks.map((m) => [m, this.markArrow]), ...((tm && tm.arrows) || []).map((m) => [m, hexAlpha(tm.color, 0.75)])]) {
       if (!m || !m.from || !m.to || !this.boards.has(`${m.from.l},${m.from.v}`) || !this.boards.has(`${m.to.l},${m.to.v}`)) continue;
       const [x0, y0] = this.squareCenter(m.from.l, m.from.v, m.from.x, m.from.y);
       const [x1, y1] = this.squareCenter(m.to.l, m.to.v, m.to.x, m.to.y);
@@ -1578,7 +1578,7 @@ export class MultiverseView {
     const marks = [...this.marks.arrows.values()];
     if (this.markDrag && this.markDrag.to) marks.push(this.markDrag);
     const tm = this.teamMarks;
-    for (const [m, color] of [...marks.map((m) => [m, MARK_ARROW]), ...((tm && tm.arrows) || []).map((m) => [m, hexAlpha(tm.color, 0.75)])]) {
+    for (const [m, color] of [...marks.map((m) => [m, this.markArrow]), ...((tm && tm.arrows) || []).map((m) => [m, hexAlpha(tm.color, 0.75)])]) {
       if (!m || !m.from || !m.to || !this.boards.has(`${m.from.l},${m.from.v}`) || !this.boards.has(`${m.to.l},${m.to.v}`)) continue;
       const [x0, y0] = this.squareCenter(m.from.l, m.from.v, m.from.x, m.from.y);
       const [x1, y1] = this.squareCenter(m.to.l, m.to.v, m.to.x, m.to.y);
@@ -1702,6 +1702,17 @@ export class MultiverseView {
   getMarks() {
     return { squares: [...this.marks.squares.values()], arrows: [...this.marks.arrows.values()] };
   }
+
+  /**
+   * The colour of the user's own markers: a seat's (#rrggbb) in a team game, so that both
+   * teammates see them alike; null for the usual purple.
+   */
+  setMarkColor(color) {
+    this.markColor = color || null;
+    this.redraw();
+  }
+  get markArrow() { return this.markColor ? hexAlpha(this.markColor, 0.75) : MARK_ARROW; }
+  get markSquare() { return this.markColor ? hexAlpha(this.markColor, 0.5) : MARK_SQUARE; }
 
   /** A teammate's markers ({squares, arrows}, as getMarks gives them), in their colour; null clears them. */
   setTeamMarks(m, color) {
