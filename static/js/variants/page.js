@@ -536,7 +536,6 @@ class Table {
     this.saveCurrent();
     this.board.setState(this.cur);
     this.render();
-    this.board.goPresent();
   }
 
   /** Toasts for what happened between two positions (eliminations, points). */
@@ -729,7 +728,7 @@ class Table {
     d.undo.disabled = !this.draft.length;
     d.clear.disabled = !this.draft.length;
     d.peek.classList.toggle('hidden', !this.rec.blind);
-    const overlay = { must: new Set(), may: new Set(), arrows: [], checks: [], targets: [] };
+    const overlay = { must: new Set(), may: new Set(), checks: [], targets: [], draft: [], last: null };
     if (playing) {
       const ss = R.submitStatus(this.cur, this.seat);
       d.submit.disabled = !ss.ok;
@@ -756,7 +755,7 @@ class Table {
           const lines = own(t).length ? own(t) : [t.to[0]];
           overlay.badgeChecks.push({ from: t.from, to: t.to, lines, color: 'rgba(240,150,30,.9)', arrow: 'rgba(240,150,30,.75)' });
         }
-        if (th.length && ss.ok) hint = `Ready. Threat: ${[...new Set(th.map((t) => names[t.by]))].join(', ')} attacks your king (the ! shows it)`;
+        if (th.length && ss.ok) hint = `Ready. Threat: ${[...new Set(th.map((t) => names[t.by]))].join(', ')} attacks your king (${this.draft.length ? 'the orange arrow' : 'the ! shows it'})`;
       }
       d.hint.textContent = hint;
       if (this.cur.pending.length) overlay.targets = R.placeOptions(this.cur);
@@ -765,18 +764,17 @@ class Table {
         overlay.selected = this.selected;
         overlay.targets = R.movesFrom(this.cur, this.seat, ...this.selected).map((m) => m.to);
       }
-      for (const x of this.draft) if (x.step.from && (x.step.from[0] !== x.step.to[0] || x.step.from[1] !== x.step.to[1])) overlay.arrows.push({ from: x.step.from, to: x.step.to, color: hexA(seats[this.seat].color, 0.85) });
+      // The turn so far: arrows and highlights, as the standard board draws an action being built.
+      overlay.draft = this.draft.map((x) => x.step);
     }
-    // The last turn's travels, faintly.
+    // The last turn (the standard board's last action): its moves' squares and arrows.
     const ti = viewing ? this.viewAt - 1 : this.rec.turns.length - 1;
     const lastTurn = this.rec.turns[ti];
-    if (lastTurn && lastTurn.moves && !(playing && this.draft.length)) {
-      for (const r of lastTurn.moves) if (r.length === 8 && (r[0] !== r[4] || r[1] !== r[5])) overlay.arrows.push({ from: r.slice(0, 4), to: r.slice(4, 8), color: hexA(seats[lastTurn.seat].color, 0.5), width: 0.2 });
-    }
+    if (lastTurn && lastTurn.moves && !(playing && this.draft.length)) overlay.last = lastTurn;
     // Hidden information: the seat to move sees its own view; everything once the game is over.
     if (this.hidden && !this.over && this.rs.hooks.visibility) {
       overlay.visible = this.fog(st, playing, viewing);
-      if (!playing) overlay.arrows = [];
+      if (!playing) overlay.last = null;
     }
     if (this.analysis && this.viewAs != null) overlay.visible = this.rs.hooks.visibility(st, this.viewAs);
     overlay.blind = !!this.rec.blind && !this.over && !this.peeking;
@@ -836,12 +834,6 @@ function svg(id) {
   u.setAttribute('href', '#' + id);
   s.append(u);
   return s;
-}
-
-function hexA(hex, a) {
-  const h = hex.replace('#', '');
-  const n = parseInt(h, 16);
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 }
 
 export { VARIANTS };

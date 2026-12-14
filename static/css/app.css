@@ -1879,3 +1879,5 @@ html[data-board="classic"][data-theme="dark"] .board-area {
 html[data-board="classic"][data-theme="dark"] .tool:hover, html[data-board="classic"][data-theme="dark"] .draft-bar .btn:hover:not(:disabled) { background: #474750; color: #fff; }
 html[data-board="classic"][data-theme="dark"] .draft-bar .btn.primary { color: #272727; }
 html[data-board="classic"][data-theme="dark"] .draft-hint { text-shadow: 0 0 3px #0e0e10, 0 0 6px #0e0e10; }
+.mini-square.void { visibility: hidden; }
+.mini-square .mini-piece { display:block; position:absolute; width:100%; height:100%; }

@@ -546,7 +546,7 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
 
     /** The named board and pieces, the hand's selection, the brain's choice. */
     paintOverlay() {
-      const o = { ...(this.board.overlay || {}) };
+      const o = { ...(this.board.vo || {}) };
       const name = this.hbDraft && this.hbDraft.name;
       const hl = [];
       const mark = (l, v, k, side) => {
@@ -563,9 +563,8 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
           o.selected = this.selected;
           o.targets = this.handMovesAt(this.selected).map((m) => m.to);
         }
-        // The turn's moves so far, as arrows.
-        o.arrows = (o.arrows || []).concat(this.draft.filter((x) => x.step.from && (x.step.from[0] !== x.step.to[0] || x.step.from[1] !== x.step.to[1]))
-          .map((x) => ({ from: x.step.from, to: x.step.to, color: side ? 'rgba(40,40,40,.85)' : 'rgba(240,240,240,.85)' })));
+        // The turn's moves so far.
+        o.draft = this.draft.map((x) => x.step);
       }
       o.hl = hl;
       this.board.setOverlay(o);
