@@ -2,8 +2,7 @@
 // its database side (lichess_user, bans following the Lichess account) in PGlite.
 // Run: node --experimental-strip-types tests/lichess-fn.mjs   (Node 22.6+; plain `node` on 23.6+)
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { migratedDb } from './pg.mjs';
 
 const { handle, CLIENT_ID } = await import('../supabase/functions/lichess/index.ts');
 
@@ -76,13 +75,8 @@ account = { error: 'nope' };
 await fails(handle(body, auth, http), /Could not read/);
 
 // ---------------------------------------------------------------- the database
-const require = createRequire(new URL('../.tools/node_modules/', import.meta.url));
-const { PGlite } = require('@electric-sql/pglite');
-const { pgcrypto } = require('@electric-sql/pglite/contrib/pgcrypto');
-const db = new PGlite({ extensions: { pgcrypto } });
-await db.exec(readFileSync(new URL('./supabase-stub.sql', import.meta.url), 'utf8'));
-const dir = new URL('../supabase/migrations/', import.meta.url);
-for (const f of readdirSync(dir).sort()) await db.exec(readFileSync(new URL(f, dir), 'utf8'));
+const db = await migratedDb();
+if (!db) process.exit(0);
 const q = async (sql, params = []) => (await db.query(sql, params)).rows;
 const one = async (sql, params) => (await q(sql, params))[0];
 const as = async (u) => db.exec(`set request.jwt.claim.sub = '${u || ''}'`);
@@ -121,3 +115,4 @@ for (const fn of ['email_user', 'lichess_link']) {
 }
 
 console.log('lichess-fn: the code exchange, the account and its email, the token given back, users made once or found by email, refusals, the lookups and bans passed');
+await db.close();

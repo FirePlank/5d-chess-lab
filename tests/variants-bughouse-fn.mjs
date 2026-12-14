@@ -2,28 +2,13 @@
 // on the real migrations in PGlite: the room starts two boards, a capture is sent to the partner,
 // a drop needs the piece to have arrived, and a resignation on one board ends both.
 // Needs @electric-sql/pglite (npm i in .tools): node --experimental-strip-types tests/variants-bughouse-fn.mjs
-import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
+import { migratedDb } from './pg.mjs';
 
-const here = new URL('.', import.meta.url);
-const require = createRequire(new URL('../.tools/package.json', import.meta.url));
-let PGlite, pgcrypto;
-try {
-  const esm = (m) => pathToFileURL(require.resolve(m).replace(/\.cjs$/, '.js')).href;
-  ({ PGlite } = await import(esm('@electric-sql/pglite')));
-  ({ pgcrypto } = await import(esm('@electric-sql/pglite/contrib/pgcrypto')));
-} catch (e) {
-  console.log('skipped: @electric-sql/pglite is not installed (npm i in .tools)');
-  process.exit(0);
-}
 const { handleVariant } = await import('../supabase/functions/game/variants.ts');
 
-const db = new PGlite({ extensions: { pgcrypto } });
-await db.exec(readFileSync(new URL('supabase-stub.sql', here), 'utf8'));
-const dir = new URL('../supabase/migrations/', here);
-for (const f of readdirSync(dir).sort()) await db.exec(readFileSync(new URL(f, dir), 'utf8'));
+const db = await migratedDb();
+if (!db) process.exit(0);
 const Db = {
   async rpc(fn, args) {
     const names = Object.keys(args);
@@ -73,3 +58,4 @@ assert.deepEqual((await record(b2)).at(-1), { seat: 0, event: 'partner', why: 'r
 assert.deepEqual(m.result.winners, [0, 3], 'team A wins the match');
 assert.equal((await vh(2, { action: 'variant_turn', id: b2, ply: 3, turn: { seat: 0, moves: [[0, 2, 1, 0, 0, 2, 2, 2]] } })).error, 'over');
 console.log('variants-bughouse-fn: boards, gifts, drops and the shared end passed');
+await db.close();

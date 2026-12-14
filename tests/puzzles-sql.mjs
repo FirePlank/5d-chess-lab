@@ -1,27 +1,11 @@
 // The puzzle database (supabase/migrations) in PGlite: the puzzles load, the next puzzle follows
 // the theme, rating range and difficulty and skips played ones, rounds rate once, the dashboard.
 // Needs @electric-sql/pglite (npm i -D in tests/ or .tools/): node tests/puzzles-sql.mjs
-import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
+import { migratedDb } from './pg.mjs';
 
-const here = new URL('.', import.meta.url);
-const require = createRequire(new URL('../.tools/package.json', import.meta.url));
-let PGlite, pgcrypto;
-try {
-  const esm = (m) => pathToFileURL(require.resolve(m).replace(/\.cjs$/, '.js')).href;
-  ({ PGlite } = await import(esm('@electric-sql/pglite')));
-  ({ pgcrypto } = await import(esm('@electric-sql/pglite/contrib/pgcrypto')));
-} catch (e) {
-  console.log('skipped: @electric-sql/pglite is not installed (npm i in .tools)');
-  process.exit(0);
-}
-
-const db = new PGlite({ extensions: { pgcrypto } });
-await db.exec(readFileSync(new URL('supabase-stub.sql', here), 'utf8'));
-const dir = new URL('../supabase/migrations/', here);
-for (const f of readdirSync(dir).sort()) await db.exec(readFileSync(new URL(f, dir), 'utf8'));
+const db = await migratedDb();
+if (!db) process.exit(0);
 
 const q = async (sql, params = []) => (await db.query(sql, params)).rows;
 const one = async (sql, params) => (await q(sql, params))[0];
@@ -105,3 +89,4 @@ await assert.rejects(db.exec(`update public.puzzles set rating = 0`));
 await assert.rejects(db.exec(`select * from private.puzzle_rounds`));
 await db.exec('reset role');
 console.log(`puzzles-sql: ok (${total} puzzles)`);
+await db.close();

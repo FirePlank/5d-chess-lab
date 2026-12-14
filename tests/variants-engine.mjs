@@ -11,7 +11,7 @@
 // and every turn the engine's search plays must be legal for the core. Atomic and Duck games
 // also start from the site's other start positions (Turn Zero, Two Timelines, small boards).
 //
-//   node tests/variants-engine.mjs [seconds per variant=30] [seed] [variant]
+//   node tests/variants-engine.mjs [seconds per variant=5] [seed=random] [variant]
 import * as R from '../static/js/variants/core/rules.js';
 import { atomic } from '../static/js/variants/atomic/ruleset.js';
 import { duck } from '../static/js/variants/duck/ruleset.js';
@@ -20,8 +20,12 @@ import { withPosition } from '../static/js/variants/core/positions.js';
 import { engineState, stateKey } from '../static/js/variants/engine.js';
 import { loadCore } from './core.mjs';
 
-const SECONDS = Number(process.argv[2] || 30);
-const SEED = Number(process.argv[3] || 20261214);
+// A short run by default, from a new seed each time (so runs cover new games); a failure is
+// replayed with the seed and seconds printed below. Before a release, or after changing these
+// rules, run it longer: node tests/variants-engine.mjs 60
+const SECONDS = Number(process.argv[2] || 5);
+const SEED = Number(process.argv[3]) || Math.floor(Math.random() * 2 ** 31);
+console.log(`seed ${SEED}, ${SECONDS} s per variant (to replay: node tests/variants-engine.mjs ${SECONDS} ${SEED})`);
 const ONLY = process.argv[4] || null;
 const STEP_SAMPLE = 4; // steps per position whose resulting position is compared
 const SEARCH_RATE = 0.12; // positions where the engine's turn is played by the core

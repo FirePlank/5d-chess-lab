@@ -6,7 +6,7 @@
 // that short Kairos engine actions are legal for the core. Half the games are uniform random
 // turns (many timelines), half favour pawn moves and captures (en passant, promotion, mates).
 //
-//   node tests/variants-classic.mjs [seconds=45] [seed]      (DEBUG=1: slow status searches)
+//   node tests/variants-classic.mjs [seconds=8] [seed=random]      (DEBUG=1: slow status searches)
 //
 // Coordinates: the core's board index v is 2(T-1) + color (v = 0 is T1 White); Kairos's
 // points are [l, T, x, y] with the board's color implied by whose turn it is.
@@ -15,8 +15,12 @@ import { classic } from '../static/js/variants/classic/ruleset.js';
 import { loadCore } from './core.mjs';
 import { withPosition } from '../static/js/variants/core/positions.js';
 
-const SECONDS = Number(process.argv[2] || 45);
-const SEED = Number(process.argv[3] || 20261213);
+// A short run by default, from a new seed each time (so runs cover new games); a failure is
+// replayed with the seed and seconds printed below. Before a release, or after changing these
+// rules, run it longer: node tests/variants-classic.mjs 60
+const SECONDS = Number(process.argv[2] || 8);
+const SEED = Number(process.argv[3]) || Math.floor(Math.random() * 2 ** 31);
+console.log(`seed ${SEED}, ${SECONDS} s (to replay: node tests/variants-classic.mjs ${SECONDS} ${SEED})`);
 const MAX_TURNS = 24; // turns (half moves) per game of uniform random turns (many timelines)
 const MAX_TURNS_BIASED = 70; // per game of pawn- and capture-loving turns (promotions, mates)
 const STATUS_BUDGET = R.SEARCH_BUDGET; // findLegalTurn nodes for the status test (past it: not compared)
