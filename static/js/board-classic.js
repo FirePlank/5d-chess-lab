@@ -323,12 +323,12 @@ function canMakeActive(v, player) {
 /** The present: a band down the screen through the present's boards, in the mover's colour. */
 function drawPresent(mv, ctx, vy0, vy1, top, bottom) {
   const v = mv.view, U = u(mv);
-  const pv = mv.n * v.present + v.player;
+  const pv = mv.presentV();
   const w = 104 * U, edge = 3 * U;
   const x = mv.boardX(pv) + (mv.bw - w) / 2;
   const margin = (vy1 - vy0) * 0.25 + mv.py;
   const y = vy0 - margin, h = vy1 - vy0 + 2 * margin;
-  const white = v.player === 0;
+  const white = pv % mv.n === 0;
   ctx.fillStyle = C.shadow;
   ctx.fillRect(x - 6 * U, y + 5 * U, w, h);
   ctx.fillStyle = white ? C.dimW : C.dimB;
