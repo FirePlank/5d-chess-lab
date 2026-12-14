@@ -82,7 +82,7 @@ const LIGHT = {
   purpleDark: rgb(132, 93, 156),
   checkBorder: rgb(184, 84, 61),
   checkFill: rgb(212, 105, 80),
-  font: '"Times New Roman", Georgia, "Palatino Linotype", "Liberation Serif", serif',
+  font: '"Inter", -apple-system, "Segoe UI", system-ui, Roboto, Arial, sans-serif', // the site's type (not the app's serif)
 };
 
 // Classic in the dark site theme: the same scene at night. Darker tiles and
@@ -340,7 +340,7 @@ function drawPresent(mv, ctx, vy0, vy1, top, bottom) {
   // "The Present", along the band above and below the boards.
   ctx.save();
   ctx.fillStyle = white ? C.borderB : C.borderW;
-  ctx.font = `italic ${64 * U}px ${C.font}`;
+  ctx.font = `600 ${56 * U}px ${C.font}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const ly of [top - mv.py * 2.1, bottom + mv.py * 2.1]) {
