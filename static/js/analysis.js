@@ -2,6 +2,7 @@
 // book and engine actions, the recorded eval graph and live engine analysis.
 import { Rules, parseInfo, threadsSupported } from './kairos.js';
 import { VariantPicker } from './variant-picker.js';
+import { openMoveMenu, closeMoveMenu } from './move-menu.js';
 import { loadAll } from './variants/registry.js';
 import { sounds } from './sound.js';
 import { moveText } from './notation.js';
@@ -26,12 +27,6 @@ const MAX_DEPTH = 64;
 const MAX_LINES = 5;
 
 /** Close the move list's menu, if one is open. */
-function closeMenu() {
-  for (const m of document.querySelectorAll('.ctx-menu')) m.remove();
-}
-document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.ctx-menu')) closeMenu(); }, true);
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
-addEventListener('resize', closeMenu);
 
 /** The score of a position where the game is over (White's view), else null. */
 function overScore(v) {
@@ -2045,24 +2040,17 @@ export class Analysis {
    * first three then shows the action on the board.
    */
   openMoveMenu(id, x, y) {
-    closeMenu();
+    closeMoveMenu();
     const n = this.node(id);
     if (n.parent == null) return;
     const parent = this.node(n.parent);
     const { num, black } = this.moveNumber(n);
-    const title = `${num}${black ? '…' : '.'} ${moveText(n) || n.lan}`;
-    const item = (label, fn, cls = '') => el('button', { type: 'button', class: 'ctx-item' + cls, onclick: () => { closeMenu(); fn(); } }, label);
-    const items = [];
-    if (parent.children[0] !== id) items.push(item('Promote variation', () => this.promoteNode(id, true)));
-    if (!this.isMainLine(id)) items.push(item('Make main line', () => this.promoteNode(id, false)));
-    if (parent.children[0] === id && !this.forced.has(id)) items.push(item('Force variation', () => { this.forced.add(id); this.afterTreeEdit(id); }));
-    items.push(item('Delete from here', () => this.deleteNode(id), ' danger'));
-    const menu = el('div', { class: 'ctx-menu', role: 'menu' }, el('div', { class: 'ctx-title', title, text: title }), ...items);
-    document.body.append(menu);
-    const r = menu.getBoundingClientRect();
-    menu.style.left = `${Math.max(4, Math.min(x, innerWidth - r.width - 4))}px`;
-    menu.style.top = `${Math.max(4, Math.min(y, innerHeight - r.height - 4))}px`;
-    menu.querySelector('.ctx-item').focus({ preventScroll: true });
+    openMoveMenu(`${num}${black ? '…' : '.'} ${moveText(n) || n.lan}`, {
+      promote: parent.children[0] !== id ? () => this.promoteNode(id, true) : null,
+      mainLine: !this.isMainLine(id) ? () => this.promoteNode(id, false) : null,
+      force: parent.children[0] === id && !this.forced.has(id) ? () => { this.forced.add(id); this.afterTreeEdit(id); } : null,
+      remove: () => this.deleteNode(id),
+    }, x, y);
   }
 
   /** Promote `id` among its siblings (`fork`) or to the main line, and show it. */

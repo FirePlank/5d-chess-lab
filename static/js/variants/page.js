@@ -1,9 +1,12 @@
-// The rule variants page (#/variants): the list of variants, a hot-seat game table for any of
-// them, and the viewer of saved games. Every variant is a ruleset of the variant core
-// (core/rules.js) listed in registry.js; nothing here is specific to one variant.
+// The rule variants page (#/variants): the list of variants, and the game table every variant
+// game is played on: a game on this page (#/variants/local), an online one (online.js), and the
+// variant's board on the Analysis page (hostAnalysis), with the standard pages' panels and
+// controls. Every variant is a ruleset of the variant core (core/rules.js) listed in
+// registry.js; nothing here is specific to one variant.
 import * as R from './core/rules.js';
 import { VariantBoard } from './board.js';
 import { VARIANTS, loadAll, loadVariant } from './registry.js';
+import { openMoveMenu } from '../move-menu.js';
 import { OnlineVariants } from './online.js';
 import { kairosButton, openVsKairos, TableEngine } from './kairos-play.js';
 import { gameRecord, migrateSaved } from './records.js';
@@ -882,23 +885,13 @@ class Table {
    * Promote variation, Make main line, Force variation and Delete from here.
    */
   openMoveMenu(id, title, x, y) {
-    for (const m of document.querySelectorAll('.ctx-menu')) m.remove();
-    const close = () => { menu.remove(); document.removeEventListener('pointerdown', away, true); };
-    const away = (e) => { if (!e.target.closest('.ctx-menu')) close(); };
-    const item = (label, fn, cls = '') => el('button', { type: 'button', class: 'ctx-item' + cls, onclick: () => { close(); fn(); } }, label);
     const parent = this.tree[this.tree[id].parent];
-    const items = [];
-    if (parent.children[0] !== id) items.push(item('Promote variation', () => this.promoteNode(id, true)));
-    if (!this.isMainLine(id)) items.push(item('Make main line', () => this.promoteNode(id, false)));
-    if (parent.children[0] === id && !this.forced.has(id)) items.push(item('Force variation', () => { this.forced.add(id); this.gotoNode(id); }));
-    items.push(item('Delete from here', () => this.deleteNode(id), ' danger'));
-    const menu = el('div', { class: 'ctx-menu', role: 'menu' }, el('div', { class: 'ctx-title', title, text: title }), ...items);
-    document.body.append(menu);
-    document.addEventListener('pointerdown', away, true);
-    const r = menu.getBoundingClientRect();
-    menu.style.left = `${Math.max(4, Math.min(x, innerWidth - r.width - 4))}px`;
-    menu.style.top = `${Math.max(4, Math.min(y, innerHeight - r.height - 4))}px`;
-    menu.querySelector('.ctx-item').focus({ preventScroll: true });
+    openMoveMenu(title, {
+      promote: parent.children[0] !== id ? () => this.promoteNode(id, true) : null,
+      mainLine: !this.isMainLine(id) ? () => this.promoteNode(id, false) : null,
+      force: parent.children[0] === id && !this.forced.has(id) ? () => { this.forced.add(id); this.gotoNode(id); } : null,
+      remove: () => this.deleteNode(id),
+    }, x, y);
   }
 
   /** Analysis: promote `id` among its siblings (`fork`) or to the main line, and show it. */
@@ -965,7 +958,6 @@ class Table {
     location.hash = `#/analysis?rules=${encodeURIComponent(this.v.id)}`;
   }
 
-  /** Pick a piece from the hand (Crazyhouse): its drops show on every board it can go to. */
   /**
    * Whether this page may use seat i's hand now (it is that seat's turn): online, only the
    * player's own seat on their turn; never Kairos's seat.
@@ -975,6 +967,7 @@ class Table {
     return !this.online || this.myTurn;
   }
 
+  /** Pick a piece from the hand (Crazyhouse): its drops show on every board it can go to. */
   pickDrop(k) {
     if (!this.live || this.over || this.viewAt != null || this.curtain || !this.handIsMine(this.seat)) return;
     this.selected = null;
