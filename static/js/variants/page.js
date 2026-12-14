@@ -6,6 +6,7 @@ import { VariantBoard } from './board.js';
 import { VARIANTS, loadAll, loadVariant } from './registry.js';
 import { OnlineVariants } from './online.js';
 import { kairosButton, TableEngine } from './kairos-play.js';
+import { variantPreview } from './previews.js';
 import { enginePlays } from './engine.js';
 import { withPosition } from './core/positions.js';
 import { Rules } from '../kairos.js';
@@ -21,6 +22,7 @@ const MAX_SAVED = 60;
 
 const seatRot = (n, s) => Math.round((s * 4) / n) % 4;
 const RULES_SEEN = 'variantRulesSeen';
+const FILTER = 'variantFilter';
 const GLYPH = { p: '\u265F', n: '\u265E', b: '\u265D', r: '\u265C', q: '\u265B' };
 
 /** The site's start positions (from the Kairos rules), loaded once: [{name, position}]. */
@@ -144,12 +146,35 @@ export class VariantsPage {
     if (this.game) { this.game.stop(); this.game = null; }
     this.onlinePlay.stopLobby();
     const all = await loadAll();
+    this.all = all;
+    this.liveBadges = new Map();
     const saved = store(SAVED) || [];
+    this.filter = sessionStorage.getItem(FILTER) || 'All';
+    this.search = '';
+    // The filters: every tag that more than one variant has (2 players, 4 players, Teams, Kairos...).
+    const counts = new Map();
+    for (const v of all) for (const t of v.tags) if (t !== 'Online') counts.set(t, (counts.get(t) || 0) + 1);
+    const tags = [...counts].filter(([, n]) => n > 1).map(([t]) => t)
+      .sort((a, b) => (/players/.test(b) - /players/.test(a)) || a.localeCompare(b));
+    if (this.filter !== 'All' && !tags.includes(this.filter)) this.filter = 'All';
+    this.chips = el('div', { class: 'vr-chips', role: 'toolbar', 'aria-label': 'Filter the variants' },
+      ['All', ...tags].map((t) => el('button', { type: 'button', class: 'vr-chip', dataset: { tag: t }, 'aria-pressed': String(t === this.filter),
+        onclick: () => { this.filter = t; sessionStorage.setItem(FILTER, t); this.drawCatalog(); } },
+        t === 'Kairos' ? svg('i-cpu', 'vr-chip-ic') : null, t, el('span', { class: 'vr-chip-n', text: String(t === 'All' ? all.length : counts.get(t)) }))));
+    const search = el('input', { class: 'input vr-search', type: 'search', placeholder: 'Search variants', 'aria-label': 'Search variants',
+      oninput: (e) => { this.search = e.target.value.trim().toLowerCase(); this.drawCatalog(); } });
+    this.catalog = el('div', { class: 'vr-catalog' });
     this.root.replaceChildren(el('div', { class: 'vr-list' },
       el('header', { class: 'vr-hero' },
-        el('h1', { text: 'Rule variants' }),
-        el('p', { class: 'muted', text: 'The variants on the Play page are start positions with the normal rules. These change the rules themselves: more players, a duck, hidden pieces, explosions, drops. Play them online like any game (they are in the lobby too), from any start position, or try ideas on an analysis board. Kairos plays Atomic, Duck and Hex: against you, and on their analysis boards.' })),
-      el('div', { class: 'vr-cards' }, all.map((v) => this.card(v))),
+        el('div', { class: 'vr-hero-text' },
+          el('h1', { text: 'Rule variants' }),
+          el('p', { class: 'muted', text: 'New rules in the multiverse: more players, a duck, hidden pieces, explosions, drops, spells, hexagons. Play them online from any start position, against Kairos, or study them on the analysis board.' })),
+        el('div', { class: 'vr-hero-stats' },
+          el('div', {}, el('b', { text: String(all.length) }), el('span', { text: 'variants' })),
+          el('div', {}, el('b', { text: String(all.filter((v) => v.tags.includes('Kairos')).length) }), el('span', { text: 'with Kairos' })),
+          el('div', { class: 'vr-hero-live' }, el('b', { class: 'vr-open-total', text: '–' }), el('span', { text: 'open rooms' })))),
+      el('div', { class: 'vr-toolbar' }, this.chips, search),
+      this.catalog,
       this.onlinePlay.lobbySection(all),
       el('section', { class: 'vr-saved panel' },
         el('h2', { text: 'Your variant games' }),
@@ -163,19 +188,120 @@ export class VariantsPage {
             el('span', { class: 'muted', text: `${g.turns.length} turn${g.turns.length === 1 ? '' : 's'} · ${new Date(g.date).toLocaleDateString()}` }));
         })) : el('p', { class: 'muted', text: 'Games you finish here are kept in this browser.' })),
       el('p', { class: 'muted vr-more', html: null }, 'More ideas and how variants are classified: ', el('a', { href: 'https://github.com/FirePlank/5d-chess-lab/blob/main/docs/design/variant_catalog.md', target: '_blank', rel: 'noopener', text: 'the variant catalogue' }), '.')));
+    this.drawCatalog();
+  }
+
+  /** The variants shown under the filters: the variant of the day, then the cards by player count. */
+  drawCatalog() {
+    const all = this.all;
+    for (const b of this.chips.children) b.setAttribute('aria-pressed', String(b.dataset.tag === this.filter));
+    const q = this.search;
+    const shown = all.filter((v) => (this.filter === 'All' || v.tags.includes(this.filter))
+      && (!q || `${v.meta.name} ${v.meta.tagline} ${v.tags.join(' ')}`.toLowerCase().includes(q)));
+    this.liveBadges = new Map();
+    const parts = [];
+    const browsing = this.filter === 'All' && !q;
+    if (browsing) {
+      // The variant of the day: a different one each day, the same for everyone.
+      const day = Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
+      parts.push(this.spotlight(all[day % all.length]));
+    }
+    const groups = [
+      { title: 'Two players', note: 'One opponent, new rules.', has: (v) => v.ruleset.seats.length === 2 && !v.meta.format },
+      { title: 'Four players and teams', note: 'Four seats in one multiverse, or two boards played as a team.', has: (v) => !(v.ruleset.seats.length === 2 && !v.meta.format) },
+    ];
+    for (const g of groups) {
+      const list = shown.filter(g.has);
+      if (!list.length) continue;
+      parts.push(el('section', { class: 'vr-group' },
+        el('header', { class: 'vr-group-head' },
+          el('h2', {}, g.title, el('span', { class: 'vr-group-n', text: String(list.length) })),
+          el('span', { class: 'muted', text: g.note })),
+        el('div', { class: 'vr-cards' }, list.map((v) => this.card(v)))));
+    }
+    if (!shown.length) parts.push(el('div', { class: 'vr-empty panel' }, el('p', { class: 'muted', text: 'No variant matches.' }),
+      el('button', { class: 'btn', type: 'button', text: 'Show all', onclick: () => { this.filter = 'All'; this.search = ''; this.root.querySelector('.vr-search').value = ''; sessionStorage.setItem(FILTER, 'All'); this.drawCatalog(); } })));
+    this.catalog.replaceChildren(...parts);
+    this.drawLive();
+  }
+
+  /** A variant's tags as chips (Kairos marked as the engine's). */
+  tagChips(v, players = true) {
+    return el('div', { class: 'vr-tags' }, v.tags.filter((t) => t !== 'Online' && (players || !/players/.test(t))).map((t) => (t === 'Kairos'
+      ? el('span', { class: 'vr-tag kairos', title: 'Kairos, the site\'s engine, plays this variant' }, svg('i-cpu', 'vr-tag-ic'), 'Kairos')
+      : el('span', { class: 'vr-tag', text: t }))));
+  }
+
+  /** The play actions of a variant: Play online, and Play Kairos if the engine plays it. */
+  actions(v, big = false) {
+    return el('div', { class: 'vr-card-actions' + (big ? ' big' : '') },
+      el('button', { class: 'btn primary', type: 'button', text: 'Play online', title: 'The game options, as for any game: start position, clock, side, open or for a friend', onclick: () => this.playOnline(v) }),
+      kairosButton(this, v, startsFor));
+  }
+
+  /** The small actions: its analysis board (if it has one) and the rules. */
+  iconActions(v) {
+    const m = v.meta;
+    return el('span', { class: 'vr-icon-actions' },
+      m.format ? null : el('a', { class: 'btn vr-icon-btn', href: `#/analysis?rules=${encodeURIComponent(v.id)}`, title: 'Analysis board', 'aria-label': `${m.name} analysis board` }, svg('i-search')),
+      el('button', { class: 'btn vr-icon-btn vr-rules-btn', type: 'button', title: 'Rules', 'aria-label': `${m.name} rules`, onclick: () => showRules(v) }, el('span', { class: 'vr-q', text: '?' })));
+  }
+
+  /** A badge of open rooms and games being played, filled by the lobby (drawLive). */
+  liveBadge(v) {
+    const b = el('span', { class: 'vr-live hidden' });
+    this.liveBadges.set(v.id, [...(this.liveBadges.get(v.id) || []), b]);
+    return b;
+  }
+
+  /** The lobby's rooms (online.js), counted per variant on the cards. */
+  lobbyRooms(rooms) {
+    this.rooms = rooms;
+    this.drawLive();
+  }
+
+  drawLive() {
+    const rooms = this.rooms;
+    const total = this.root.querySelector('.vr-open-total');
+    if (total) total.textContent = rooms ? String(rooms.filter((r) => r.status === 'open').length) : '–';
+    for (const [id, badges] of this.liveBadges) {
+      const mine = (rooms || []).filter((r) => r.variant === id);
+      const open = mine.filter((r) => r.status === 'open').length, playing = mine.length - open;
+      const text = [open ? `${open} open` : '', playing ? `${playing} playing` : ''].filter(Boolean).join(' · ');
+      for (const b of badges) { b.textContent = text; b.classList.toggle('hidden', !text); b.classList.toggle('open', open > 0); }
+    }
+  }
+
+  /** The variant of the day: a large picture, the first rules, the actions. */
+  spotlight(v) {
+    const m = v.meta;
+    return el('article', { class: 'vr-spot panel' },
+      el('button', { class: 'vr-spot-pic', type: 'button', title: 'Rules', 'aria-label': `${m.name} rules`, onclick: () => showRules(v) }, variantPreview(v)),
+      el('div', { class: 'vr-spot-body' },
+        el('div', { class: 'vr-eyebrow' }, el('span', { text: 'Variant of the day' }), this.liveBadge(v)),
+        el('div', { class: 'vr-card-head' }, el('h2', { text: m.name }), this.iconActions(v)),
+        el('p', { class: 'vr-spot-tagline', text: m.tagline }),
+        this.tagChips(v),
+        el('ul', { class: 'vr-spot-rules' }, m.rules.slice(1, 4).map((r) => el('li', { text: r }))),
+        el('button', { class: 'vr-link', type: 'button', text: 'All the rules', onclick: () => showRules(v) }),
+        this.actions(v, true)));
   }
 
   card(v) {
     const m = v.meta;
-    return el('article', { class: 'vr-card panel' },
-      el('div', { class: 'vr-card-head' },
-        el('h2', { text: m.name }),
-        el('div', { class: 'vr-tags' }, v.tags.filter((t) => t !== 'Online').map((t) => el('span', { class: 'vr-tag', text: t })))),
-      el('p', { class: 'vr-tagline', text: m.tagline }),
-      el('div', { class: 'vr-card-actions' },
-        el('button', { class: 'btn primary', type: 'button', text: 'Play online', title: 'The game options, as for any game: start position, clock, side, open or for a friend', onclick: () => this.playOnline(v) }),
-        kairosButton(this, v, startsFor),
-        el('button', { class: 'btn vr-rules-btn', type: 'button', title: 'Rules', 'aria-label': `${m.name} rules`, onclick: () => showRules(v) }, el('span', { class: 'vr-q', text: '?' }))));
+    const players = m.players || v.ruleset.seats.length;
+    return el('article', { class: 'vr-card panel', dataset: { id: v.id } },
+      el('button', { class: 'vr-pic', type: 'button', title: 'Rules', 'aria-label': `${m.name} rules`, onclick: () => showRules(v) },
+        variantPreview(v), this.liveBadge(v)),
+      el('div', { class: 'vr-card-body' },
+        el('div', { class: 'vr-card-head' },
+          el('h3', { text: m.name }),
+          this.iconActions(v)),
+        el('p', { class: 'vr-tagline', text: m.tagline }),
+        el('div', { class: 'vr-card-meta' },
+          el('span', { class: 'vr-players', title: `${players} players` }, svg(players > 2 ? 'i-users' : 'i-user'), `${players} players`),
+          this.tagChips(v, false)),
+        this.actions(v)));
   }
 
   /** The site's game dialog (setup.js) with this variant's rules chosen; the rules first, the first time. */

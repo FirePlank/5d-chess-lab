@@ -44,6 +44,7 @@ export class OnlineVariants {
       this.lobbyEl.replaceChildren(el('p', { class: 'muted', text: e.network ? 'Online play is not reachable right now.' : e.message }));
       return;
     }
+    if (this.page.lobbyRooms) this.page.lobbyRooms(rooms); // the counts on the variants' cards
     if (!rooms.length) { this.lobbyEl.replaceChildren(el('p', { class: 'muted', text: 'No open rooms right now. Create one!' })); return; }
     this.lobbyEl.replaceChildren(...rooms.map((r) => {
       const v = this.lobbyNames[r.variant];
