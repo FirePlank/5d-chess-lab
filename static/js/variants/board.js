@@ -120,7 +120,7 @@ export function viewOf(st, o = {}) {
   return {
     position: `v${IDS.get(st)}`, size: [rs.width, rs.height], seats: n, even: !!rs.even,
     seatColors: seats.map((s) => s.color), seatNames: seats.map((s) => s.name),
-    onBoard: rs.onBoard ? (x, y) => rs.onBoard(x, y) : null,
+    onBoard: rs.onBoard ? (x, y) => rs.onBoard(x, y) : null, hex: !!rs.hex,
     promoDot: !!(rs.promoRank && rs.promoRank(st.mode) === 8),
     boards, timelines, branches, present, player, noPresent: !!st.over,
     lines: [lmin, lmax], active: amin <= amax ? [amin, amax] : [0, 0],

@@ -8,6 +8,7 @@
 // board's own code under one affine transform (its projection, linearised at its centre: a board
 // is small next to its distance), so everything a board shows (squares, highlights, pieces, move
 // dots, fog) is drawn once for both views. The floor and the arcs are projected point by point.
+import { hexHull } from './board-hex.js';
 
 /**
  * The two views, as the 5D Chess app's (measured from its screenshots): Parallel looks across the
@@ -243,6 +244,12 @@ function drawFloor(mv, cam, visible) {
     const x0 = mv.boardX(b.v), y0 = off == null ? mv.boardTop(b.l, b.v) : mv.boardY(b.l) + off;
     const half = mv.bw / 2, far = mv.bh * SIN_L + 0.9;
     ctx.globalAlpha = alpha;
+    if (mv.hex) {
+      // A hexagonal board's shadow: its outline, laid back on the floor as the square's is.
+      const sx = (mv.bw + 0.4) / mv.bw, sz = (far + 0.35) / mv.bh;
+      floorPoly(ctx, cam, hexHull(mv, 0).map(([px, py]) => behind(mv, x0, y0, -half + 0.5 + px * sx, -0.35 + (mv.bh - py) * sz)));
+      continue;
+    }
     floorPoly(ctx, cam, [behind(mv, x0, y0, -half + 0.5, far), behind(mv, x0, y0, half + 0.9, far), behind(mv, x0, y0, half + 0.9, -0.35), behind(mv, x0, y0, -half + 0.5, -0.35)]);
   }
   ctx.globalAlpha = 1;

@@ -32,6 +32,10 @@
 //     board as its move, appending the board, or changes only st.vars); castText(st, c) its
 //     notation. A cast is recorded as [...at, ...dest?, '@spell']. Spells are never part of the
 //     legal-turn search: they are always optional.
+//   geo (optional): the board's own geometry (Hex 5D): {slides: {kind: [[dx, dy, dt, dl]...]},
+//     leaps: {kind: [...]}, pawn: {fwd: [[dx, dy] per seat], caps: [[[dx, dy], ...] per seat],
+//     home(seat, x, y) -> may step two}}; vectors are in the ruleset's (x, y), t in rounds.
+//     Without it pieces move on the square grid. rankOf(x, y) (optional) names a square's rank.
 //   st.vars: the variant's own state (Crazyhouse hands), copied shallowly with the position:
 //     replace what you change, never mutate it in place.
 //   Helpers for hooks: removeAt, killRoyal, endGame (below).
@@ -258,6 +262,7 @@ export function pieceMoves(st, l, v, x, y, proj = false, out = []) {
   };
   const add = (l2, v2, x2, y2, cap) => out.push({ from, to: [l2, v2, x2, y2], cap });
   const k = pc.k;
+  if (st.rs.geo) return geoMoves(st, st.rs.geo, b, pc, from, at, add, out);
   if (k === 'p') {
     const [fx, fy] = st.rs.seats[s].fwd;
     // Spatial: one or two forward, captures diagonally forward.
@@ -324,6 +329,105 @@ export function pieceMoves(st, l, v, x, y, proj = false, out = []) {
     }
   }
   return out;
+}
+
+/** pieceMoves on a board with its own geometry (rs.geo: Hex 5D). */
+function geoMoves(st, G, b, pc, from, at, add, out) {
+  const [l, v, x, y] = from;
+  const s = pc.s, k = pc.k, T = step(st);
+  const take = (l2, v2, x2, y2) => {
+    const q = at(l2, v2, x2, y2);
+    if (q === undefined) return false;
+    if (q === null) { add(l2, v2, x2, y2, null); return true; }
+    if (capturable(st, s, q)) add(l2, v2, x2, y2, q);
+    return false;
+  };
+  if (k === 'p') {
+    const [fx, fy] = G.pawn.fwd[s];
+    if (at(l, v, x + fx, y + fy) === null) {
+      add(l, v, x + fx, y + fy, null);
+      if (G.pawn.home(s, x, y) && at(l, v, x + 2 * fx, y + 2 * fy) === null) add(l, v, x + 2 * fx, y + 2 * fy, null);
+    }
+    for (const [cx, cy] of G.pawn.caps[s]) {
+      const q = at(l, v, x + cx, y + cy);
+      if (q && capturable(st, s, q)) add(l, v, x + cx, y + cy, q);
+    }
+    // En passant: an enemy pawn that has just stepped two over one of this pawn's capture
+    // squares (the board before had it two back, unmoved, and that square empty) is taken there.
+    const prev = st.rs.enPassant ? boardAt(st, l, v - 1) : null;
+    if (prev) {
+      for (const [cx, cy] of G.pawn.caps[s]) {
+        const tx = x + cx, ty = y + cy;
+        if (at(l, v, tx, ty) !== null) continue;
+        for (let e = 0; e < G.pawn.fwd.length; e++) {
+          if (e === s || !capturable(st, s, { s: e })) continue;
+          const [ex, ey] = G.pawn.fwd[e];
+          const ax = tx + ex, ay = ty + ey, ox = tx - ex, oy = ty - ey;
+          const q = at(l, v, ax, ay);
+          if (!q || q.k !== 'p' || q.s !== e || !onBoard(st, ox, oy)) continue;
+          const po = prev.sq[sqIndex(st, ox, oy)], pq = prev.sq[sqIndex(st, ax, ay)];
+          if (!po || po.k !== 'p' || po.s !== e || pq || prev.sq[sqIndex(st, tx, ty)] || at(l, v, ox, oy) !== null) continue;
+          out.push({ from, to: [l, v, tx, ty], cap: q, ep: [ax, ay] });
+        }
+      }
+    }
+    // Through timelines, as 2-player 5D: one forward, captures forward and a step in time.
+    const dl = st.rs.seats[s].ldir;
+    if (at(l + dl, v, x, y) === null) {
+      add(l + dl, v, x, y, null);
+      if (!pc.m && st.rs.pawnTimelineDouble && at(l + 2 * dl, v, x, y) === null) add(l + 2 * dl, v, x, y, null);
+    }
+    for (const dt of [-1, 1]) {
+      const q = at(l + dl, v + T * dt, x, y);
+      if (q && capturable(st, s, q)) add(l + dl, v + T * dt, x, y, q);
+    }
+    return out;
+  }
+  if (G.leaps[k]) {
+    for (const [dx, dy, dt, dl] of G.leaps[k]) take(l + dl, v + T * dt, x + dx, y + dy);
+    return out;
+  }
+  for (const [dx, dy, dt, dl] of G.slides[k] || []) {
+    for (let i = 1; take(l + dl * i, v + T * dt * i, x + dx * i, y + dy * i); i++);
+  }
+  return out;
+}
+
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+/** Per geometry: each kind's vectors as a set of keys, for `reaches`. */
+const GEO_SETS = new WeakMap();
+function geoSets(G) {
+  let g = GEO_SETS.get(G);
+  if (!g) {
+    g = {};
+    for (const [k, vs] of Object.entries({ ...G.slides, ...G.leaps })) g[k] = new Set(vs.map((d) => d.join()));
+    GEO_SETS.set(G, g);
+  }
+  return g;
+}
+
+/** `reaches` on a board with its own geometry. */
+function geoReaches(st, G, l, v, x, y, pc, t, dx, dy, dt, dl) {
+  if (!capturable(st, pc.s, t.pc)) return false;
+  const k = pc.k;
+  if (k === 'p') {
+    if (dt === 0 && dl === 0) return G.pawn.caps[pc.s].some(([cx, cy]) => cx === dx && cy === dy);
+    return dx === 0 && dy === 0 && dl === st.rs.seats[pc.s].ldir && Math.abs(dt) === 1;
+  }
+  const sets = geoSets(G);
+  if (G.leaps[k]) return sets[k].has(`${dx},${dy},${dt},${dl}`);
+  if (!sets[k]) return false;
+  const n = gcd(gcd(Math.abs(dx), Math.abs(dy)), gcd(Math.abs(dt), Math.abs(dl)));
+  const ux = dx / n, uy = dy / n, ut = dt / n, ul = dl / n;
+  if (!sets[k].has(`${ux},${uy},${ut},${ul}`)) return false;
+  const T = step(st);
+  for (let i = 1; i < n; i++) {
+    const x2 = x + ux * i, y2 = y + uy * i;
+    if (!onBoard(st, x2, y2)) return false;
+    const b2 = boardAt(st, l + ul * i, v + T * ut * i);
+    if (!b2 || b2.sq[sqIndex(st, x2, y2)]) return false;
+  }
+  return true;
 }
 
 /** Castling along the back line (the axis across the seat's pawn direction). */
@@ -706,6 +810,7 @@ function reaches(st, l, v, x, y, pc, t) {
   const ax = Math.abs(dx), ay = Math.abs(dy), at = Math.abs(dt), al = Math.abs(dl);
   const nz = (ax > 0) + (ay > 0) + (at > 0) + (al > 0);
   if (!nz) return false;
+  if (st.rs.geo) return geoReaches(st, st.rs.geo, l, v, x, y, pc, t, dx, dy, dt, dl);
   const n = Math.max(ax, ay, at, al);
   switch (pc.k) {
     case 'p': {
@@ -1130,7 +1235,8 @@ export function beginTurn(st, opts = {}) {
       }
       if (s1.scoring) s1.points[seat] += STALEMATE_POINTS;
     }
-    checkLastStanding(s1);
+    // Two players: the game ends by the checkmate or the stalemate itself.
+    checkLastStanding(s1, seatCount(s1) === 2 ? (check ? 'checkmate' : 'stalemate') : 'last');
   }
   return s1;
 }
@@ -1298,7 +1404,7 @@ export function replay(rs, rec, opts = {}) {
   return out;
 }
 
-export const squareName = (st, x, y) => st.rs.files[x] + (y + 1);
+export const squareName = (st, x, y) => st.rs.files[x] + (st.rs.rankOf ? st.rs.rankOf(x, y) : y + 1);
 /** A timeline's name: +1, 0, -1 (or with even timelines -0 for the stored -1, +0 for 0). */
 export const lineName = (st, l) => (st.rs.even ? (l >= 0 ? '+' + l : '-' + (-l - 1)) : String(l));
 /** A board's name: (lTt) as in 5D notation, with the seat's letter when there are more than two: (0T3y). */
@@ -1341,17 +1447,18 @@ export function moveText(st, m, { full = false, lone = false } = {}) {
     }
   }
   let file = full, rank = full, target = full && kind > 0;
+  const rankOf = (fx, fy) => (st.rs.rankOf ? st.rs.rankOf(fx, fy) : fy + 1);
   if (!full) {
     const pawnFile = pc.k === 'p' && (m.cap || kind > 0);
     for (const [f, r, tb] of [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]]) {
       if (tb && !kind) continue;
       const fileOn = f || pawnFile;
-      const left = rivals.filter((o) => (!fileOn || o.from[2] === x) && (!r || o.from[3] === y) && (!tb || (o.to[0] === l2 && o.to[1] === v2)));
+      const left = rivals.filter((o) => (!fileOn || o.from[2] === x) && (!r || rankOf(o.from[2], o.from[3]) === rankOf(x, y)) && (!tb || (o.to[0] === l2 && o.to[1] === v2)));
       file = !!fileOn; rank = !!r; target = !!tb;
       if (!left.length) break;
     }
   }
-  const from = (file ? st.rs.files[x] : '') + (rank ? String(y + 1) : '');
+  const from = (file ? st.rs.files[x] : '') + (rank ? String(rankOf(x, y)) : '');
   const x_ = m.cap ? 'x' : '';
   const promo = pc.k === 'p' && st.rs.promotes(pc.s, x2, y2, st.mode) ? '=Q' : '';
   if (!kind) return `${board(l, v)}${p}${from}${x_}${squareName(st, x2, y2)}${promo}`;

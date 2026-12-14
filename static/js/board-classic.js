@@ -27,6 +27,8 @@
 // 5dcol measures in pixels of a 128 px board (16 px squares); `u(mv)` is one such pixel in the
 // view's world units (squares), so its sizes carry over as `n * U`.
 
+import { hexOutline, hexPath, hexShade } from './board-hex.js';
+
 const rgb = (r, g, b) => `rgb(${r}, ${g}, ${b})`;
 
 /**
@@ -144,6 +146,7 @@ function roundRect(ctx, x, y, w, h, r) {
  * (its squares grown, in one path so the overlaps fill once).
  */
 function shapePath(mv, ctx, x0, y0, o, r) {
+  if (mv.hex) { ctx.beginPath(); hexOutline(mv, ctx, x0, y0, o); return; }
   if (!mv.view.onBoard) { roundRect(ctx, x0 - o, y0 - o, mv.bw + 2 * o, mv.bh + 2 * o, r); return; }
   ctx.beginPath();
   mv.eachSquare((col, row) => ctx.rect(x0 + col - o, y0 + row - o, 1 + 2 * o, 1 + 2 * o));
@@ -464,9 +467,21 @@ export function drawClassicBoard(mv, b, alpha, s, tl, phantom, off) {
   const { x0, y0 } = f;
   const [light, dark] = squares(mv, C.light, C.dark);
   ctx.fillStyle = dark;
-  if (mv.view.onBoard) mv.eachSquare((col, r) => ctx.fillRect(x0 + col, y0 + r, 1, 1));
+  if (mv.hex) {
+    // Gliński's three shades: dark, the light colour over it at half, and light.
+    for (const shade of [2, 1, 0]) {
+      if (shade < 2 && s < 2) continue;
+      ctx.fillStyle = shade === 2 ? dark : light;
+      const a0 = ctx.globalAlpha;
+      if (shade === 1) ctx.globalAlpha = a0 * 0.5;
+      ctx.beginPath();
+      mv.eachSquare((col, r, x, y) => { if (shade === 2 || hexShade(x, y) === shade) hexPath(mv, ctx, x0 + col, y0 + r, shade === 2 ? 0.01 : 0.005); });
+      ctx.fill();
+      ctx.globalAlpha = a0;
+    }
+  } else if (mv.view.onBoard) mv.eachSquare((col, r) => ctx.fillRect(x0 + col, y0 + r, 1, 1));
   else ctx.fillRect(x0, y0, bw, bh);
-  if (s >= 2) {
+  if (s >= 2 && !mv.hex) {
     ctx.fillStyle = light;
     for (let r = 0; r < bh; r++) {
       for (let col = 0; col < bw; col++) {
@@ -491,6 +506,7 @@ export function drawClassicBoard(mv, b, alpha, s, tl, phantom, off) {
  * square colour, once squares are large (as the app's). Drawn over highlights, under pieces.
  */
 export function drawClassicCoords(mv, b, alpha, s, off) {
+  if (mv.hex) return; // the square board's edges: a hexagonal board has no such rows
   const la = Math.max(0, Math.min(1, (s - 28.8) / 3.2));
   if (la <= 0) return;
   const { ctx, bw, bh } = mv;

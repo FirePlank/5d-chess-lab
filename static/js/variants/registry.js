@@ -12,6 +12,7 @@ export const VARIANTS = [
   { id: 'handbrain', path: './handbrain/ruleset.js', tags: ['4 players', 'Teams', 'Kairos', 'Online'] },
   { id: 'bughouse', path: './bughouse/ruleset.js', tags: ['4 players', 'Teams', 'Drops', 'Online'] },
   { id: 'spell', path: './spell/ruleset.js', tags: ['2 players', 'Spells', 'Online'] },
+  { id: 'hex', path: './hex/ruleset.js', tags: ['2 players', 'Hexagons', 'Online'] },
 ];
 
 const loaded = new Map();

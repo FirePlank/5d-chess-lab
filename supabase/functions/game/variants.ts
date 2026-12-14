@@ -22,6 +22,7 @@ import { crazyhouse, meta as crazyhouseMeta } from '../_shared/variants/crazyhou
 import { handbrain, meta as handbrainMeta, step as hbStep } from '../_shared/variants/handbrain/ruleset.js';
 import { bughouse, meta as bughouseMeta, replayBoard, giveOf } from '../_shared/variants/bughouse/ruleset.js';
 import { spell, meta as spellMeta } from '../_shared/variants/spell/ruleset.js';
+import { hex, meta as hexMeta } from '../_shared/variants/hex/ruleset.js';
 
 type Json = Record<string, any>;
 
@@ -36,6 +37,7 @@ export const VARIANTS: Record<string, { rs: any; meta: any }> = {
   handbrain: { rs: handbrain, meta: handbrainMeta },
   bughouse: { rs: bughouse, meta: bughouseMeta },
   spell: { rs: spell, meta: spellMeta },
+  hex: { rs: hex, meta: hexMeta },
 };
 
 /** A variant's room seats: its players' (Hand and Brain: two per side, a brain and a hand; Bughouse: two per board). */
