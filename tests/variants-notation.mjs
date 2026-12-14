@@ -1,10 +1,12 @@
 // The rule variants' 5dpgn and 5DUCI (static/js/variants/notation.js): random games of every
 // variant with an analysis board, written and read back to the same turns, variations included;
-// and a step written as the move list shows it reads too.
+// and a step written as the move list shows it reads too. Pasted or linked (record-io.js's
+// readRecord), the same texts give the analysis board the same tree and line.
 import assert from 'node:assert/strict';
 import * as R from '../static/js/variants/core/rules.js';
 import { VARIANTS, loadVariant } from '../static/js/variants/registry.js';
 import { toPgn, toUci, pgnParts, readPgnMoves, uciParts, readUciMoves, candidates } from '../static/js/variants/notation.js';
+import { readRecord } from '../static/js/variants/record-io.js';
 
 function rng(seed) {
   let s = seed >>> 0;
@@ -90,6 +92,13 @@ for (const entry of VARIANTS) {
     const u = uciParts(uci);
     assert.equal(u.variant, v.id);
     assert.equal(JSON.stringify(readUciMoves(start, u.moves)), JSON.stringify(line), `${v.id} 5DUCI round trip\n${uci}`);
+    // Pasted on another variant's board: the text says which variant it is.
+    const pasted = await readRecord(pgn, 'hex');
+    assert.equal(pasted.v.id, v.id);
+    assert.equal(shape(pasted.rec.tree), shape(tree), `${v.id} readRecord 5dpgn`);
+    assert.equal(pasted.rec.mode, mode);
+    const linked = await readRecord(uci);
+    assert.equal(JSON.stringify(linked.rec.turns), JSON.stringify(line), `${v.id} readRecord 5DUCI`);
     games++;
   }
 }
