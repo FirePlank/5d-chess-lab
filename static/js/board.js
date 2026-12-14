@@ -33,6 +33,8 @@ const MAX_ANIMATED = 12;
 const CAMERA_RATE = 16;
 const easeOut = (p) => 1 - (1 - p) ** 3;
 const easeIn = (p) => p * p * p;
+/** The seat a square's piece belongs to: its `seat` (the rule variants), else its case (White upper). */
+const seatOfPiece = (pc) => (pc.seat != null ? pc.seat : pc.p === pc.p.toLowerCase() ? 1 : 0);
 /** A check's identity within a position (its attacker's square and the royal's). */
 const checkKey = (ch) => `${ch.from.join(',')}>${ch.to.join(',')}`;
 
@@ -64,6 +66,29 @@ class PieceSet {
       this.images[(col === 'white' ? k.toUpperCase() : k)] = img;
     }))));
   }
+  /**
+   * Piece kind `k` (lower case) in a seat colour (a CSS colour: the white set multiplied by it),
+   * at about `px` pixels: the rule variants' third and fourth players, a player who is out (grey).
+   */
+  tinted(k, color, px) {
+    const size = Math.max(8, Math.min(256, 2 ** Math.ceil(Math.log2(px))));
+    const key = `${k}|${color}|${size}`;
+    let c = this.cache.get(key);
+    if (c) return c;
+    const img = this.images[k.toUpperCase()];
+    if (!img || !img.complete || !img.naturalWidth) return null;
+    c = document.createElement('canvas');
+    c.width = c.height = size;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0, size, size);
+    g.globalCompositeOperation = 'multiply';
+    g.fillStyle = color;
+    g.fillRect(0, 0, size, size);
+    g.globalCompositeOperation = 'destination-in';
+    g.drawImage(img, 0, 0, size, size);
+    this.cache.set(key, c);
+    return c;
+  }
   /** A raster of piece `p` at about `px` pixels (power-of-two buckets). */
   get(p, px) {
     const size = Math.max(8, Math.min(256, 2 ** Math.ceil(Math.log2(px))));
@@ -85,6 +110,86 @@ const pieces = new PieceSet();
 
 /** A raster of piece `p` (FEN letter) at about `px` pixels, once the images are loaded. */
 export function pieceImage(p, px) { return pieces.get(p, px); }
+/** Resolves once the piece images have loaded (or failed). */
+export const piecesReady = pieces.ready;
+
+/**
+ * Draw a square's piece `pc` in the box (x, y, size): a FEN piece {p}, a piece in a seat's colour
+ * {p, tint}, or the duck {duck: true}. Returns false while its image is loading.
+ */
+export function drawPiece(ctx, pc, x, y, size, px) {
+  if (pc.duck) { drawDuck(ctx, x, y, size); return true; }
+  const img = pc.tint ? pieces.tinted(pc.p.toLowerCase(), pc.tint, px) : pieces.get(pc.p, px);
+  if (!img) return false;
+  ctx.drawImage(img, x, y, size, size);
+  return true;
+}
+
+/** The duck (Duck chess): a yellow body, a head and an orange beak. */
+export function drawDuck(g, x, y, s) {
+  g.save();
+  g.fillStyle = '#f2c230';
+  g.strokeStyle = 'rgba(0,0,0,.6)';
+  g.lineWidth = s * 0.04;
+  g.beginPath(); g.ellipse(x + s * 0.46, y + s * 0.64, s * 0.32, s * 0.2, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+  g.beginPath(); g.arc(x + s * 0.62, y + s * 0.36, s * 0.15, 0, Math.PI * 2); g.fill(); g.stroke();
+  g.fillStyle = '#e8762c';
+  g.beginPath(); g.moveTo(x + s * 0.74, y + s * 0.33); g.lineTo(x + s * 0.92, y + s * 0.38); g.lineTo(x + s * 0.74, y + s * 0.43); g.closePath(); g.fill();
+  g.fillStyle = '#222';
+  g.beginPath(); g.arc(x + s * 0.64, y + s * 0.32, s * 0.025, 0, Math.PI * 2); g.fill();
+  g.restore();
+}
+
+/** `#rrggbb` with an alpha. */
+export function hexAlpha(hex, a) {
+  const h = hex.replace('#', '');
+  const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+const luma = (hex) => { const n = parseInt(hex.replace('#', ''), 16); return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
+/** A seat colour that reads on the dark background (Black's draws grey). */
+const onDark = (hex) => (luma(hex) < 0.25 ? '#9aa0a8' : hex);
+const prefersMotion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
+const BOOM_MS = 750;
+const FOG_BASE = '#3a3e46';
+let FOG = null;
+/**
+ * The fog's texture (Fog of war): tileable fractal value noise, light wisps over dark grey, made
+ * once. Drawn in two layers drifting different ways, it reads as moving cloud.
+ */
+function fogTexture() {
+  if (FOG !== null) return FOG;
+  const N = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = N;
+  const g = c.getContext('2d');
+  if (!g) return (FOG = undefined);
+  const img = g.createImageData(N, N);
+  let seed = 1234567;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+  const octaves = [4, 8, 16, 32].map((f) => ({ f, grid: Array.from({ length: f * f }, rnd) }));
+  const smooth = (t) => t * t * (3 - 2 * t);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let v = 0, amp = 0.55, sum = 0;
+    for (const { f, grid } of octaves) {
+      const fx = (x / N) * f, fy = (y / N) * f;
+      const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = smooth(fx - x0), ty = smooth(fy - y0);
+      const at = (i, j) => grid[((j % f) + f) % f * f + (((i % f) + f) % f)];
+      const a = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * tx;
+      const b = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * tx;
+      v += (a + (b - a) * ty) * amp;
+      sum += amp;
+      amp *= 0.5;
+    }
+    v /= sum;
+    const k = Math.max(0, Math.min(1, (v - 0.35) * 2.2));
+    const i = (y * N + x) * 4;
+    img.data[i] = 70 + 110 * k; img.data[i + 1] = 75 + 112 * k; img.data[i + 2] = 86 + 118 * k;
+    img.data[i + 3] = Math.round(255 * (0.25 + 0.75 * k));
+  }
+  g.putImageData(img, 0, 0);
+  return (FOG = c);
+}
 
 export class MultiverseView {
   constructor(canvas) {
@@ -92,7 +197,7 @@ export class MultiverseView {
     this.ctx = canvas.getContext('2d');
     this.view = null;
     this.boards = new Map(); // "l,v" -> {l, t, c, v, squares}
-    this.flipped = false;
+    this.rot = 0; // the boards turned a quarter at a time (2: flipped, Black's side)
     this.cam = { x: 0, y: 0, s: 40 };
     this.target = null; // camera animation target
     this.targetMode = 'spring'; // 'spring' (moves to show something) or 'lerp' (wheel zoom)
@@ -190,13 +295,42 @@ export class MultiverseView {
   // The Classic style spaces boards as the app does: a quarter board apart both ways.
   get px() { return this.bw + (this.classic ? classicGap(this) : GAP_X); }
   get py() { return this.bh + (this.classic ? classicGap(this) : GAP_Y); }
-  row(l) { return this.flipped ? -l : l; }
+  /** Seats per turn: board v = n * t + c. Standard 5D has two; the rule variants up to four. */
+  get n() { return (this.view && this.view.seats) || 2; }
+  /** Board index of turn t, seat c. */
+  vOf(t, c) { return this.n * t + c; }
+  /** Turned for Black (a half turn, two seats): its own timelines below, as standard 5D's flipped board. */
+  get flipped() { return this.rot === 2; }
+  get rowsFlipped() { return this.rot === 2 && this.n === 2; }
+  /** The row of timeline l from the top; its own inverse (with even timelines -0 is stored as -1). */
+  row(l) { return this.rowsFlipped ? (this.view && this.view.even ? -1 - l : -l) : l; }
+  /** Screen cell [column, row from the top] of square (x, y) of a board, under the rotation. */
+  cell(x, y) {
+    const W = this.bw, H = this.bh;
+    switch (this.rot) {
+      case 1: return [W - 1 - y, H - 1 - x];
+      case 2: return [W - 1 - x, y];
+      case 3: return [y, x];
+      default: return [x, H - 1 - y];
+    }
+  }
+  /** The square (x, y) at screen cell (column, row): `cell`'s inverse. */
+  square(col, rw) {
+    const W = this.bw, H = this.bh;
+    switch (this.rot) {
+      case 1: return [H - 1 - rw, W - 1 - col];
+      case 2: return [W - 1 - col, rw];
+      case 3: return [rw, col];
+      default: return [col, H - 1 - rw];
+    }
+  }
+  /** Whether (x, y) is a square of the boards (the 4-player board has notches). */
+  onBoard(x, y) { return !this.view || !this.view.onBoard || this.view.onBoard(x, y); }
   boardX(v) { return v * this.px; }
   boardY(l) { return this.row(l) * this.py; }
   /** World coordinates of the centre of square (x, y) on board (l, v). */
   squareCenter(l, v, x, y) {
-    const col = this.flipped ? this.bw - 1 - x : x;
-    const rw = this.flipped ? y : this.bh - 1 - y;
+    const [col, rw] = this.cell(x, y);
     return [this.boardX(v) + col + 0.5, this.boardTop(l, v) + rw + 0.5];
   }
   /** The top of board (l, v) as drawn: its row, plus its offset while it slides in. */
@@ -215,11 +349,12 @@ export class MultiverseView {
     const [wx, wy] = this.toWorld(sx, sy);
     const v = Math.floor(wx / this.px);
     const rowIdx = Math.floor(wy / this.py);
-    const l = this.flipped ? -rowIdx : rowIdx;
+    const l = this.row(rowIdx);
     const bx = wx - v * this.px, by = wy - rowIdx * this.py;
-    const inside = bx >= 0 && by >= 0 && bx < this.bw && by < this.bh;
     const col = Math.min(this.bw - 1, Math.max(0, Math.floor(bx))), rw = Math.min(this.bh - 1, Math.max(0, Math.floor(by)));
-    return { l, v, t: v >> 1, c: v & 1, inside, x: this.flipped ? this.bw - 1 - col : col, y: this.flipped ? rw : this.bh - 1 - rw, wx, wy };
+    const [x, y] = this.square(col, rw);
+    const inside = bx >= 0 && by >= 0 && bx < this.bw && by < this.bh && this.onBoard(x, y);
+    return { l, v, t: Math.floor(v / this.n), c: ((v % this.n) + this.n) % this.n, inside, x, y, wx, wy };
   }
 
   /** What the editor gets with a pointer event: the screen point and the slot under it. */
@@ -233,14 +368,13 @@ export class MultiverseView {
     const [wx, wy] = this.toWorld(sx, sy);
     const v = Math.floor(wx / this.px);
     const rowIdx = Math.floor(wy / this.py);
-    const l = this.flipped ? -rowIdx : rowIdx;
+    const l = this.row(rowIdx);
     const bx = wx - v * this.px, by = wy - rowIdx * this.py;
     if (bx < 0 || by < 0 || bx >= this.bw || by >= this.bh) return null;
     if (!this.boards.has(`${l},${v}`)) return null;
-    const col = Math.floor(bx), rw = Math.floor(by);
-    const x = this.flipped ? this.bw - 1 - col : col;
-    const y = this.flipped ? rw : this.bh - 1 - rw;
-    return { l, v, t: v >> 1, c: v & 1, x, y };
+    const [x, y] = this.square(Math.floor(bx), Math.floor(by));
+    if (!this.onBoard(x, y)) return null;
+    return { l, v, t: Math.floor(v / this.n), c: v % this.n, x, y };
   }
 
   bounds() {
@@ -276,14 +410,14 @@ export class MultiverseView {
     const s = Math.max(MIN, Math.min(sy, 18));
     // The present a little left of centre, so the boards after it show too; never past the end.
     const vw = this.w / s;
-    const present = this.view ? this.boardX(2 * this.view.present + this.view.player) + this.bw / 2 : x1;
+    const present = this.view ? this.boardX(this.n * this.view.present + this.view.player) + this.bw / 2 : x1;
     const x = Math.min(present + vw * 0.15, x1 + 1 - vw / 2);
     this.moveTo({ x, y: (y0 + y1) / 2, s }, animate);
   }
   /** Show the boards on the present, as large as they fit. */
   goPresent(animate = true) {
     if (!this.view) return;
-    const v = 2 * this.view.present + this.view.player;
+    const v = this.n * this.view.present + this.view.player;
     const [a0, a1] = this.view.active;
     const ys = [this.boardY(a0), this.boardY(a1)];
     const x0 = this.boardX(Math.max(0, v - 3)), x1 = this.boardX(v) + this.bw;
@@ -320,12 +454,19 @@ export class MultiverseView {
     this.vel = { x: 0, y: 0, s: 0 };
     this.redraw();
   }
-  setFlipped(f) {
-    if (f === this.flipped) return;
-    const c = this.cam;
-    this.flipped = f;
-    this.cam = { ...c, y: -c.y + (this.bh) };
-    if (this.target) this.target = { ...this.target, y: -this.target.y + this.bh };
+  setFlipped(f) { this.setRotation(f ? 2 : 0); }
+  /** Turn the boards to rotation r (quarter turns); rows flip with a half turn of two seats, the camera with them. */
+  setRotation(r) {
+    r = ((r % 4) + 4) % 4;
+    if (r === this.rot) return;
+    const was = this.rowsFlipped;
+    this.rot = r;
+    if (was !== this.rowsFlipped) {
+      // Mirror the camera with the rows (boardY(l) of one is -boardY(l) of the other, give or take a row).
+      const k = -this.cam.y + this.bh - (this.view && this.view.even ? this.py : 0);
+      this.cam = { ...this.cam, y: k };
+      if (this.target) this.target = { ...this.target, y: -this.target.y + this.bh - (this.view && this.view.even ? this.py : 0) };
+    }
     this.redraw();
   }
 
@@ -338,13 +479,19 @@ export class MultiverseView {
     if (!prev || prev.position !== view.position) this.revealed.clear();
     this.boards = new Map();
     const [w, h] = view.size;
-    for (const [l, t, c, fen] of view.boards) {
-      const v = 2 * t + c;
-      this.boards.set(`${l},${v}`, { l, t, c, v, squares: parseFen(fen, w, h) });
+    // A board: [l, t, c, fen] (standard 5D), or squares already parsed ({p, tint?, duck?} each:
+    // the rule variants) and its extras ({dim, boom, bornAt}).
+    let boomUntil = 0;
+    for (const [l, t, c, fen, extra] of view.boards) {
+      const v = this.n * t + c;
+      const b = { l, t, c, v, squares: typeof fen === 'string' ? parseFen(fen, w, h) : fen, ...(extra || {}) };
+      if (b.boom && b.bornAt) boomUntil = Math.max(boomUntil, b.bornAt + BOOM_MS);
+      this.boards.set(`${l},${v}`, b);
     }
+    this.boomUntil = boomUntil;
     // Boards an action adds slide in (not in the editor, where boards are placed by hand).
     if (prev && prev.size[0] === w && prev.size[1] === h && !this.editor && prefs.animations) this.animateBoards(old, prev);
-    this.phantom = (view.phantom || []).map(([l, t, c, fen]) => ({ l, t, c, v: 2 * t + c, squares: parseFen(fen, w, h) }));
+    this.phantom = (view.phantom || []).map(([l, t, c, fen]) => ({ l, t, c, v: this.n * t + c, squares: parseFen(fen, w, h) }));
     this.timelines = new Map(view.timelines.map((tl) => [tl.l, tl]));
     if (!prev || prev.size[0] !== w || prev.size[1] !== h || !this.fitted) {
       if (this.w) this.fit(false, true);
@@ -427,14 +574,14 @@ export class MultiverseView {
     const made = [];
     for (const m of [...(v.last || []), ...(v.draft || [])]) {
       const c = m.c ?? v.player;
-      const vf = 2 * m.from[1] + c, vt = 2 * m.to[1] + c;
+      const vf = this.n * m.from[1] + c, vt = this.n * m.to[1] + c;
       made.push([m.from[0], vf + 1]);
       // A move to a board that was not the latest of its timeline arrives on a new timeline.
-      const br = (v.branches || []).find((b) => b[1] === m.to[0] && 2 * b[2] + b[3] === vt + 1);
+      const br = (v.branches || []).find((b) => b[1] === m.to[0] && this.n * b[2] + b[3] === vt + 1);
       const sameBoard = m.from[0] === m.to[0] && m.from[1] === m.to[1];
       made.push([br && !sameBoard ? br[0] : m.to[0], vt + 1]);
     }
-    const present = 2 * v.present + v.player;
+    const present = this.n * v.present + v.player;
     const next = v.timelines.filter((tl) => tl.status === 'mandatory').map((tl) => [tl.l, present]);
     const has = (b) => this.boards.has(`${b[0]},${b[1]}`);
     const shown = made.filter((b) => has(b) && b[1] <= present);
@@ -454,8 +601,8 @@ export class MultiverseView {
     const list = [];
     for (const m of v.last) {
       const c = m.c ?? v.player;
-      const vf = 2 * m.from[1] + c, vt = 2 * m.to[1] + c;
-      const br = (v.branches || []).find((b) => b[1] === m.to[0] && 2 * b[2] + b[3] === vt + 1);
+      const vf = this.n * m.from[1] + c, vt = this.n * m.to[1] + c;
+      const br = (v.branches || []).find((b) => b[1] === m.to[0] && this.n * b[2] + b[3] === vt + 1);
       const sameBoard = m.from[0] === m.to[0] && m.from[1] === m.to[1];
       list.push([m.from[0], vf], [m.from[0], vf + 1], [br && !sameBoard ? br[0] : m.to[0], vt + 1]);
     }
@@ -527,6 +674,7 @@ export class MultiverseView {
   sees(l, v, x, y) {
     const vis = this.visibility;
     if (vis.reveal || vis.mode === 'normal') return true;
+    if (vis.mode === 'fog') return !!vis.sees(l, v, x, y); // Fog of war: what this player's pieces see
     return false; // blindfold
   }
 
@@ -570,6 +718,11 @@ export class MultiverseView {
           down.start = this.pick(e.offsetX, e.offsetY);
           return;
         }
+        // A piece the page lets the player drag (onDragStart): moved with the pointer, not the camera.
+        if (e.button === 0 && this.onDragStart) {
+          const sq = this.pick(e.offsetX, e.offsetY);
+          if (sq && this.onDragStart(sq)) down.piece = sq;
+        }
         this.stopCamera();
       } else if (this.pointers.size === 2) {
         const [a, b] = [...this.pointers.values()];
@@ -604,6 +757,11 @@ export class MultiverseView {
           this.markDrag = { from: down.start, to };
           this.redraw();
         }
+        return;
+      }
+      if (down && down.piece) {
+        if (!down.moved && Math.hypot(e.offsetX - down.x, e.offsetY - down.y) > prefs.dragThreshold) down.moved = true;
+        if (down.moved) { this.dragPiece = { sq: down.piece, x: e.offsetX, y: e.offsetY }; this.redraw(); }
         return;
       }
       if (down) {
@@ -660,7 +818,12 @@ export class MultiverseView {
         down = null;
         return;
       }
-      if (down && down.button === 2 && e.type === 'pointerup') {
+      if (down && down.piece && down.moved) {
+        // A piece dropped on a square (or off the boards: null).
+        this.dragPiece = null;
+        this.redraw();
+        if (e.type === 'pointerup' && this.onDrop) this.onDrop(down.piece, this.pick(e.offsetX, e.offsetY));
+      } else if (down && down.button === 2 && e.type === 'pointerup') {
         const sq = this.pick(e.offsetX, e.offsetY);
         const same = (a, b) => a && b && a.l === b.l && a.v === b.v && a.x === b.x && a.y === b.y;
         if (down.moved && down.start && sq && !same(sq, down.start)) this.toggleArrowMark(down.start, sq);
@@ -682,7 +845,7 @@ export class MultiverseView {
           else {
             for (const ch of checks) this.revealed.add(checkKey(ch));
             // Bring the check into view: the attacker's board and the board it captures on.
-            const boards = checks.flatMap((ch) => [[ch.from[0], 2 * ch.from[1] + ch.c], [ch.to[0], 2 * ch.to[1] + ch.c]]);
+            const boards = checks.flatMap((ch) => [[ch.from[0], this.n * ch.from[1] + ch.c], [ch.to[0], this.n * ch.to[1] + ch.c]]);
             if (boards.length) this.showBoards(boards, true);
           }
           this.redraw();
@@ -734,19 +897,19 @@ export class MultiverseView {
   /** A piece on a board of its own colour (its side's turn there): its moves can be shown. */
   isPeekable(sq) {
     const pc = this.pieceAt(sq);
-    return !!pc && this.sees(sq.l, sq.v, sq.x, sq.y) && (pc.p === pc.p.toLowerCase() ? 1 : 0) === sq.c;
+    return !!pc && this.sees(sq.l, sq.v, sq.x, sq.y) && seatOfPiece(pc) === sq.c;
   }
 
   /** Squares worth a pointer cursor: own pieces on playable boards and move targets. */
   isInteresting(sq) {
     const o = this.overlay;
-    if (o.targets.some((t) => t[0] === sq.l && 2 * t[1] + this.view.player === sq.v && t[2] === sq.x && t[3] === sq.y)) return true;
+    if (o.targets.some((t) => t[0] === sq.l && this.n * t[1] + this.view.player === sq.v && t[2] === sq.x && t[3] === sq.y)) return true;
     const b = this.boards.get(`${sq.l},${sq.v}`);
     const tl = this.timelines.get(sq.l);
     if (!b || !tl || sq.c !== this.view.player) return false;
     if (tl.end[0] !== sq.t || tl.end[1] !== sq.c) return false;
     const pc = b.squares[sq.y * this.bw + sq.x];
-    return !!pc && (pc.p === pc.p.toLowerCase()) === (this.view.player === 1);
+    return !!pc && seatOfPiece(pc) === this.view.player;
   }
 
   // ---------------------------------------------------------------- drawing
@@ -782,8 +945,10 @@ export class MultiverseView {
       this.tickBoards(now);
       this.dirty = true;
     }
-    // The tutorial's marks pulse.
+    // The tutorial's marks pulse; the fog drifts (30 fps); a bomb goes off (Atomic).
     if (this.overlay.lesson) this.dirty = true;
+    if (this.visibility.mode === 'fog' && !this.visibility.reveal && prefersMotion() && now - (this.lastFog || 0) > 33) { this.lastFog = now; this.dirty = true; }
+    if (this.boomUntil > now) this.dirty = true;
     if (this.dirty) {
       this.dirty = false;
       this.draw();
@@ -805,9 +970,9 @@ export class MultiverseView {
     const vMin = Math.floor(vx0 / this.px) - 1, vMax = Math.ceil(vx1 / this.px) + 1;
     const [lMin, lMax] = v.lines;
     const [aMin, aMax] = v.active;
-    const presentV = 2 * v.present + v.player;
-    const firstV = Math.min(...v.timelines.map((t) => 2 * t.start[0] + t.start[1]));
-    const lastV = Math.max(...v.timelines.map((t) => 2 * t.end[0] + t.end[1]), presentV);
+    const presentV = this.n * v.present + v.player;
+    const firstV = Math.min(...v.timelines.map((t) => this.n * t.start[0] + t.start[1]));
+    const lastV = Math.max(...v.timelines.map((t) => this.n * t.end[0] + t.end[1]), presentV);
     const px1 = 1 / s; // one screen pixel in world units
 
     // The boards drawn: on screen, sliding out, and the phantom boards of checks shown.
@@ -845,7 +1010,17 @@ export class MultiverseView {
       // the side to move (as the 5D Chess app's), so that it reads apart from the accent rims
       // of the boards to play; each side's mark at its ends, with an arrow while that side can
       // still branch off an active timeline.
-      if (!v.noPresent && C.presentW) {
+      if (!v.noPresent && this.n > 2 && v.seatColors) {
+        // More than two seats: the band in the colour of the seat to move.
+        const col = onDark(v.seatColors[v.player]);
+        const w = this.bw * 0.86, x = this.boardX(presentV) + (this.bw - w) / 2;
+        ctx.fillStyle = hexAlpha(col, 0.1);
+        ctx.fillRect(x, vy0, w, vy1 - vy0);
+        ctx.fillStyle = hexAlpha(col, 0.55);
+        const ew = Math.max(0.06, 2 * px1);
+        ctx.fillRect(x, vy0, ew, vy1 - vy0);
+        ctx.fillRect(x + w - ew, vy0, ew, vy1 - vy0);
+      } else if (!v.noPresent && C.presentW) {
         const white = v.player === 0;
         const w = this.bw * 0.8, x = this.boardX(presentV) + (this.bw - w) / 2;
         ctx.fillStyle = white ? C.presentW : C.presentB;
@@ -904,7 +1079,7 @@ export class MultiverseView {
       ctx.lineWidth = Math.max(0.06, 1.25 * px1);
       ctx.beginPath();
       for (const [l, from, t, c] of v.branches || []) {
-        const v1 = 2 * t + c;
+        const v1 = this.n * t + c;
         const x0 = this.boardX(v1 - 1) + this.bw, y0 = this.boardY(from) + this.bh / 2;
         const x1 = this.boardX(v1), y1 = this.boardY(l) + this.bh / 2;
         ctx.moveTo(x0, y0);
@@ -913,7 +1088,7 @@ export class MultiverseView {
       for (const tl of v.timelines) {
         const y = this.boardY(tl.l) + this.bh / 2;
         if (y < vy0 - this.py || y > vy1 + this.py) continue;
-        const a = Math.max(2 * tl.start[0] + tl.start[1], vMin), b = Math.min(2 * tl.end[0] + tl.end[1], vMax);
+        const a = Math.max(this.n * tl.start[0] + tl.start[1], vMin), b = Math.min(this.n * tl.end[0] + tl.end[1], vMax);
         if (b <= a) continue;
         // Broken where a board is missing (a timeline with gaps, in the editor).
         for (let s0 = a; s0 < b; s0++) {
@@ -941,8 +1116,16 @@ export class MultiverseView {
     if (this.classic) for (const [b, alpha, , phantom, off] of visible) if (!phantom) drawClassicCoords(this, b, alpha, s, off);
     if (this.overlay.lesson) this.drawLesson(s, false);
     for (const [b, alpha, , , off] of visible) this.drawPieces(b, alpha, s, off);
+    for (const [b, alpha, , phantom, off] of visible) if (!phantom) this.drawBoardTop(b, alpha, off);
     this.drawTargets();
     this.drawArrows(s);
+    // A piece being dragged follows the pointer.
+    const dp = this.dragPiece;
+    const dpc = dp && this.pieceAt(dp.sq);
+    if (dpc) {
+      const [wx, wy] = this.toWorld(dp.x, dp.y);
+      drawPiece(ctx, dpc, wx - 0.55, wy - 0.55, 1.1, s * this.dpr);
+    }
     if (this.overlay.lesson) this.drawLesson(s, true);
     if (this.editor) this.editor.drawWorld(ctx, s);
     if (tiles) drawClassicLabels(this, ctx, tiles);
@@ -953,32 +1136,76 @@ export class MultiverseView {
     if (this.editor) this.editor.drawScreen(ctx);
   }
 
+  /** Each square of the board's shape (all of them but the 4-player board's notches): f(col, row, x, y). */
+  eachSquare(f) {
+    for (let r = 0; r < this.bh; r++) for (let col = 0; col < this.bw; col++) {
+      const [x, y] = this.square(col, r);
+      if (this.onBoard(x, y)) f(col, r, x, y);
+    }
+  }
+
+  /** The board's outline (a cross for the 4-player board) at (x0, y0), grown by `o`, as a path. */
+  outlinePath(x0, y0, o) {
+    const ctx = this.ctx;
+    ctx.beginPath();
+    if (!this.view.onBoard) { ctx.rect(x0 - o, y0 - o, this.bw + 2 * o, this.bh + 2 * o); return; }
+    this.eachSquare((cx, cy) => {
+      const on = (dx, dy) => {
+        const ax = cx + dx, ay = cy + dy;
+        if (ax < 0 || ay < 0 || ax >= this.bw || ay >= this.bh) return false;
+        const [nx, ny] = this.square(ax, ay);
+        return this.onBoard(nx, ny);
+      };
+      // How far an edge's end reaches: out at an outer corner, in at an inner one (the notches),
+      // so the line never crosses a square.
+      const end = (sx, sy, nx, ny) => (!on(sx, sy) ? -o : on(sx + nx, sy + ny) ? o : 0);
+      const ax = x0 + cx, ay = y0 + cy;
+      if (!on(0, -1)) { ctx.moveTo(ax + end(-1, 0, 0, -1), ay - o); ctx.lineTo(ax + 1 - end(1, 0, 0, -1), ay - o); }
+      if (!on(0, 1)) { ctx.moveTo(ax + end(-1, 0, 0, 1), ay + 1 + o); ctx.lineTo(ax + 1 - end(1, 0, 0, 1), ay + 1 + o); }
+      if (!on(-1, 0)) { ctx.moveTo(ax - o, ay + end(0, -1, -1, 0)); ctx.lineTo(ax - o, ay + 1 - end(0, 1, -1, 0)); }
+      if (!on(1, 0)) { ctx.moveTo(ax + 1 + o, ay + end(0, -1, 1, 0)); ctx.lineTo(ax + 1 + o, ay + 1 - end(0, 1, 1, 0)); }
+    });
+  }
+
+  /** The frame colour of seat c's boards: White light, Black dark (the variants' other seats, their colour). */
+  frameColor(c) {
+    const sc = this.view.seatColors;
+    if (sc && this.n > 2) return sc[c];
+    return c ? this.colors.frameB : this.colors.frameW;
+  }
+
   drawBoard(b, alpha, s, tl, phantom = false, off = null) {
     const { ctx, colors: C, bw, bh } = this;
     const x0 = this.boardX(b.v), y0 = off == null ? this.boardTop(b.l, b.v) : this.boardY(b.l) + off;
     const px1 = 1 / s;
+    // A passed board (Four players: its seat is out) is faded further.
+    alpha *= b.dim ?? 1;
     ctx.globalAlpha = alpha;
     // Frame colour: whose move it is on that board (White light, Black dark).
     const fr = Math.max(0.12, Math.min(0.3, 4 * px1));
-    ctx.fillStyle = b.c ? C.frameB : C.frameW;
-    ctx.fillRect(x0 - fr, y0 - fr, bw + 2 * fr, bh + 2 * fr);
+    ctx.fillStyle = b.dim != null && b.dim < 1 ? '#8d8d8d' : this.frameColor(b.c);
+    const masked = !!this.view.onBoard;
+    if (masked) this.eachSquare((col, r) => ctx.fillRect(x0 + col - fr, y0 + r - fr, 1 + 2 * fr, 1 + 2 * fr));
+    else ctx.fillRect(x0 - fr, y0 - fr, bw + 2 * fr, bh + 2 * fr);
     ctx.strokeStyle = C.outline;
     ctx.lineWidth = px1;
-    ctx.strokeRect(x0 - fr, y0 - fr, bw + 2 * fr, bh + 2 * fr);
+    this.outlinePath(x0, y0, fr);
+    ctx.stroke();
     ctx.fillStyle = this.muted ? muteColor(C.dark) : C.dark;
-    ctx.fillRect(x0, y0, bw, bh);
+    if (masked) this.eachSquare((col, r) => ctx.fillRect(x0 + col, y0 + r, 1, 1));
+    else ctx.fillRect(x0, y0, bw, bh);
     if (s >= 2) {
       ctx.fillStyle = this.muted ? muteColor(C.light) : C.light;
       for (let r = 0; r < bh; r++) {
         for (let col = 0; col < bw; col++) {
-          const x = this.flipped ? bw - 1 - col : col;
-          const y = this.flipped ? r : bh - 1 - r;
-          if ((x + y) % 2 === 1) ctx.fillRect(x0 + col, y0 + r, 1, 1);
+          const [x, y] = this.square(col, r);
+          if ((x + y) % 2 === 1 && this.onBoard(x, y)) ctx.fillRect(x0 + col, y0 + r, 1, 1);
         }
       }
     }
+    this.drawBoardMarks(b, x0, y0, s);
     // Boards the side to move can play: a thin accent outline (solid when it must be played).
-    if (tl && !phantom && tl.end[0] === b.t && tl.end[1] === b.c && b.c === this.view.player) {
+    if (tl && !phantom && tl.status !== 'unplayable' && tl.end[0] === b.t && tl.end[1] === b.c && b.c === this.view.player) {
       const o = fr + 3 * px1;
       ctx.strokeStyle = C.accent;
       ctx.lineWidth = 2 * px1;
@@ -986,16 +1213,104 @@ export class MultiverseView {
         ctx.globalAlpha = alpha * 0.55;
         ctx.setLineDash([4 * px1, 3 * px1]);
       }
-      ctx.strokeRect(x0 - o, y0 - o, bw + 2 * o, bh + 2 * o);
+      this.outlinePath(x0, y0, o);
+      ctx.stroke();
       ctx.setLineDash([]);
     }
     ctx.globalAlpha = 1;
   }
 
+  /**
+   * The rule variants' marks on a board's squares, under the highlights: the hill (King of the
+   * Hill: `overlay.squareMarks`, on every board), the squares named (Hand and Brain:
+   * `overlay.named`, [l, v, x, y]), a scorch where a bomb went off (Atomic: the board's `boom`),
+   * and the promotion dot of the 4-player board (`view.promoDot`).
+   */
+  drawBoardMarks(b, x0, y0, s) {
+    const { ctx } = this, o = this.overlay;
+    for (const [x, y] of o.squareMarks || []) {
+      const [col, r] = this.cell(x, y);
+      ctx.fillStyle = 'rgba(230, 180, 40, .32)';
+      ctx.fillRect(x0 + col, y0 + r, 1, 1);
+    }
+    for (const q of o.named || []) {
+      if (q[0] !== b.l || q[1] !== b.v) continue;
+      const [col, r] = this.cell(q[2], q[3]);
+      ctx.fillStyle = 'rgba(70, 150, 255, .38)';
+      ctx.fillRect(x0 + col, y0 + r, 1, 1);
+    }
+    if (b.boom) {
+      const [col, r] = this.cell(b.boom.x, b.boom.y);
+      const g = ctx.createRadialGradient(x0 + col + 0.5, y0 + r + 0.5, 0, x0 + col + 0.5, y0 + r + 0.5, 1.6);
+      g.addColorStop(0, 'rgba(40, 20, 10, .45)');
+      g.addColorStop(1, 'rgba(40, 20, 10, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x0 + col - 1.2, y0 + r - 1.2, 3.4, 3.4);
+    }
+    if (this.view.promoDot && s >= 5) {
+      ctx.fillStyle = 'rgba(20, 20, 20, .45)';
+      ctx.beginPath();
+      ctx.arc(x0 + this.bw / 2, y0 + this.bh / 2, 0.11, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  /** Over a board's pieces: the fog over what this player can't see, a bomb going off. */
+  drawBoardTop(b, alpha, off = null) {
+    const { ctx } = this;
+    const x0 = this.boardX(b.v), y0 = off == null ? this.boardTop(b.l, b.v) : this.boardY(b.l) + off;
+    const vis = this.visibility;
+    ctx.globalAlpha = alpha * (b.dim ?? 1);
+    if (vis.mode === 'fog' && !vis.reveal) {
+      const cells = [];
+      this.eachSquare((col, r, x, y) => { if (!this.sees(b.l, b.v, x, y)) cells.push([col, r]); });
+      if (cells.length) this.drawFog(x0, y0, cells);
+    }
+    const now = performance.now();
+    if (b.boom && b.bornAt && now - b.bornAt < BOOM_MS) {
+      const p = (now - b.bornAt) / BOOM_MS;
+      const [col, r] = this.cell(b.boom.x, b.boom.y);
+      const x = x0 + col + 0.5, y = y0 + r + 0.5;
+      const rad = 0.6 + 1.6 * easeOut(p);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+      g.addColorStop(0, `rgba(255, 245, 200, ${0.95 * (1 - p)})`);
+      g.addColorStop(0.45, `rgba(255, 150, 40, ${0.8 * (1 - p)})`);
+      g.addColorStop(1, 'rgba(200, 40, 10, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - rad, y - rad, 2 * rad, 2 * rad);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** Fog over the squares `cells` ([col, row]) of the board at (x0, y0): drifting clouds, as chess.com's. */
+  drawFog(x0, y0, cells) {
+    const { ctx } = this;
+    ctx.save();
+    ctx.beginPath();
+    for (const [cx, cy] of cells) ctx.rect(x0 + cx - 0.01, y0 + cy - 0.01, 1.02, 1.02);
+    ctx.clip();
+    ctx.fillStyle = FOG_BASE;
+    ctx.fillRect(x0 - 1, y0 - 1, this.bw + 2, this.bh + 2);
+    const tex = fogTexture();
+    if (tex) {
+      const t = prefersMotion() ? performance.now() / 1000 : 0;
+      for (const [scale, sx, sy, a] of [[6, 0.21, 0.09, 0.85], [10, -0.13, 0.17, 0.5]]) {
+        const pat = ctx.createPattern(tex, 'repeat');
+        // The texture spans `scale` squares; it drifts slowly, each layer its own way.
+        pat.setTransform(new DOMMatrix().translateSelf(x0 + t * sx, y0 + t * sy).scaleSelf(scale / tex.width));
+        ctx.globalAlpha *= a;
+        ctx.fillStyle = pat;
+        ctx.fillRect(x0 - 1, y0 - 1, this.bw + 2, this.bh + 2);
+        ctx.globalAlpha /= a;
+      }
+    }
+    ctx.restore();
+  }
+
   drawPieces(b, alpha, s, off = null) {
     const { ctx, bw, bh } = this;
     const x0 = this.boardX(b.v), y0 = off == null ? this.boardTop(b.l, b.v) : this.boardY(b.l) + off;
-    ctx.globalAlpha = alpha;
+    ctx.globalAlpha = alpha * (b.dim ?? 1);
     // Classic pieces fill their squares, as the app's.
     const inset = this.classic ? 0 : 0.03;
     if (s >= 4) {
@@ -1003,10 +1318,8 @@ export class MultiverseView {
         for (let x = 0; x < bw; x++) {
           const pc = b.squares[y * bw + x];
           if (!pc || !this.sees(b.l, b.v, x, y)) continue;
-          const col = this.flipped ? bw - 1 - x : x;
-          const r = this.flipped ? y : bh - 1 - y;
-          const img = pieces.get(pc.p, s * this.dpr);
-          if (img) ctx.drawImage(img, x0 + col + inset, y0 + r + inset, 1 - 2 * inset, 1 - 2 * inset);
+          const [col, r] = this.cell(x, y);
+          drawPiece(ctx, pc, x0 + col + inset, y0 + r + inset, 1 - 2 * inset, s * this.dpr);
         }
       }
     } else if (s >= 1.5) {
@@ -1014,9 +1327,8 @@ export class MultiverseView {
         for (let x = 0; x < bw; x++) {
           const pc = b.squares[y * bw + x];
           if (!pc || !this.sees(b.l, b.v, x, y)) continue;
-          const col = this.flipped ? bw - 1 - x : x;
-          const r = this.flipped ? y : bh - 1 - y;
-          ctx.fillStyle = pc.p === pc.p.toLowerCase() ? '#111' : '#fff';
+          const [col, r] = this.cell(x, y);
+          ctx.fillStyle = pc.duck ? '#f2c230' : pc.tint || (pc.p === pc.p.toLowerCase() ? '#111' : '#fff');
           ctx.fillRect(x0 + col + 0.2, y0 + r + 0.2, 0.6, 0.6);
         }
       }
@@ -1052,25 +1364,26 @@ export class MultiverseView {
       const travel = fl !== tl || ft !== tt;
       const last = !classic ? C.last : travel ? [K.move5dLight, K.move5dDark] : [K.move2dLight, K.move2dDark];
       // Classic marks the boards the action made, as the app: not the ones it left.
-      if (!classic) fill(fl, 2 * ft + c, fx, fy, last);
-      fill(fl, 2 * ft + c + 1, fx, fy, last);
-      if (!classic) fill(tl, 2 * tt + c, tx, ty, last);
+      if (!classic) fill(fl, this.n * ft + c, fx, fy, last);
+      fill(fl, this.n * ft + c + 1, fx, fy, last);
+      if (!classic) fill(tl, this.n * tt + c, tx, ty, last);
       let arrive = tl;
-      const br = (v.branches || []).find((b) => b[1] === tl && 2 * b[2] + b[3] === 2 * tt + c + 1);
+      const br = (v.branches || []).find((b) => b[1] === tl && this.n * b[2] + b[3] === this.n * tt + c + 1);
       if (br && travel) arrive = br[0];
-      fill(arrive, 2 * tt + c + 1, tx, ty, last);
+      fill(arrive, this.n * tt + c + 1, tx, ty, last);
     }
     for (const m of v.draft || []) {
       const travel = m.from[0] !== m.to[0] || m.from[1] !== m.to[1];
       const draft = !classic ? C.draft : travel ? [K.move5dLight, K.move5dDark] : [K.move2dLight, K.move2dDark];
-      fill(m.from[0], 2 * m.from[1] + v.player, m.from[2], m.from[3], draft);
-      fill(m.to[0], 2 * m.to[1] + v.player, m.to[2], m.to[3], draft);
+      fill(m.from[0], this.n * m.from[1] + v.player, m.from[2], m.from[3], draft);
+      fill(m.to[0], this.n * m.to[1] + v.player, m.to[2], m.to[3], draft);
     }
-    // The user's marked squares (purple, as 5dcol's markers).
-    for (const [, m] of this.marks.squares) {
-      if (!this.boards.has(`${m.l},${m.v}`)) continue;
+    // The user's marked squares (purple, as 5dcol's markers), and a teammate's in their colour.
+    const tm = this.teamMarks;
+    for (const [m, color] of [...[...this.marks.squares.values()].map((m) => [m, MARK_SQUARE]), ...((tm && tm.squares) || []).map((m) => [m, hexAlpha(tm.color, 0.5)])]) {
+      if (!m || !this.boards.has(`${m.l},${m.v}`)) continue;
       const [x0, y0] = this.squareRect(m.l, m.v, m.x, m.y);
-      ctx.fillStyle = MARK_SQUARE;
+      ctx.fillStyle = color;
       ctx.fillRect(x0, y0, 1, 1);
     }
     if (this.pendingArrow && this.boards.has(`${this.pendingArrow.l},${this.pendingArrow.v}`)) {
@@ -1084,12 +1397,12 @@ export class MultiverseView {
     // their arrows and red frames alone, as the app.)
     for (const ch of classic ? [] : this.shownChecks()) {
       const [tl, tt, tx, ty] = ch.to;
-      const vv = 2 * tt + ch.c;
+      const vv = this.n * tt + ch.c;
       if (!this.boards.has(`${tl},${vv}`) && !this.phantom.some((b) => b.l === tl && b.v === vv)) continue;
       const [cx, cy] = this.squareCenter(tl, vv, tx, ty);
       const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 0.7);
-      g.addColorStop(0, C.check);
-      g.addColorStop(0.3, C.check);
+      g.addColorStop(0, ch.color || C.check);
+      g.addColorStop(0.3, ch.color || C.check);
       g.addColorStop(1, 'rgba(169,0,0,0)');
       ctx.fillStyle = g;
       ctx.fillRect(cx - 0.5, cy - 0.5, 1, 1);
@@ -1099,11 +1412,11 @@ export class MultiverseView {
     // Classic: where the selected piece can go, as green squares under the pieces (the app's).
     if (classic) {
       const tc = o.targetColor ?? v.player;
-      for (const t of o.targets) fill(t[0], 2 * t[1] + tc, t[2], t[3], o.peek ? C.peek : sel);
+      for (const t of o.targets) fill(t[0], this.n * t[1] + tc, t[2], t[3], o.peek ? C.peek : sel);
     }
     // A puzzle hint: a green ring on the square to move from (as lichess's).
     for (const h of o.hint || []) {
-      const vv = 2 * h.t + h.c;
+      const vv = this.n * h.t + h.c;
       if (!this.boards.has(`${h.l},${vv}`)) continue;
       const [cx, cy] = this.squareCenter(h.l, vv, h.x, h.y);
       ctx.strokeStyle = 'rgba(21, 120, 27, .9)';
@@ -1127,7 +1440,7 @@ export class MultiverseView {
     const rgba = (c, a) => `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${a})`;
     if (!top) {
       for (const q of o.squares || []) {
-        const vv = 2 * q.t + q.c;
+        const vv = this.n * q.t + q.c;
         if (!this.boards.has(`${q.l},${vv}`)) continue;
         const [x0, y0] = this.squareRect(q.l, vv, q.x, q.y);
         ctx.fillStyle = rgba(LESSON, 0.3 + 0.3 * pulse);
@@ -1136,7 +1449,7 @@ export class MultiverseView {
       return;
     }
     for (const b of o.boards || []) {
-      const vv = 2 * b.t + b.c;
+      const vv = this.n * b.t + b.c;
       if (!this.boards.has(`${b.l},${vv}`)) continue;
       const x0 = this.boardX(vv), y0 = this.boardTop(b.l, vv);
       const pad = 0.42 + 0.14 * pulse;
@@ -1148,7 +1461,7 @@ export class MultiverseView {
     for (const a of o.arrows || []) this.arrow(a.from, a.to, a.c, rgba(LESSON, 0.6 + 0.35 * pulse), width);
     for (const a of o.threats || []) this.arrow(a.from, a.to, a.c, rgba(LESSON_VOID, 0.6 + 0.35 * pulse), width);
     for (const b of o.voids || []) {
-      const x0 = this.boardX(2 * b.t + b.c), y0 = this.boardY(b.l);
+      const x0 = this.boardX(this.n * b.t + b.c), y0 = this.boardY(b.l);
       ctx.save();
       ctx.strokeStyle = rgba(LESSON_VOID, 0.55 + 0.45 * pulse);
       ctx.lineWidth = Math.max(0.1, 3 * px1);
@@ -1169,24 +1482,19 @@ export class MultiverseView {
     if (this.classic) return; // drawn as squares, in drawHighlights
     const tc = o.targetColor ?? v.player;
     for (const t of o.targets) {
-      const vv = 2 * t[1] + tc;
+      const vv = this.n * t[1] + tc;
       const b = this.boards.get(`${t[0]},${vv}`);
       if (!b || !this.sees(t[0], vv, t[2], t[3])) continue;
       const [cx, cy] = this.squareCenter(t[0], vv, t[2], t[3]);
       ctx.fillStyle = o.peek ? C.peek : C.target;
-      if (b.squares[t[3] * this.bw + t[2]]) {
-        // A capture: the square's corners, like lichess (the square less a circle, cut to
-        // the square: the circle is wider than it).
-        const [x0, y0] = [cx - 0.5, cy - 0.5];
-        ctx.save();
+      if (b.squares[t[3] * this.bw + t[2]] && this.sees(t[0], vv, t[2], t[3])) {
+        // A capture: a ring around the piece (it reads apart from the move dots, and on a
+        // travel's target board as well).
+        ctx.strokeStyle = o.peek ? C.peek : C.target;
+        ctx.lineWidth = 0.1;
         ctx.beginPath();
-        ctx.rect(x0, y0, 1, 1);
-        ctx.clip();
-        ctx.beginPath();
-        ctx.rect(x0, y0, 1, 1);
-        ctx.arc(cx, cy, 0.6, 0, Math.PI * 2, true);
-        ctx.fill('evenodd');
-        ctx.restore();
+        ctx.arc(cx, cy, 0.45, 0, Math.PI * 2);
+        ctx.stroke();
       } else {
         ctx.beginPath();
         ctx.arc(cx, cy, 0.17, 0, Math.PI * 2);
@@ -1213,15 +1521,16 @@ export class MultiverseView {
     }
     this.ctx.globalAlpha = 1;
     for (const m of o.best || []) if (shown(m)) this.arrow(m.from, m.to, m.c, BEST_ARROW, width);
-    for (const ch of this.shownChecks()) this.arrow(ch.from, ch.to, ch.c, C.arCheck, width * 0.85);
+    for (const ch of this.shownChecks()) this.arrow(ch.from, ch.to, ch.c, ch.arrow || C.arCheck, width * 0.85);
     // The user's arrows, and the one being dragged.
     const marks = [...this.marks.arrows.values()];
     if (this.markDrag && this.markDrag.to) marks.push(this.markDrag);
-    for (const m of marks) {
-      if (!this.boards.has(`${m.from.l},${m.from.v}`) || !this.boards.has(`${m.to.l},${m.to.v}`)) continue;
+    const tm = this.teamMarks;
+    for (const [m, color] of [...marks.map((m) => [m, MARK_ARROW]), ...((tm && tm.arrows) || []).map((m) => [m, hexAlpha(tm.color, 0.75)])]) {
+      if (!m || !m.from || !m.to || !this.boards.has(`${m.from.l},${m.from.v}`) || !this.boards.has(`${m.to.l},${m.to.v}`)) continue;
       const [x0, y0] = this.squareCenter(m.from.l, m.from.v, m.from.x, m.from.y);
       const [x1, y1] = this.squareCenter(m.to.l, m.to.v, m.to.x, m.to.y);
-      this.arrowAt(x0, y0, x1, y1, m.from.l === m.to.l && m.from.v === m.to.v, MARK_ARROW, width * 1.15);
+      this.arrowAt(x0, y0, x1, y1, m.from.l === m.to.l && m.from.v === m.to.v, color, width * 1.15);
     }
   }
 
@@ -1240,7 +1549,7 @@ export class MultiverseView {
     const draw = (from, to, c, fill, stroke) => {
       if (!this.seesMove(from, to, c)) return;
       const [x0, y0] = this.squareCenter(from[0], 2 * from[1] + c, from[2], from[3]);
-      const [x1, y1] = this.squareCenter(to[0], 2 * to[1] + c, to[2], to[3]);
+      const [x1, y1] = this.squareCenter(to[0], this.n * to[1] + c, to[2], to[3]);
       classicArrow(this, x0, y0, x1, y1, from[0] === to[0] && from[1] === to[1], fill, stroke, c, grow);
     };
     for (const m of v.last || []) if (travel(m)) draw(m.from, m.to, m.c, K.arrow5d, edge(m.c));
@@ -1254,11 +1563,12 @@ export class MultiverseView {
     for (const ch of this.shownChecks()) draw(ch.from, ch.to, ch.c, K.arrowCheck, edge(ch.c));
     const marks = [...this.marks.arrows.values()];
     if (this.markDrag && this.markDrag.to) marks.push(this.markDrag);
-    for (const m of marks) {
-      if (!this.boards.has(`${m.from.l},${m.from.v}`) || !this.boards.has(`${m.to.l},${m.to.v}`)) continue;
+    const tm = this.teamMarks;
+    for (const [m, color] of [...marks.map((m) => [m, MARK_ARROW]), ...((tm && tm.arrows) || []).map((m) => [m, hexAlpha(tm.color, 0.75)])]) {
+      if (!m || !m.from || !m.to || !this.boards.has(`${m.from.l},${m.from.v}`) || !this.boards.has(`${m.to.l},${m.to.v}`)) continue;
       const [x0, y0] = this.squareCenter(m.from.l, m.from.v, m.from.x, m.from.y);
       const [x1, y1] = this.squareCenter(m.to.l, m.to.v, m.to.x, m.to.y);
-      classicArrow(this, x0, y0, x1, y1, m.from.l === m.to.l && m.from.v === m.to.v, MARK_ARROW, null, m.from.v & 1, grow);
+      classicArrow(this, x0, y0, x1, y1, m.from.l === m.to.l && m.from.v === m.to.v, color, null, m.from.v % this.n, grow);
     }
   }
 
@@ -1296,6 +1606,7 @@ export class MultiverseView {
    * gets none: moving there can't stop a check (say on its king's past self on that timeline).
    */
   checkLines(ch) {
+    if (ch.lines) return ch.lines; // given (the 4-player board's threats)
     return [...new Set([ch.from[0], ch.to[0]])].filter((l) => {
       const tl = this.timelines.get(l);
       return tl && tl.status === 'mandatory';
@@ -1318,7 +1629,7 @@ export class MultiverseView {
     for (const l of lines) {
       const tl = this.timelines.get(l);
       if (!tl) continue;
-      const vv = 2 * tl.end[0] + tl.end[1];
+      const vv = this.n * tl.end[0] + tl.end[1];
       const [sx, sy] = this.toScreen(this.boardX(vv) + this.bw, this.boardTop(l, vv));
       // Keep the original offset, but grow enough to cover the outer corner.
       const scale = Math.max(6, Math.min(14, this.cam.s * 0.3)) / 9;
@@ -1378,6 +1689,12 @@ export class MultiverseView {
     return { squares: [...this.marks.squares.values()], arrows: [...this.marks.arrows.values()] };
   }
 
+  /** A teammate's markers ({squares, arrows}, as getMarks gives them), in their colour; null clears them. */
+  setTeamMarks(m, color) {
+    this.teamMarks = m ? { squares: m.squares || [], arrows: m.arrows || [], color } : null;
+    this.redraw();
+  }
+
   /** Show markers drawn elsewhere (the stream overlay draws the caster's). */
   setMarks(m) {
     this.marks.squares.clear();
@@ -1413,7 +1730,7 @@ export class MultiverseView {
   /** An arrow between squares; jumps between boards bend so they clear the boards between. */
   arrow(from, to, c, color, width) {
     const [x0, y0] = this.squareCenter(from[0], 2 * from[1] + c, from[2], from[3]);
-    const [x1, y1] = this.squareCenter(to[0], 2 * to[1] + c, to[2], to[3]);
+    const [x1, y1] = this.squareCenter(to[0], this.n * to[1] + c, to[2], to[3]);
     this.arrowAt(x0, y0, x1, y1, from[0] === to[0] && from[1] === to[1], color, width);
   }
 
@@ -1469,22 +1786,44 @@ export class MultiverseView {
       const tl = this.timelines.get(l);
       const text = 'L' + (tl ? tl.label : l);
       const tw = ctx.measureText(text).width;
+      // The rule variants: a dot in the colour of who made the timeline.
+      const dot = tl && tl.dot ? 12 : 0;
       ctx.fillStyle = C.bg;
       ctx.globalAlpha = 0.86;
-      ctx.fillRect(0, sy - 9, tw + 14, 18);
+      ctx.fillRect(0, sy - 9, tw + 14 + dot, 18);
       ctx.globalAlpha = 1;
       ctx.fillStyle = tl && tl.status === 'mandatory' ? C.textStrong : C.text;
       ctx.fillText(text, 7, sy);
+      if (dot) {
+        ctx.fillStyle = tl.dot;
+        ctx.beginPath(); ctx.arc(tw + 15, sy, 4, 0, Math.PI * 2); ctx.fill();
+      }
     }
     ctx.textAlign = 'center';
     const presentT = v.present;
-    const step = Math.max(1, Math.ceil(44 / (s * this.px * 2)));
-    for (let t = Math.max(0, (vMin >> 1) - 1); t <= (vMax >> 1) + 1; t++) {
+    const n = this.n;
+    const step = Math.max(1, Math.ceil(44 / (s * this.px * n)));
+    // More than two seats: a mark under each board column in its seat's colour.
+    if (n > 2 && v.seatColors) {
+      const colW = this.px * s;
+      for (let vv = vMin; vv <= vMax; vv++) {
+        const [sx] = this.toScreen(this.boardX(vv) + this.bw / 2, 0);
+        if (sx < 34 || sx > this.w - 8) continue;
+        const isP = vv === this.vOf(presentT, v.player);
+        if (colW <= 14 && !isP) continue;
+        ctx.fillStyle = hexAlpha(onDark(v.seatColors[((vv % n) + n) % n]), isP ? 1 : 0.7);
+        ctx.fillRect(sx - Math.min(colW * 0.3, 14), 19, Math.min(colW * 0.6, 28), isP ? 3 : 2);
+      }
+    }
+    for (let t = Math.max(0, Math.floor(vMin / this.n) - 1); t <= Math.floor(vMax / this.n) + 1; t++) {
       if (t % step && t !== presentT) continue;
-      const [sx] = this.toScreen(this.boardX(2 * t) + this.bw / 2, 0);
+      // The present's label over its own column (more than two seats: the seat to move's, named).
+      const here = t === presentT ? this.vOf(t, n > 2 ? v.player : 0) : this.vOf(t, 0);
+      const [sx] = this.toScreen(this.boardX(here) + this.bw / 2, 0);
       if (sx < 34 || sx > this.w - 16) continue;
       ctx.fillStyle = t === presentT ? C.presentEdge : C.text;
-      ctx.fillText(t === presentT && s * this.px > 70 ? `T${t} · present` : 'T' + t, sx, 11);
+      const who = n > 2 && v.seatNames ? ` · ${v.seatNames[v.player]}` : '';
+      ctx.fillText(t === presentT && s * this.px > 70 ? `T${t}${who} · present` : 'T' + t, sx, 11);
     }
   }
 }

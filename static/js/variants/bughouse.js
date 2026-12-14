@@ -215,7 +215,6 @@ export function makeBughouseTable(OnlineTable, { toast, fmtClock, seatRot, resul
       if (key !== this.otherKey) {
         try { this.otherSt = replayBoard(this.rs, r.turns || [], this.rec.turns).at(-1); } catch (e) { console.error(e); return; }
       }
-      const moved = key !== this.otherKey;
       this.otherKey = key;
       const st = this.otherSt;
       const ob = 1 - bh.no; // the other board's number
@@ -241,10 +240,9 @@ export function makeBughouseTable(OnlineTable, { toast, fmtClock, seatRot, resul
       if (r.status === 'over' && r.result) d.result.textContent = `Board ${ob + 1}: ${resultText({ over: r.result, rs: this.rs }, [0, 1].map((c) => bh.room.names[ob * 2 + c] || (c === 0 ? 'White' : 'Black')))}`;
       const ob2 = this.otherBoard;
       ob2.setState(st);
-      const last = (r.turns || []).filter((t) => t.moves).at(-1);
-      const arrows = last ? last.moves.filter((m) => m.length === 8 && (m[0] !== m[4] || m[1] !== m[5])).map((m) => ({ from: m.slice(0, 4), to: m.slice(4, 8), color: 'rgba(120,170,255,.6)', width: 0.2 })) : [];
-      ob2.setOverlay({ must: new Set(), may: new Set(), arrows, checks: [], targets: [] });
-      if (first || moved) ob2.goPresent(first);
+      // Its last turn, as the standard board shows the last action (the board follows it).
+      ob2.setOverlay({ last: (r.turns || []).filter((t) => t.moves).at(-1) || null });
+      if (first) ob2.goPresent(false);
     }
 
     render() {

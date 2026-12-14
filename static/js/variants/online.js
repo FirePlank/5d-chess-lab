@@ -440,7 +440,6 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       if (before) this.announce(before, this.committed);
       this.board.setState(this.cur);
       this.render();
-      this.board.goPresent();
     }
 
     startTurn(sound = true) {

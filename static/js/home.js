@@ -442,7 +442,7 @@ export class Home {
     const names = (r.names || []).map((n, i) => n || (r.engines && r.engines[i] ? `Kairos · Level ${r.engines[i]}` : null));
     const bar = (i) => el('div', { class: 'fg-bar' }, el('i', { class: 'vr-dot', style: `background:${seats[i] ? seats[i].color : '#888'}` }),
       el('span', { class: 'fg-name', text: names[i] || 'Anonymous' }));
-    const board = el('div', { class: 'fg-board fg-variant-board' });
+    const board = el('div', { class: 'fg-board' });
     const name = v ? v.meta.name : r.variant;
     const tc = r.tl_delay ? { base_ms: r.base_ms, inc_ms: r.inc_ms, delay_ms: 0, tl_delay_ms: r.delay_ms || 0 } : { base_ms: r.base_ms, inc_ms: r.inc_ms, delay_ms: r.delay_ms || 0, tl_delay_ms: 0 };
     const meta = [name, r.start && r.start !== 'Standard' ? r.start.replace(/^Standard - /, '') : null, r.mode === 'teams' ? 'Teams' : null,
@@ -454,7 +454,7 @@ export class Home {
     return card;
   }
 
-  /** Fill `box` with the game's board where it is now (its record from the database). */
+  /** Put the game's boards where they are now (its record from the database) in place of `box`, as a standard game's card. */
   async variantBoard(r, v, box) {
     try {
       const [{ data }, R, B, page] = await Promise.all([
@@ -464,11 +464,9 @@ export class Home {
       const rec = { mode: data.mode, start: data.start, turns: data.turns || [], date: Date.parse(data.created_at) };
       const rs = page.rulesetOf(v, rec);
       const st = R.replay(rs, rec).pop();
-      const seat = R.toMove(st);
-      const p = R.playable(st, seat);
-      const l = p.must.length ? p.must[0] : 0;
-      const line = st.lines.get(l) || st.lines.get(0);
-      box.replaceChildren(B.boardThumb(st, line.l, line.start + line.boards.length - 1, 240));
+      const board = preview(B.viewOf(st, { last: rec.turns.filter((t) => t.moves).at(-1) || null }));
+      board.classList.add('fg-board');
+      box.replaceWith(board);
     } catch (e) { /* the card shows no board */ }
   }
 

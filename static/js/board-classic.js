@@ -150,7 +150,7 @@ function tileColors(v) {
 function drawTiles(mv, ctx, vx0, vy0, vx1, vy1) {
   const [tw, tb] = tileColors(mv.view);
   const g = classicGap(mv);
-  const tileW = 2 * mv.px, tileH = mv.py;
+  const tileW = mv.n * mv.px, tileH = mv.py;
   const t0 = Math.floor((vx0 + g / 2) / tileW) - 1, t1 = Math.ceil((vx1 + g / 2) / tileW) + 1;
   const r0 = Math.floor((vy0 + g / 2) / tileH) - 1, r1 = Math.ceil((vy1 + g / 2) / tileH) + 1;
   // Overdraw by a device pixel so that no seam shows between tiles.
@@ -204,12 +204,12 @@ function lineColors(tl) {
 function linePaths(mv) {
   const v = mv.view, U = u(mv), g = classicGap(mv);
   const branchOf = new Map();
-  (v.branches || []).forEach(([l, from, t, c], i) => branchOf.set(l, { from, v1: 2 * t + c, order: i }));
+  (v.branches || []).forEach(([l, from, t, c], i) => branchOf.set(l, { from, v1: mv.n * t + c, order: i }));
   const out = [];
   const placed = [];
   const timelines = [...v.timelines].sort((a, b) => (branchOf.get(a.l)?.order ?? -1) - (branchOf.get(b.l)?.order ?? -1));
   for (const tl of timelines) {
-    const vs = 2 * tl.start[0] + tl.start[1], ve = 2 * tl.end[0] + tl.end[1];
+    const vs = mv.n * tl.start[0] + tl.start[1], ve = mv.n * tl.end[0] + tl.end[1];
     const y = mv.boardY(tl.l) + mv.bh / 2;
     const hw = 20 * U, tip = 23 * U;
     const xTip = mv.boardX(ve + 1) + 20 * U, xEnd = xTip + hw + tip;
@@ -321,7 +321,7 @@ function canMakeActive(v, player) {
 /** The present: a band down the screen through the present's boards, in the mover's colour. */
 function drawPresent(mv, ctx, vy0, vy1, top, bottom) {
   const v = mv.view, U = u(mv);
-  const pv = 2 * v.present + v.player;
+  const pv = mv.n * v.present + v.player;
   const w = 104 * U, edge = 3 * U;
   const x = mv.boardX(pv) + (mv.bw - w) / 2;
   const margin = (vy1 - vy0) * 0.25 + mv.py;
@@ -396,7 +396,7 @@ function presentIcon(ctx, U, cx, cy, dir, can, border, fill) {
 export function checkBoards(mv, checks = mv.view && mv.view.checks) {
   const v = mv.view, out = new Set();
   if (!v || !(v.draft && v.draft.length)) return out;
-  for (const ch of checks || []) out.add(`${ch.to[0]},${2 * ch.to[1] + ch.c}`);
+  for (const ch of checks || []) out.add(`${ch.to[0]},${mv.n * ch.to[1] + ch.c}`);
   return out;
 }
 
@@ -433,7 +433,9 @@ export function drawClassicBoard(mv, b, alpha, s, tl, phantom, off) {
   const active = !phantom && (check || isPlayable(mv, b, tl));
   const f = boardFrame(mv, b, active, off);
   ctx.globalAlpha = alpha;
-  ctx.fillStyle = check ? C.checkBorder : b.c ? C.borderB : C.borderW;
+  // More than two seats (the rule variants): the border in the seat's colour.
+  const seatBorder = mv.n > 2 && mv.view.seatColors ? mv.view.seatColors[b.c] : null;
+  ctx.fillStyle = check ? C.checkBorder : seatBorder || (b.c ? C.borderB : C.borderW);
   roundRect(ctx, f.x, f.y, f.w, f.h, f.r);
   ctx.fill();
   if (active) {
@@ -445,14 +447,14 @@ export function drawClassicBoard(mv, b, alpha, s, tl, phantom, off) {
   const { x0, y0 } = f;
   const [light, dark] = squares(mv, C.light, C.dark);
   ctx.fillStyle = dark;
-  ctx.fillRect(x0, y0, bw, bh);
+  if (mv.view.onBoard) mv.eachSquare((col, r) => ctx.fillRect(x0 + col, y0 + r, 1, 1));
+  else ctx.fillRect(x0, y0, bw, bh);
   if (s >= 2) {
     ctx.fillStyle = light;
     for (let r = 0; r < bh; r++) {
       for (let col = 0; col < bw; col++) {
-        const x = mv.flipped ? bw - 1 - col : col;
-        const y = mv.flipped ? r : bh - 1 - r;
-        if ((x + y) % 2 === 1) ctx.fillRect(x0 + col, y0 + r, 1, 1);
+        const [x, y] = mv.square(col, r);
+        if ((x + y) % 2 === 1 && mv.onBoard(x, y)) ctx.fillRect(x0 + col, y0 + r, 1, 1);
       }
     }
   }
@@ -583,7 +585,7 @@ export function drawClassicLabels(mv, ctx, tiles) {
     rowMax = Math.max(rowMax, r);
     vMax = Math.max(vMax, b.v);
     rows.add(r);
-    turns.add(b.v >> 1);
+    turns.add(Math.floor(b.v / mv.n));
   }
   const { tileW, tileH } = tiles;
   const tileColor = (t, r) => (mod2(t + r) === 0 ? tiles.tw : tiles.tb);
@@ -597,7 +599,7 @@ export function drawClassicLabels(mv, ctx, tiles) {
     ctx.fillStyle = tileColor(t + 1, rLab);
     ctx.fillText(`T${t}`, t * tileW - g / 2 + tileW / 2, rLab * tileH - g / 2 + tileH - 9 * U);
   }
-  const tr = (vMax + 1) >> 1;
+  const tr = Math.floor((vMax + 1) / mv.n);
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
   for (const tl of v.timelines) {
