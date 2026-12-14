@@ -1353,7 +1353,7 @@ export function leave(st, seat, how) {
  * The ruleset a game is played under: a game keeps the rules it was created with, so its record
  * replays. 4-player games created before chess.com's check rule (rs.checkAllFrom) keep check by
  * the next player only; before own timeline counts (rs.seatLinesFrom), counts by side. Atomic
- * games before rs.branchSparesFrom let branching captures kill kings.
+ * games outside rs.branchSparesFrom..branchSparesTo let branching captures kill kings.
  */
 export function rulesAt(rs, created) {
   if (created == null) return rs;
@@ -1366,7 +1366,7 @@ export function rulesAt(rs, created) {
   // Free-for-all games created before each seat counted its own timelines count them by side.
   if (rs.seatLines && rs.seatLinesFrom && created < Date.parse(rs.seatLinesFrom)) out = { ...out, seatLines: false };
   // Atomic games created before branching captures spared kings keep the old rule.
-  if (rs.branchSparesKings && rs.branchSparesFrom && created < Date.parse(rs.branchSparesFrom)) out = { ...out, branchSparesKings: false };
+  if (rs.branchSparesKings && ((rs.branchSparesFrom && created < Date.parse(rs.branchSparesFrom)) || (rs.branchSparesTo && created >= Date.parse(rs.branchSparesTo)))) out = { ...out, branchSparesKings: false };
   // Atomic: the shield (captures on a new timeline's first board spare kings) only for games created
   // between youngSparesFrom and youngSparesTo; the plus-shaped blast from plusBlastFrom.
   if (rs.youngSparesKings && ((rs.youngSparesFrom && created < Date.parse(rs.youngSparesFrom)) || (rs.youngSparesTo && created >= Date.parse(rs.youngSparesTo)))) out = { ...out, youngSparesKings: false };

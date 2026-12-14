@@ -44,7 +44,8 @@ const kings = { Ka1: 0, Kh8: 1 };
 /** The rules of games created before branching captures spared kings. */
 const old = R.rulesAt(atomic, Date.parse('2026-12-13T12:00:00Z'));
 assert.equal(old.branchSparesKings, false);
-assert.equal(R.rulesAt(atomic, Date.now()).branchSparesKings, true);
+assert.equal(R.rulesAt(atomic, Date.parse('2026-12-14T12:00:00Z')).branchSparesKings, true);
+assert.equal(R.rulesAt(atomic, Date.parse('2026-12-15T00:00:00Z')).branchSparesKings, false, 'from 21:30 UTC 12-14 branching captures can take kings');
 
 // --- the shield: a capture on a new timeline's first board spares kings. Kairos's forced mate in
 // 4 from the start under the old rule: 1.e3 d5 2.Qh5 g6 3.Q>>f5 K>>d7 f6 4.Qxd7 and Qxf7 on the
