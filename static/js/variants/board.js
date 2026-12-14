@@ -12,8 +12,9 @@ import * as R from './core/rules.js';
 const DEAD = '#8d8d8d';
 /** Each core board's squares as the site's board takes them, made once (boards are immutable). */
 const SQUARES = new WeakMap();
-/** When each core board was first shown (Atomic's explosions play then). */
+/** When each core board was first shown (Atomic's explosions play then; long ago: they don't). */
 const BORN = new WeakMap();
+const prefersMotion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** A position's identity for the site's board (a new one moves the camera to what changed). */
 const IDS = new WeakMap();
 let nextId = 1;
@@ -51,6 +52,11 @@ function squaresOf(st, b) {
 export function viewOf(st, o = {}) {
   const rs = st.rs, seats = rs.seats, n = seats.length;
   const now = performance.now();
+  // Boards new since the last position play their explosion: a few at a time, after the first
+  // showing, with motion allowed (a game loaded, or a jump through it, just shows them).
+  let fresh = 0;
+  for (const line of st.lines.values()) for (const b of line.boards) if (!BORN.has(b)) fresh++;
+  const born = o.animate && fresh <= 12 && prefersMotion() ? now : -1e9;
   const boards = [];
   let lmin = Infinity, lmax = -Infinity, amin = Infinity, amax = -Infinity;
   const timelines = [], branches = [];
@@ -61,11 +67,19 @@ export function viewOf(st, o = {}) {
     if (active) { amin = Math.min(amin, line.l); amax = Math.max(amax, line.l); }
     line.boards.forEach((b, j) => {
       const v = line.start + j;
-      if (!BORN.has(b)) BORN.set(b, now);
+      if (!BORN.has(b)) BORN.set(b, born);
       const [t, c] = tc(n, v);
       const next = line.boards[j + 1];
       // A skipped board (its seat is out): the one the next board was passed from, faded.
-      const extra = { ...(next && next.pass ? { dim: 0.4 } : {}), ...(b.boom ? { boom: b.boom, bornAt: BORN.get(b) } : {}) };
+      // The move that made each board (`made`: its squares), through the whole game; a passed
+      // board (copied on to the next seat) shows the move it was passed on from.
+      let mv = b.mv;
+      for (let k = j; !mv && k > 0 && line.boards[k].pass; k--) mv = line.boards[k - 1].mv;
+      const made = mv ? [mv.from, mv.to].filter(Boolean) : null;
+      const extra = {
+        ...(next && next.pass ? { dim: 0.4 } : {}), ...(b.pass ? { passed: true } : {}), ...(made && made.length ? { made } : {}),
+        ...(b.boom ? { boom: b.boom, bornAt: BORN.get(b) } : {}),
+      };
       boards.push([line.l, t, c, squaresOf(st, b), extra]);
     });
     timelines.push({
@@ -86,7 +100,7 @@ export function viewOf(st, o = {}) {
   const last = o.last && o.last.moves ? o.last.moves.filter((r) => r.length >= 4).map(move) : [];
   const draft = (o.draft || []).map((s) => {
     const a = s.from || s.to || s.place, b = s.to || s.place || s.from;
-    return { from: lt(n, a), to: lt(n, b) };
+    return { from: lt(n, a), to: lt(n, b), c: tc(n, a[1])[1] };
   });
   const checks = (o.checks || []).filter((c) => c.from && c.to).map((c) => ({
     from: lt(n, c.from), to: lt(n, c.to), c: tc(n, c.from[1])[1],
@@ -117,6 +131,18 @@ export class VariantBoard extends MultiverseView {
     super(canvas);
     this.st = null;
     this.vo = {};
+  }
+
+  /**
+   * A big change of size (a phone turned, a room's small board growing when the game starts)
+   * shows the present again rather than a cut-off view.
+   */
+  resize() {
+    const last = this.lastSize;
+    super.resize();
+    this.lastSize = [this.w, this.h];
+    if (this.view && this.fitted && last && this.w > 50
+      && (Math.abs(this.w - last[0]) > last[0] * 0.25 || Math.abs(this.h - last[1]) > last[1] * 0.25)) this.goPresent(true);
   }
 
   /** The site's square {l, v, t, c, x, y} as a core point [l, v, x, y]. */
@@ -151,9 +177,9 @@ export class VariantBoard extends MultiverseView {
     // While a turn is being built every check it leaves is drawn (as the standard board), with the
     // 4-player board's threats (coloured); else they wait behind the "!" badges.
     const badge = o.draft && o.draft.length ? (o.badgeChecks || []).filter((c) => c.color) : (o.badgeChecks || []);
-    this.setView(viewOf(st, { ...o, checks: [...(o.checks || []), ...badge] }), { follow: !first });
+    this.setView(viewOf(st, { ...o, checks: [...(o.checks || []), ...badge], animate: !first }), { follow: !first });
     if (first) { this.fitted = false; this.resize(); }
-    const vis = o.visible ? { mode: 'fog', sees: (l, v, x, y) => o.visible(l, v - n, x, y) } : o.blind ? { mode: 'blindfold' } : { mode: 'normal' };
+    const vis = o.visible ? { mode: 'fog', sees: (l, v, x, y) => o.visible(l, v - n, x, y) } : o.blind ? { mode: 'blindfold', own: true } : { mode: 'normal' };
     this.setVisibility(vis);
     const sel = o.selected ? (({ l, t, c, x, y }) => ({ l, t, c, x, y }))(this.pt(o.selected)) : null;
     super.setOverlay({

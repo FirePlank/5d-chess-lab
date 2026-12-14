@@ -542,7 +542,7 @@ export class MultiverseView {
     this.boards = new Map();
     const [w, h] = view.size;
     // A board: [l, t, c, fen] (standard 5D), or squares already parsed ({p, tint?, duck?} each:
-    // the rule variants) and its extras ({dim, boom, bornAt}).
+    // the rule variants) and its extras ({dim, boom, bornAt, passed, made}).
     let boomUntil = 0;
     for (const [l, t, c, fen, extra] of view.boards) {
       const v = this.n * t + c;
@@ -722,7 +722,9 @@ export class MultiverseView {
    */
   setVisibility(v) {
     const next = { mode: 'normal', reveal: false, ...v };
-    if (next.mode === this.visibility.mode && next.reveal === this.visibility.reveal) return;
+    const cur = this.visibility;
+    // Fog's `sees` is the position's own: a new one is a change too.
+    if (next.mode === cur.mode && next.reveal === cur.reveal && next.own === cur.own && next.sees === cur.sees) return;
     this.visibility = next;
     this.hoverKey = null;
     this.redraw();
@@ -741,8 +743,15 @@ export class MultiverseView {
   }
 
   /** Whether a move or check from square [l, t, x, y] to another, on boards of colour c, is shown. */
+  /**
+   * Whether the player's own marks on a square are shown: the selection, move targets, the turn
+   * being built. Hidden with everything else in blindfold, unless the mode keeps them (`own`:
+   * the rule variants' blindfold, played by clicking).
+   */
+  seesOwn(l, v, x, y) { return !!this.visibility.own || this.sees(l, v, x, y); }
+
   seesMove(from, to, c) {
-    return this.sees(from[0], 2 * from[1] + c, from[2], from[3]) && this.sees(to[0], 2 * to[1] + c, to[2], to[3]);
+    return this.sees(from[0], this.n * from[1] + c, from[2], from[3]) && this.sees(to[0], this.n * to[1] + c, to[2], to[3]);
   }
 
   /** The position's checks whose both ends are shown. */
@@ -967,7 +976,8 @@ export class MultiverseView {
   /** Squares worth a pointer cursor: own pieces on playable boards and move targets. */
   isInteresting(sq) {
     const o = this.overlay;
-    if (o.targets.some((t) => t[0] === sq.l && this.n * t[1] + this.view.player === sq.v && t[2] === sq.x && t[3] === sq.y)) return true;
+    const tc = o.targetColor ?? this.view.player;
+    if (o.targets.some((t) => t[0] === sq.l && this.n * t[1] + tc === sq.v && t[2] === sq.x && t[3] === sq.y)) return true;
     const b = this.boards.get(`${sq.l},${sq.v}`);
     const tl = this.timelines.get(sq.l);
     if (!b || !tl || sq.c !== this.view.player) return false;
@@ -1531,8 +1541,14 @@ export class MultiverseView {
 
   drawHighlights() {
     const { ctx, colors: C, view: v, overlay: o, classic } = this;
-    const fill = (l, vv, x, y, color) => {
-      if (!this.boards.has(`${l},${vv}`) || !this.sees(l, vv, x, y)) return;
+    // A square marked twice in one colour (a board's own move and the last action) once: the
+    // colours are translucent.
+    const done = new Set();
+    const fill = (l, vv, x, y, color, own = false) => {
+      if (!this.boards.has(`${l},${vv}`) || !(own ? this.seesOwn(l, vv, x, y) : this.sees(l, vv, x, y))) return;
+      const key = `${l},${vv},${x},${y},${color}`;
+      if (done.has(key)) return;
+      done.add(key);
       const [x0, y0] = this.squareRect(l, vv, x, y);
       const a = this.anims.size ? this.anims.get(`${l},${vv}`) : null;
       const tl = this.timelines.get(l);
@@ -1542,9 +1558,18 @@ export class MultiverseView {
       ctx.fillRect(x0, y0, 1, 1);
       ctx.globalAlpha = 1;
     };
+    // A board the action made, and the boards it was passed on to after it (Four players: the
+    // seats after are out), so the last action reads on the board now to play.
+    const made = (l, vv, x, y, color) => {
+      fill(l, vv, x, y, color);
+      for (let u = vv + 1, b = this.boards.get(`${l},${u}`); b && b.passed; b = this.boards.get(`${l},${++u}`)) fill(l, u, x, y, color);
+    };
     // Classic: the app's square colours (a light/dark pair) in place of lichess's tints.
     const K = CLASSIC;
     const sel = classic ? [K.selLight, K.selDark] : null;
+    // The rule variants: every board shows the move that made it (`made`, its squares).
+    const made2d = !classic ? C.last : [K.move2dLight, K.move2dDark];
+    for (const b of this.boards.values()) if (b.made) for (const [x, y] of b.made) fill(b.l, b.v, x, y, made2d);
     // The last action: origin and destination, on the boards before and after it.
     for (const m of v.last || []) {
       const c = m.c;
@@ -1553,18 +1578,19 @@ export class MultiverseView {
       const last = !classic ? C.last : travel ? [K.move5dLight, K.move5dDark] : [K.move2dLight, K.move2dDark];
       // Classic marks the boards the action made, as the app: not the ones it left.
       if (!classic) fill(fl, this.n * ft + c, fx, fy, last);
-      fill(fl, this.n * ft + c + 1, fx, fy, last);
+      made(fl, this.n * ft + c + 1, fx, fy, last);
       if (!classic) fill(tl, this.n * tt + c, tx, ty, last);
       let arrive = tl;
       const br = (v.branches || []).find((b) => b[1] === tl && this.n * b[2] + b[3] === this.n * tt + c + 1);
       if (br && travel) arrive = br[0];
-      fill(arrive, this.n * tt + c + 1, tx, ty, last);
+      made(arrive, this.n * tt + c + 1, tx, ty, last);
     }
     for (const m of v.draft || []) {
       const travel = m.from[0] !== m.to[0] || m.from[1] !== m.to[1];
       const draft = !classic ? C.draft : travel ? [K.move5dLight, K.move5dDark] : [K.move2dLight, K.move2dDark];
-      fill(m.from[0], this.n * m.from[1] + v.player, m.from[2], m.from[3], draft);
-      fill(m.to[0], this.n * m.to[1] + v.player, m.to[2], m.to[3], draft);
+      const c = m.c ?? v.player; // the seat whose board it is (the duck's: the next seat's)
+      fill(m.from[0], this.n * m.from[1] + c, m.from[2], m.from[3], draft, true);
+      fill(m.to[0], this.n * m.to[1] + c, m.to[2], m.to[3], draft, true);
     }
     // The user's marked squares (purple, as 5dcol's markers), and a teammate's in their colour.
     const tm = this.teamMarks;
@@ -1596,11 +1622,11 @@ export class MultiverseView {
       ctx.fillRect(cx - 0.5, cy - 0.5, 1, 1);
     }
     if (o.hover && !o.readonly && this.isInteresting(o.hover)) fill(o.hover.l, o.hover.v, o.hover.x, o.hover.y, sel || 'rgba(255,255,255,.18)');
-    if (o.selected) fill(o.selected.l, 2 * o.selected.t + o.selected.c, o.selected.x, o.selected.y, o.peek ? C.peekSelect : sel || C.select);
+    if (o.selected) fill(o.selected.l, this.n * o.selected.t + o.selected.c, o.selected.x, o.selected.y, o.peek ? C.peekSelect : sel || C.select, true);
     // Classic: where the selected piece can go, as green squares under the pieces (the app's).
     if (classic) {
       const tc = o.targetColor ?? v.player;
-      for (const t of o.targets) fill(t[0], this.n * t[1] + tc, t[2], t[3], o.peek ? C.peek : sel);
+      for (const t of o.targets) fill(t[0], this.n * t[1] + tc, t[2], t[3], o.peek ? C.peek : sel, true);
     }
     // A puzzle hint: a green ring on the square to move from (as lichess's).
     for (const h of o.hint || []) {
@@ -1672,7 +1698,7 @@ export class MultiverseView {
     for (const t of o.targets) {
       const vv = this.n * t[1] + tc;
       const b = this.boards.get(`${t[0]},${vv}`);
-      if (!b || !this.sees(t[0], vv, t[2], t[3])) continue;
+      if (!b || !this.seesOwn(t[0], vv, t[2], t[3])) continue;
       const [cx, cy] = this.squareCenter(t[0], vv, t[2], t[3]);
       ctx.fillStyle = o.peek ? C.peek : C.target;
       const sel = o.selected;
@@ -1716,11 +1742,15 @@ export class MultiverseView {
     // The 3D views: travels as the 5D Chess app's broad white arrows (they read across boards);
     // a move on one board as in the flat view.
     const travel = (m) => this.perspOn && (m.from[0] !== m.to[0] || m.from[1] !== m.to[1]);
+    // More than two seats: the moves in the mover's colour, so who moved reads at a glance.
+    const seatCol = (c, a) => (this.n > 2 && v.seatColors ? hexAlpha(v.seatColors[c], a) : null);
     for (const m of v.last || []) {
-      if (shown(m)) this.arrow(m.from, m.to, m.c, travel(m) ? 'rgba(255, 255, 255, 0.72)' : C.arMove, travel(m) ? 0.3 : width);
+      if (shown(m)) this.arrow(m.from, m.to, m.c, travel(m) ? 'rgba(255, 255, 255, 0.72)' : seatCol(m.c, 0.8) || C.arMove, travel(m) ? 0.3 : width);
     }
     for (const m of v.draft || []) {
-      if (shown(m, v.player)) this.arrow(m.from, m.to, v.player, travel(m) ? 'rgba(255, 255, 255, 0.95)' : C.arDraft, travel(m) ? 0.3 : width);
+      const c = m.c ?? v.player;
+      const own = this.seesOwn(m.from[0], this.n * m.from[1] + c, m.from[2], m.from[3]) && this.seesOwn(m.to[0], this.n * m.to[1] + c, m.to[2], m.to[3]);
+      if (own) this.arrow(m.from, m.to, c, travel(m) ? 'rgba(255, 255, 255, 0.95)' : seatCol(c, 0.95) || C.arDraft, travel(m) ? 0.3 : width);
     }
     // Engine lines: the best one on top, weaker ones fainter beneath it.
     for (const m of [...(o.pv || [])].reverse()) {
@@ -2065,7 +2095,8 @@ export class MultiverseView {
       }
     }
     ctx.textAlign = 'center';
-    const [presentT, seat] = this.presentAt();
+    // An ended game has no present (`noPresent`): no column is marked or named for it.
+    const [presentT, seat] = v.noPresent ? [null, null] : this.presentAt();
     const n = this.n;
     const step = Math.max(1, Math.ceil(44 / (s * this.px * n)));
     // More than two seats: a mark under each board column in its seat's colour.

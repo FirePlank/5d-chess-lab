@@ -772,8 +772,8 @@ class Table {
     if (lastTurn && lastTurn.moves && !(playing && this.draft.length)) overlay.last = lastTurn;
     // Hidden information: the seat to move sees its own view; everything once the game is over.
     if (this.hidden && !this.over && this.rs.hooks.visibility) {
+      // The last turn's squares show where this seat sees them (the board hides the rest).
       overlay.visible = this.fog(st, playing, viewing);
-      if (!playing) overlay.last = null;
     }
     if (this.analysis && this.viewAs != null) overlay.visible = this.rs.hooks.visibility(st, this.viewAs);
     overlay.blind = !!this.rec.blind && !this.over && !this.peeking;
