@@ -112,7 +112,8 @@ export const meta = {
     'Instead of moving on one of your boards (one you must or may move on), you may drop a piece from your hand on an empty square of that board. The drop is that board\'s move.',
     'Pawns cannot be dropped on the first or last rank. A pawn dropped on its second rank may still move two squares.',
     'Drops may give check and checkmate, and a drop can block a check.',
-    'Only real captures fill a hand: pieces copied into a new timeline by a time travel do not.',
+    'Each capture adds exactly one piece to your hand. A new timeline copies its board, pieces and all, but copying is not capturing, so it adds nothing.',
+    'The same piece may exist on several timelines after a branch. Each copy is a separate piece: capture it on two timelines and you get two.',
     'Drops go on your latest boards only, never into the past.',
   ],
 };
