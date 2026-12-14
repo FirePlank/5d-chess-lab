@@ -206,9 +206,10 @@ function drawFloor(mv, cam, visible) {
   const zTop = Math.min(...rows) - mv.bh / 2 - 0.8, zBottom = Math.max(...rows) + mv.bh * 1.5 + 0.8;
   // The present: a band across the floor through the present's boards, in the mover's colour.
   if (!v.noPresent) {
-    const x = mv.boardX(n * v.present + v.player);
-    ctx.fillStyle = n > 2 && v.seatColors ? hexA(v.seatColors[v.player], 0.1)
-      : v.player === 0 ? 'rgba(240, 240, 232, 0.07)' : 'rgba(0, 0, 0, 0.22)';
+    const pv = mv.presentV(), seat = ((pv % n) + n) % n;
+    const x = mv.boardX(pv);
+    ctx.fillStyle = n > 2 && v.seatColors ? hexA(v.seatColors[seat], 0.1)
+      : seat === 0 ? 'rgba(240, 240, 232, 0.07)' : 'rgba(0, 0, 0, 0.22)';
     floorPoly(ctx, cam, [[x - 0.2, zTop], [x + mv.bw + 0.2, zTop], [x + mv.bw + 0.2, zBottom], [x - 0.2, zBottom]]);
   }
   // Timelines: a band from the first board (or the branch point) past the last, with an arrowhead.

@@ -456,14 +456,30 @@ export class MultiverseView {
     const s = Math.max(MIN, Math.min(sy, 18));
     // The present a little left of centre, so the boards after it show too; never past the end.
     const vw = this.w / s;
-    const present = this.view ? this.boardX(this.n * this.view.present + this.view.player) + this.bw / 2 : x1;
+    const present = this.view ? this.boardX(this.presentV()) + this.bw / 2 : x1;
     const x = Math.min(present + vw * 0.15, x1 + 1 - vw / 2);
     this.moveTo({ x, y: (y0 + y1) / 2, s }, animate);
+  }
+  /**
+   * The present's board column. While an action is being built it is where the present will be
+   * once it is submitted, as the 5D Chess app shows it: the earliest end of an active timeline,
+   * a half-turn on when every present board is played, back on a board a travel made.
+   */
+  presentV() {
+    const v = this.view, base = this.n * v.present + v.player;
+    if (!v.draft || !v.draft.length || !v.timelines) return base;
+    const ends = v.timelines.filter((tl) => tl.active).map((tl) => this.n * tl.end[0] + tl.end[1]);
+    return ends.length ? Math.min(...ends) : base;
+  }
+  /** The present's turn and the seat whose column it is: [t, seat]. */
+  presentAt() {
+    const pv = this.presentV(), n = this.n;
+    return [Math.floor(pv / n), ((pv % n) + n) % n];
   }
   /** Show the boards on the present, as large as they fit. */
   goPresent(animate = true) {
     if (!this.view) return;
-    const v = this.n * this.view.present + this.view.player;
+    const v = this.presentV();
     const [a0, a1] = this.view.active;
     const ys = [this.boardY(a0), this.boardY(a1)];
     const x0 = this.boardX(Math.max(0, v - 3)), x1 = this.boardX(v) + this.bw;
@@ -1027,7 +1043,8 @@ export class MultiverseView {
     const vMin = Math.floor(vx0 / this.px) - 1, vMax = Math.ceil(vx1 / this.px) + 1;
     const [lMin, lMax] = v.lines;
     const [aMin, aMax] = v.active;
-    const presentV = this.n * v.present + v.player;
+    const presentV = this.presentV();
+    const presentSeat = ((presentV % this.n) + this.n) % this.n;
     const firstV = Math.min(...v.timelines.map((t) => this.n * t.start[0] + t.start[1]));
     const lastV = Math.max(...v.timelines.map((t) => this.n * t.end[0] + t.end[1]), presentV);
     const px1 = 1 / s; // one screen pixel in world units
@@ -1069,7 +1086,7 @@ export class MultiverseView {
       // still branch off an active timeline.
       if (!v.noPresent && this.n > 2 && v.seatColors) {
         // More than two seats: the band in the colour of the seat to move.
-        const col = onDark(v.seatColors[v.player]);
+        const col = onDark(v.seatColors[presentSeat]);
         const w = this.bw * 0.86, x = this.boardX(presentV) + (this.bw - w) / 2;
         ctx.fillStyle = hexAlpha(col, 0.1);
         ctx.fillRect(x, vy0, w, vy1 - vy0);
@@ -1078,7 +1095,7 @@ export class MultiverseView {
         ctx.fillRect(x, vy0, ew, vy1 - vy0);
         ctx.fillRect(x + w - ew, vy0, ew, vy1 - vy0);
       } else if (!v.noPresent && C.presentW) {
-        const white = v.player === 0;
+        const white = presentSeat === 0;
         const w = this.bw * 0.8, x = this.boardX(presentV) + (this.bw - w) / 2;
         ctx.fillStyle = white ? C.presentW : C.presentB;
         ctx.fillRect(x, vy0, w, vy1 - vy0);
@@ -1967,10 +1984,11 @@ export class MultiverseView {
       if (tl.dot) { ctx.fillStyle = tl.dot; ctx.beginPath(); ctx.arc(sx + tw + 8, sy, 4, 0, Math.PI * 2); ctx.fill(); }
     }
     if (v.noPresent) return;
-    const who = this.n > 2 && v.seatNames ? ` · ${v.seatNames[v.player]}` : '';
+    const [pt, seat] = this.presentAt();
+    const who = this.n > 2 && v.seatNames ? ` · ${v.seatNames[seat]}` : '';
     ctx.textAlign = 'center';
     ctx.fillStyle = C.presentEdge;
-    ctx.fillText(`T${v.present}${who} · present`, this.w / 2, 11);
+    ctx.fillText(`T${pt}${who} · present`, this.w / 2, 11);
   }
 
   /** Timeline names down the left edge and turn numbers along the top, in screen space. */
@@ -2007,7 +2025,7 @@ export class MultiverseView {
       }
     }
     ctx.textAlign = 'center';
-    const presentT = v.present;
+    const [presentT, seat] = this.presentAt();
     const n = this.n;
     const step = Math.max(1, Math.ceil(44 / (s * this.px * n)));
     // More than two seats: a mark under each board column in its seat's colour.
@@ -2016,7 +2034,7 @@ export class MultiverseView {
       for (let vv = vMin; vv <= vMax; vv++) {
         const [sx] = this.toScreen(this.boardX(vv) + this.bw / 2, 0);
         if (sx < 34 || sx > this.w - 8) continue;
-        const isP = vv === this.vOf(presentT, v.player);
+        const isP = vv === this.vOf(presentT, seat);
         if (colW <= 14 && !isP) continue;
         ctx.fillStyle = hexAlpha(onDark(v.seatColors[((vv % n) + n) % n]), isP ? 1 : 0.7);
         ctx.fillRect(sx - Math.min(colW * 0.3, 14), 19, Math.min(colW * 0.6, 28), isP ? 3 : 2);
@@ -2025,11 +2043,11 @@ export class MultiverseView {
     for (let t = Math.max(0, Math.floor(vMin / this.n) - 1); t <= Math.floor(vMax / this.n) + 1; t++) {
       if (t % step && t !== presentT) continue;
       // The present's label over its own column (more than two seats: the seat to move's, named).
-      const here = t === presentT ? this.vOf(t, n > 2 ? v.player : 0) : this.vOf(t, 0);
+      const here = t === presentT ? this.vOf(t, n > 2 ? seat : 0) : this.vOf(t, 0);
       const [sx] = this.toScreen(this.boardX(here) + this.bw / 2, 0);
       if (sx < 34 || sx > this.w - 16) continue;
       ctx.fillStyle = t === presentT ? C.presentEdge : C.text;
-      const who = n > 2 && v.seatNames ? ` · ${v.seatNames[v.player]}` : '';
+      const who = n > 2 && v.seatNames ? ` · ${v.seatNames[seat]}` : '';
       ctx.fillText(t === presentT && s * this.px > 70 ? `T${t}${who} · present` : 'T' + t, sx, 11);
     }
   }
