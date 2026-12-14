@@ -24,7 +24,7 @@ assert.ok(view.checks.length > 0, 'the test position has a check');
 function board(v) {
   const mv = Object.create(MultiverseView.prototype);
   Object.assign(mv, {
-    view: v, flipped: false, classic: false, anims: new Map(), leaving: [], phantom: [], dpr: 1,
+    view: v, rot: 0, classic: false, anims: new Map(), leaving: [], phantom: [], dpr: 1,
     overlay: { selected: null, targets: [], pv: [], hint: [], hover: null, readonly: false },
     visibility: { mode: 'normal', reveal: false }, revealed: new Set(), marks: { squares: new Map(), arrows: new Map() },
     colors: { last: 'last', select: 'sel', target: 'tgt', check: 'red', arMove: 'a', arPv: 'pv', arCheck: 'c', arDraft: 'd' },
