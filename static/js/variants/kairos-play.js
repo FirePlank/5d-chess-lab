@@ -9,6 +9,7 @@ import * as R from './core/rules.js';
 import { enginePlays, engineState, LEVELS } from './engine.js';
 import { $, el, toast, store, fmtScore, fmtNodes } from '../util.js';
 import { threadsSupported } from '../kairos.js';
+import { edge, rpc, sb } from '../net.js';
 
 /** Thinking time per level (ms): the engine's own level weakens it further (noise, depth). */
 const LEVEL_MS = [0, 300, 400, 600, 800, 1200, 1800, 2500, 4000];
@@ -20,6 +21,7 @@ const MAX_LINES = 5;
 const ANALYSIS_MS = 30_000;
 const DEEPER_MS = 300_000;
 const SIDES = [['w', 'White'], ['b', 'Black'], ['r', 'Random']];
+const SHOWN = [['public', 'Public'], ['private', 'Private']];
 
 /** The "Play Kairos" button of a variant's card (null if Kairos does not play it). */
 export function kairosButton(page, v, startsFor) {
@@ -33,6 +35,9 @@ export async function openVsKairos(page, v, startsFor) {
   const starts = startsFor ? await startsFor(v) : [];
   let level = Number(localStorage.getItem('variantKairosLevel')) || 4;
   let side = localStorage.getItem('variantKairosSide') || 'w';
+  // Public: played on the server, listed with the games being played and watchable (as standard
+  // games against Kairos); private: on this page only.
+  let shown = localStorage.getItem('variantKairosShown') || 'public';
   let start = 'Standard';
   const seg = (items, cur, set) => {
     const box = el('div', { class: 'seg' });
@@ -48,19 +53,33 @@ export async function openVsKairos(page, v, startsFor) {
       el('div', { class: 'vr-field' }, el('span', { class: 'vr-label', text: 'Level' }), seg(LEVELS.map((n) => [n, String(n)]), () => level, (x) => { level = x; })),
       el('div', { class: 'vr-field' }, el('span', { class: 'vr-label', text: 'You play' }), seg(SIDES, () => side, (x) => { side = x; })),
       startSel ? el('div', { class: 'vr-field' }, el('span', { class: 'vr-label', text: 'Start position' }), startSel) : null,
+      el('div', { class: 'vr-field', title: 'Public games are listed with the games being played, for anyone to watch' },
+        el('span', { class: 'vr-label', text: 'Game' }), seg(SHOWN, () => shown, (x) => { shown = x; })),
       el('div', { class: 'modal-actions' },
         el('button', { class: 'btn', value: 'cancel', type: 'submit', text: 'Cancel' }),
         el('button', { class: 'btn primary', value: 'ok', type: 'submit', text: 'Play' }))));
   document.body.append(dlg);
-  dlg.addEventListener('close', () => {
+  dlg.addEventListener('close', async () => {
     dlg.remove();
     if (dlg.returnValue !== 'ok') return;
     localStorage.setItem('variantKairosLevel', String(level));
     localStorage.setItem('variantKairosSide', side);
+    localStorage.setItem('variantKairosShown', shown);
     const you = side === 'r' ? (Math.random() < 0.5 ? 0 : 1) : side === 'w' ? 0 : 1;
     const p = starts.find((s) => s.name === start);
+    const startRec = p && p.name !== 'Standard' ? { name: p.name, text: p.position } : null;
+    if (shown === 'public' && sb()) {
+      // The game on the server (variants/online.js plays it, Kairos's seat from this page).
+      try {
+        const r = await edge('variant_create', { variant: v.id, seat: you, kairos: { level }, ...(startRec ? { start: startRec } : {}) });
+        if (r && r.id && r.kairos) { location.hash = `#/variants/online/${r.id}`; return; }
+        if (r && r.id) rpc('variant_leave', { p_id: r.id }).catch(() => {}); // a server without these games: an open room
+      } catch (e) {
+        toast(`${e.network ? 'Online play is not reachable' : e.message}: playing on this page only`, { error: !e.network });
+      }
+    }
     const names = v.ruleset.seats.map((s, i) => (i === you ? 'You' : `Kairos · Level ${level}`));
-    const rec = { variant: v.id, mode: 'ffa', start: p && p.name !== 'Standard' ? { name: p.name, text: p.position } : null,
+    const rec = { variant: v.id, mode: 'ffa', start: startRec,
       names, tc: null, turns: [], clocks: null, date: Date.now(), engine: { seat: 1 - you, level }, follow: false };
     page.mount(v, rec, { live: true });
   });
@@ -110,6 +129,8 @@ export class TableEngine {
     if (t.analysis) { this.analyse(); return; }
     if (!this.plays || this.seat == null) return;
     this.drawGame();
+    // An online game waits for the server to have the record so far (online.js).
+    if (t.engineMayPlay && !t.engineMayPlay()) return;
     if (t.live && !t.over && t.seat === this.seat && t.viewAt == null && !t.draft.length) this.playTurn();
   }
 
