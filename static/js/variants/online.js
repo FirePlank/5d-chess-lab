@@ -166,6 +166,8 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       if (this.teamOff) { this.teamOff(); this.teamOff = null; }
       this.board.onMarks = null;
       this.board.setTeamMarks(null);
+      // Your arrows and squares in your seat's colour, as your teammate sees them (Free-for-all: the usual purple).
+      this.board.setMarkColor(seat >= 0 ? this.rs.seats[seat].color : null);
       if (seat >= 0) this.joinTeam();
     }
 
