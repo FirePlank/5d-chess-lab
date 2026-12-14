@@ -6,6 +6,7 @@
 // vertical band. Flipping mirrors the rows and turns every board around.
 
 import { prefs } from './prefs.js';
+import { drawSpellUnder, drawSpellOver, drawAim, aimTarget, spellsAnimate, FX_MS } from './board-spells.js';
 import { drawPerspective, toScreenPersp, toWorldPersp, arcArrow, boardMatrixAt, panDelta, faded, lying, VIEWS, FLAT, blendViews } from './board-persp.js';
 import { CLASSIC, setClassicDark, classicArrow, classicGap, checkBoards, drawClassicBackground, drawClassicBoard, drawClassicCoords, drawClassicLabels, sq, muteColor } from './board-classic.js';
 
@@ -548,8 +549,10 @@ export class MultiverseView {
       const v = this.n * t + c;
       const b = { l, t, c, v, squares: typeof fen === 'string' ? parseFen(fen, w, h) : fen, ...(extra || {}) };
       if (b.boom && b.bornAt) boomUntil = Math.max(boomUntil, b.bornAt + BOOM_MS);
+      if (b.fx && b.bornAt) boomUntil = Math.max(boomUntil, b.bornAt + FX_MS); // a spell going off (Spell 5D)
       this.boards.set(`${l},${v}`, b);
     }
+    for (const e of view.effects || []) if (e.bornAt) boomUntil = Math.max(boomUntil, e.bornAt + FX_MS);
     this.boomUntil = boomUntil;
     // Boards an action adds slide in (not in the editor, where boards are placed by hand).
     if (prev && prev.size[0] === w && prev.size[1] === h && !this.editor && prefs.animations) this.animateBoards(old, prev);
@@ -976,6 +979,7 @@ export class MultiverseView {
   /** Squares worth a pointer cursor: own pieces on playable boards and move targets. */
   isInteresting(sq) {
     const o = this.overlay;
+    if (aimTarget(this, sq)) return true;
     const tc = o.targetColor ?? this.view.player;
     if (o.targets.some((t) => t[0] === sq.l && this.n * t[1] + tc === sq.v && t[2] === sq.x && t[3] === sq.y)) return true;
     const b = this.boards.get(`${sq.l},${sq.v}`);
@@ -1023,6 +1027,8 @@ export class MultiverseView {
     if (this.overlay.lesson) this.dirty = true;
     if (this.visibility.mode === 'fog' && !this.visibility.reveal && prefersMotion() && now - (this.lastFog || 0) > 33) { this.lastFog = now; this.dirty = true; }
     if (this.boomUntil > now) this.dirty = true;
+    // Spell 5D: ice glints and rifts pulse (30 fps).
+    if (spellsAnimate(this, now) && now - (this.lastSpell || 0) > 33) { this.lastSpell = now; this.dirty = true; }
     // The view: gliding from one to another, else the one chosen.
     if (this.glide) {
       const g = this.glide, p = Math.min(1, (now - g.t0) / g.dur);
@@ -1450,6 +1456,7 @@ export class MultiverseView {
       ctx.fillStyle = g;
       ctx.fillRect(x0 + col - 1.2, y0 + r - 1.2, 3.4, 3.4);
     }
+    drawSpellUnder(this, b, x0, y0);
     if (this.view.promoDot && s >= 5) {
       ctx.fillStyle = 'rgba(20, 20, 20, .45)';
       ctx.beginPath();
@@ -1482,6 +1489,7 @@ export class MultiverseView {
       ctx.fillStyle = g;
       ctx.fillRect(x - rad, y - rad, 2 * rad, 2 * rad);
     }
+    drawSpellOver(this, b, x0, y0);
     ctx.globalAlpha = 1;
   }
 
@@ -1626,12 +1634,14 @@ export class MultiverseView {
       ctx.fillStyle = g;
       ctx.fillRect(cx - 0.5, cy - 0.5, 1, 1);
     }
-    if (o.hover && !o.readonly && this.isInteresting(o.hover)) fill(o.hover.l, o.hover.v, o.hover.x, o.hover.y, sel || 'rgba(255,255,255,.18)');
+    if (o.hover && !o.readonly && !o.aim && this.isInteresting(o.hover)) fill(o.hover.l, o.hover.v, o.hover.x, o.hover.y, sel || 'rgba(255,255,255,.18)');
+    drawAim(this); // a spell being aimed (Spell 5D)
     if (o.selected) fill(o.selected.l, this.n * o.selected.t + o.selected.c, o.selected.x, o.selected.y, o.peek ? C.peekSelect : sel || C.select, true);
     // Classic: where the selected piece can go, as green squares under the pieces (the app's).
     if (classic) {
       const tc = o.targetColor ?? v.player;
-      for (const t of o.targets) fill(t[0], this.n * t[1] + tc, t[2], t[3], o.peek ? C.peek : sel, true);
+      const tsel = o.aim ? hexAlpha(o.aim.color, 0.6) : o.peek ? C.peek : sel;
+      for (const t of o.targets) fill(t[0], this.n * t[1] + tc, t[2], t[3], tsel, true);
     }
     // A puzzle hint: a green ring on the square to move from (as lichess's).
     for (const h of o.hint || []) {
@@ -1705,7 +1715,7 @@ export class MultiverseView {
       const b = this.boards.get(`${t[0]},${vv}`);
       if (!b || !this.seesOwn(t[0], vv, t[2], t[3])) continue;
       const [cx, cy] = this.squareCenter(t[0], vv, t[2], t[3]);
-      ctx.fillStyle = o.peek ? C.peek : C.target;
+      ctx.fillStyle = o.aim ? hexAlpha(o.aim.color, 0.85) : o.peek ? C.peek : C.target;
       const sel = o.selected;
       if (b.squares[t[3] * this.bw + t[2]] && sel && sel.l === t[0] && sel.t === t[1]) {
         // A capture on the piece's own board: the square's corners, like lichess (the square

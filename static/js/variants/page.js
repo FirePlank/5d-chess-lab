@@ -59,6 +59,39 @@ export function showRules(v, { then = null, action = 'Got it' } = {}) {
 }
 const samePoint = (a, b) => a && b && a.every((c, i) => c === b[i]);
 
+// Spell 5D: each spell's icon (24x24 strokes, drawn in the spell's colour) and how to aim it.
+const SPELL_ICON = {
+  frost: 'M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M12 2l-2.5 2.5M12 2l2.5 2.5M12 22l-2.5-2.5M12 22l2.5-2.5M3.3 7l3.4.9M3.3 7l.9 3.4M20.7 17l-3.4-.9M20.7 17l-.9-3.4M3.3 17l.9-3.4M3.3 17l3.4-.9M20.7 7l-.9 3.4M20.7 7l-3.4.9',
+  rift: 'M12 3a9 9 0 1 1-8.5 6M12 7a5 5 0 1 1-4.7 3.3M12 11a1 1 0 1 1-1 1',
+  blink: 'M13 2L5 13.5h6L10 22l9-12h-6.5z',
+  fireball: 'M12 22c-4.4 0-7-3-7-6.6 0-3.6 2.8-5.6 3.6-9.4 1.7 1.3 2.4 3 2.4 4.7 1.5-1 2.4-3.4 2-6.7 3.8 2.6 6 6.6 6 11.4 0 3.6-2.6 6.6-7 6.6zM12 22c-1.8 0-3-1.3-3-3 0-2 1.6-3 2-4.6 1.6 1.2 4 2.6 4 4.6 0 1.7-1.2 3-3 3z',
+  echo: 'M15 4a3 3 0 1 1 0 6 3 3 0 1 1 0-6zM11 20c0-4.5 1.8-8 4-8s4 3.5 4 8zM8.5 6.2a3 3 0 0 0-1.6 5.4M6.2 13.2C4.7 14.6 4 17 4 20h3.5',
+};
+const SPELL_AIM = {
+  frost: 'Frost: click the centre of the 3×3 area to freeze, on any timeline',
+  rift: 'Rift: click a board of the timeline to seal',
+  blink: 'Blink: click one of your pieces, then where it lands',
+  blink2: 'Blink: click the empty square it lands on (up to 2 squares away)',
+  fireball: 'Fireball: click the enemy piece to burn',
+  echo: 'Echo: click the square where your piece comes back',
+};
+function spellIcon(id, color) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const s = document.createElementNS(ns, 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('class', 'vr-spell-ic');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', SPELL_ICON[id]);
+  path.setAttribute('fill', id === 'blink' || id === 'fireball' ? color : 'none');
+  path.setAttribute('fill-opacity', id === 'fireball' ? '.35' : '1');
+  path.setAttribute('stroke', color);
+  path.setAttribute('stroke-width', '1.8');
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  s.appendChild(path);
+  return s;
+}
+
 /** The words for a finished game. */
 export function resultText(st, names) {
   const o = st.over;
@@ -198,6 +231,8 @@ class Table {
     this.rs = rulesetOf(v, rec);
     this.n = this.rs.seats.length;
     this.dropKind = null;
+    this.spellArm = null; // Spell 5D: the spell being aimed
+    this.spellFrom = null; // Blink: the piece picked, before where it lands
     this.rec = rec;
     this.live = live;
     this.analysis = !!rec.analysis;
@@ -383,6 +418,7 @@ class Table {
       if (s1) this.push(s1, { place: p });
       return;
     }
+    if (this.spellArm) { this.aimSpell(p); return; }
     if (this.dropKind) {
       const m = R.extraMovesOn(st, this.seat, p[0], p[1]).find((x) => x.drop === this.dropKind && x.to[2] === p[2] && x.to[3] === p[3]);
       this.dropKind = null;
@@ -405,7 +441,56 @@ class Table {
   select(p) {
     this.selected = p;
     this.dropKind = null;
+    this.spellArm = null;
+    this.spellFrom = null;
     this.render();
+  }
+
+  /** Spell 5D: pick a spell from the spellbook (again: put it away). */
+  pickSpell(id) {
+    if (!this.live || this.over || this.viewAt != null || this.curtain) return;
+    this.selected = null;
+    this.dropKind = null;
+    this.spellFrom = null;
+    this.spellArm = this.spellArm === id ? null : id;
+    this.render();
+  }
+
+  /** The casts of the spell being aimed. */
+  spellCasts() {
+    return this.spellArm ? R.castOptions(this.cur, this.seat, (c) => c.spell === this.spellArm) : [];
+  }
+
+  /** A click while a spell is aimed: cast it there, or (Blink) pick the piece first. */
+  aimSpell(p) {
+    const casts = this.spellCasts();
+    const id = this.spellArm;
+    let c = null;
+    if (id === 'rift') c = casts.find((o) => o.at[0] === p[0]);
+    else if (id === 'blink') {
+      if (this.spellFrom) c = casts.find((o) => samePoint(o.at, this.spellFrom) && samePoint(o.dest, p));
+      if (!c) {
+        const from = casts.some((o) => samePoint(o.at, p)) ? p : null;
+        this.spellFrom = from;
+        if (!from && !this.spellFrom) this.spellArm = null;
+        this.render();
+        return;
+      }
+    } else c = casts.find((o) => samePoint(o.at, p));
+    if (!c) { this.spellArm = null; this.spellFrom = null; this.render(); return; }
+    this.cast(c);
+  }
+
+  /** Cast `c` (from R.castOptions) as a step of the turn. */
+  cast(c) {
+    const before = this.cur;
+    const s1 = R.applyMove(before, c);
+    const text = this.rs.hooks.castText ? this.rs.hooks.castText(before, c) : c.spell;
+    this.spellArm = null;
+    this.spellFrom = null;
+    this.push(s1, c, text);
+    sounds.play(c.spell === 'fireball' ? 'capture' : 'move');
+    if (s1.over) this.finishTurn();
   }
 
   /** Analysis: play on from the position stepped back to (the later turns can come back with →). */
@@ -448,7 +533,7 @@ class Table {
     const list = [];
     for (const r of t.moves || []) {
       list.push([r[0], r[1]], [r[0], r[1] + 1]);
-      if (r.length === 8) list.push([r[4], r[5]], [r[4], r[5] + 1]);
+      if (r.length === 8 || (r.length === 9 && R.isCastRecord(r))) list.push([r[4], r[5]], [r[4], r[5] + 1]);
     }
     this.board.focus(list);
   }
@@ -656,7 +741,7 @@ class Table {
     else if (k === 'Home') this.go(0);
     else if (k === 'End') this.go(null);
     else if (k === 'Backspace') this.undo();
-    else if (k === 'Escape') { if (this.selected) this.select(null); else this.clear(); }
+    else if (k === 'Escape') { if (this.selected || this.spellArm || this.dropKind) this.select(null); else this.clear(); }
     else if (k === 'Enter' || k === 'f' || k === 'F') this.submit();
     else if (k === 'p' || k === 'P') this.board.goPresent();
     else if (k === '0') this.board.fit();
@@ -688,6 +773,25 @@ class Table {
         st.scoring ? el('span', { class: 'vr-points', title: 'Points', text: String(st.points[i]) }) : null,
         !live ? el('span', { class: 'vr-out', text: 'out' }) : null,
         this.rec.clocks ? el('span', { class: 'clock', text: fmtClock(this.clockOf(i)) }) : null);
+      const book = this.rs.hooks && this.rs.hooks.spellbook ? this.rs.hooks.spellbook(viewing ? st : this.cur, i) : null;
+      if (book) {
+        const mine = playing && i === this.seat && !this.cur.pending.length;
+        const orbs = el('div', { class: 'vr-mana', title: `Mana ${book.mana} of ${book.max}` },
+          ...Array.from({ length: book.max }, (_, k) => el('span', { class: 'vr-orb' + (k < book.mana ? ' full' : '') })),
+          el('span', { class: 'vr-mana-n', text: String(book.mana) }));
+        const cards = book.spells.map((sp) => {
+          const why = !mine ? '' : book.cast ? 'One spell a turn' : sp.wait ? `Ready in ${sp.wait} turn${sp.wait > 1 ? 's' : ''}` : book.mana < sp.cost ? `Needs ${sp.cost} mana` : '';
+          return el('button', {
+            class: 'vr-spell' + (this.spellArm === sp.id && mine ? ' on' : '') + (sp.ready ? ' ready' : ''), type: 'button',
+            disabled: !mine || !sp.ready, style: `--sp:${sp.color}`,
+            title: `${sp.name} (${sp.cost} mana, cooldown ${sp.cooldown}): ${sp.text}${why ? `\n${why}` : ''}`,
+            'aria-label': `${sp.name}, ${sp.cost} mana${why ? `, ${why}` : ''}`,
+            onclick: () => this.pickSpell(sp.id),
+          }, spellIcon(sp.id, sp.color), el('span', { class: 'vr-spell-cost', text: String(sp.cost) }),
+          sp.wait ? el('span', { class: 'vr-spell-cd', text: String(sp.wait) }) : null);
+        });
+        return el('div', { class: 'vr-seat' }, bar, el('div', { class: 'vr-spells' + (mine ? ' mine' : '') }, orbs, el('div', { class: 'vr-spellrow' }, ...cards)));
+      }
       const hand = this.rs.hooks && this.rs.hooks.hand ? this.rs.hooks.hand(viewing ? st : this.cur, i) : null;
       if (hand) {
         const mine = playing && i === this.seat && !this.cur.pending.length;
@@ -722,7 +826,8 @@ class Table {
     d.tools.classList.toggle('hidden', !this.analysis);
     // The action bar.
     // As the standard game's: only once the turn has a move (or, blindfolded, for the peek).
-    d.draft.classList.toggle('hidden', !playing || (!this.draft.length && !this.rec.blind));
+    // A spell being aimed shows the bar too: its hint says how to aim.
+    d.draft.classList.toggle('hidden', !playing || (!this.draft.length && !this.rec.blind && !this.spellArm));
     d.chips.replaceChildren(...this.draft.map((x) => el('span', { class: 'chip', text: x.text })));
     d.undo.disabled = !this.draft.length;
     d.clear.disabled = !this.draft.length;
@@ -758,7 +863,20 @@ class Table {
       }
       d.hint.textContent = hint;
       if (this.cur.pending.length) overlay.targets = R.placeOptions(this.cur);
-      else if (this.dropKind) overlay.targets = R.seatMoves(this.cur, this.seat, (m) => m.drop === this.dropKind).map((m) => m.to);
+      else if (this.spellArm) {
+        // A spell aimed: where it can go (Frost and Rift show their area under the pointer).
+        const casts = this.spellCasts();
+        const sp = this.rs.hooks.spellbook(this.cur, this.seat).spells.find((x) => x.id === this.spellArm);
+        overlay.aim = { spell: this.spellArm, color: sp.color, from: this.spellFrom };
+        if (this.spellArm === 'blink') {
+          overlay.targets = this.spellFrom ? casts.filter((c) => samePoint(c.at, this.spellFrom)).map((c) => c.dest)
+            : [...new Map(casts.map((c) => [c.at.join(), c.at])).values()];
+          if (this.spellFrom) overlay.selected = this.spellFrom;
+        } else if (this.spellArm === 'rift') overlay.aimBoards = casts.map((c) => [c.at[0], c.at[1]]);
+        else if (this.spellArm !== 'frost') overlay.targets = casts.map((c) => c.at);
+        hint = SPELL_AIM[this.spellArm === 'blink' && this.spellFrom ? 'blink2' : this.spellArm];
+        d.hint.textContent = hint;
+      } else if (this.dropKind) overlay.targets = R.seatMoves(this.cur, this.seat, (m) => m.drop === this.dropKind).map((m) => m.to);
       else if (this.selected) {
         overlay.selected = this.selected;
         overlay.targets = R.movesFrom(this.cur, this.seat, ...this.selected).map((m) => m.to);

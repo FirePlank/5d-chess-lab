@@ -120,6 +120,26 @@
 .vr-hand.mine .vr-hand-pc:hover { border-color: var(--accent); }
 .vr-hand-pc.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .vr-hand-pc:disabled { opacity: .85; }
+/* Spell 5D: mana orbs and the spellbook under each player's bar. */
+.vr-spells { padding: 4px var(--s3) 8px 30px; display: grid; gap: 6px; }
+.vr-mana { display: flex; align-items: center; gap: 4px; }
+.vr-orb { width: 11px; height: 11px; border-radius: 50%; border: 1px solid color-mix(in srgb, #7c8cff 55%, var(--border)); background: var(--inset); }
+.vr-orb.full { background: radial-gradient(circle at 35% 30%, #e6e9ff 0, #8f9bff 35%, #4b55d8 100%); border-color: #5a63e0; box-shadow: 0 0 6px rgba(110, 125, 255, .55); }
+.vr-mana-n { margin-left: 4px; font-size: 12px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.vr-spellrow { display: flex; gap: 6px; flex-wrap: wrap; }
+.vr-spell { position: relative; width: 40px; height: 40px; border-radius: 9px; border: 1px solid var(--border); padding: 0; display: grid; place-items: center;
+  background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--sp) 14%, var(--inset)), var(--inset)); cursor: default; transition: transform .12s, box-shadow .12s, border-color .12s; }
+.vr-spell .vr-spell-ic { width: 24px; height: 24px; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--sp) 60%, transparent)); }
+.vr-spell-cost { position: absolute; left: -4px; top: -5px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; font-size: 10px; font-weight: 700; line-height: 15px;
+  color: #fff; background: #4b55d8; box-shadow: 0 0 0 1.5px var(--panel); }
+.vr-spell-cd { position: absolute; inset: 0; border-radius: 8px; display: grid; place-items: center; font-size: 15px; font-weight: 700; color: #fff; background: rgba(10, 10, 16, .55); }
+.vr-spell:disabled .vr-spell-ic { opacity: .45; filter: grayscale(.6); }
+.vr-spells.mine .vr-spell.ready { cursor: pointer; border-color: color-mix(in srgb, var(--sp) 55%, var(--border)); }
+.vr-spells.mine .vr-spell.ready:hover { transform: translateY(-1px); box-shadow: 0 0 10px color-mix(in srgb, var(--sp) 45%, transparent); }
+.vr-spell.on { border-color: var(--sp); box-shadow: 0 0 0 2px color-mix(in srgb, var(--sp) 45%, transparent), 0 0 14px color-mix(in srgb, var(--sp) 55%, transparent); }
+.vr-spell.on .vr-spell-ic { animation: vr-spell-pulse 1.2s ease-in-out infinite; }
+@keyframes vr-spell-pulse { 50% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .vr-spell.on .vr-spell-ic { animation: none; } }
 
 /* Links that are buttons: no underline. */
 a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, .vr-resume:hover { text-decoration: none; }
@@ -229,6 +249,8 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
   .vr-hand { padding-left: var(--s3); }
   .vr-hand-pc { width: 44px; height: 44px; }
   .vr-hand-pc .g { font-size: 32px; }
+  .vr-spells { padding-left: var(--s3); }
+  .vr-spell { width: 46px; height: 46px; }
 
   /* The setup and rules dialogs scroll inside the screen. */
   .vr-rules-list { max-height: none; }

@@ -78,7 +78,7 @@ export function viewOf(st, o = {}) {
       const made = mv ? [mv.from, mv.to].filter(Boolean) : null;
       const extra = {
         ...(next && next.pass ? { dim: 0.4 } : {}), ...(b.pass ? { passed: true } : {}), ...(made && made.length ? { made } : {}),
-        ...(b.boom ? { boom: b.boom, bornAt: BORN.get(b) } : {}),
+        ...(b.boom ? { boom: b.boom, bornAt: BORN.get(b) } : {}), ...(b.fx ? { fx: b.fx, bornAt: BORN.get(b) } : {}),
       };
       boards.push([line.l, t, c, squaresOf(st, b), extra]);
     });
@@ -92,13 +92,18 @@ export function viewOf(st, o = {}) {
   const pv = R.presentV(st);
   const [present, pc] = pv < Infinity ? tc(n, pv) : [1, 0];
   const player = st.over ? pc : R.toMove(st);
-  // A move [l, v, x, y, l2, v2, x2, y2], a drop [l, v, x, y, piece] or a placement [l, v, x, y].
+  // A move [l, v, x, y, l2, v2, x2, y2], a drop [l, v, x, y, piece] or a placement [l, v, x, y];
+  // a spell (Spell 5D) [...at, ...dest?, '@name']: a board spell shows as a move, a free one not.
+  const free = new Set(rs.freeSpells || []);
+  const isFree = (r) => R.isCastRecord(r) && free.has(r[r.length - 1].slice(1));
   const move = (r) => {
+    if (R.isCastRecord(r)) r = r.slice(0, -1);
     const from = r.slice(0, 4), to = r.length === 8 ? r.slice(4, 8) : from;
     return { from: lt(n, from), to: lt(n, to), c: tc(n, from[1])[1] };
   };
-  const last = o.last && o.last.moves ? o.last.moves.filter((r) => r.length >= 4).map(move) : [];
-  const draft = (o.draft || []).map((s) => {
+  const last = o.last && o.last.moves ? o.last.moves.filter((r) => r.length >= 4 && !isFree(r)).map(move) : [];
+  const draft = (o.draft || []).filter((s) => !(s.spell && free.has(s.spell))).map((s) => {
+    if (s.spell) return { from: lt(n, s.at), to: lt(n, s.dest || s.at), c: tc(n, s.at[1])[1] };
     const a = s.from || s.to || s.place, b = s.to || s.place || s.from;
     return { from: lt(n, a), to: lt(n, b), c: tc(n, a[1])[1] };
   });
@@ -106,6 +111,11 @@ export function viewOf(st, o = {}) {
     from: lt(n, c.from), to: lt(n, c.to), c: tc(n, c.from[1])[1],
     ...(c.color ? { color: c.color } : {}), ...(c.arrow ? { arrow: c.arrow } : {}), ...(c.lines ? { lines: c.lines } : {}),
   }));
+  // Spell 5D's lasting effects: frozen areas and sealed timelines, each with when it appeared.
+  const effects = rs.hooks && rs.hooks.effects ? rs.hooks.effects(st).map((e) => {
+    if (!BORN.has(e)) BORN.set(e, born);
+    return { ...e, bornAt: BORN.get(e) };
+  }) : null;
   if (!IDS.has(st)) IDS.set(st, nextId++);
   return {
     position: `v${IDS.get(st)}`, size: [rs.width, rs.height], seats: n, even: !!rs.even,
@@ -114,7 +124,7 @@ export function viewOf(st, o = {}) {
     promoDot: !!(rs.promoRank && rs.promoRank(st.mode) === 8),
     boards, timelines, branches, present, player, noPresent: !!st.over,
     lines: [lmin, lmax], active: amin <= amax ? [amin, amax] : [0, 0],
-    last, draft, checks, status: st.over && st.over.reason === 'checkmate' ? 'checkmate' : null,
+    last, draft, checks, effects, status: st.over && st.over.reason === 'checkmate' ? 'checkmate' : null,
   };
 }
 
@@ -186,6 +196,7 @@ export class VariantBoard extends MultiverseView {
       selected: sel, targets: (o.targets || []).map((p) => lt(n, p)),
       targetColor: o.targets && o.targets.length ? tc(n, o.targets[0][1])[1] : null,
       squareMarks: o.marks || [], named: (o.hl || []).map((q) => [q[0], q[1] + n, q[2], q[3]]),
+      aim: o.aim || null, aimBoards: (o.aimBoards || []).map(([l, v]) => [l, v + n]),
     });
   }
 

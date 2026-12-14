@@ -149,6 +149,7 @@ jobs:
           node tests/variants-koth.mjs
           node tests/variants-atomic.mjs
           node tests/variants-crazyhouse.mjs
+          node tests/variants-spell.mjs
           node tests/variants-bughouse.mjs
           node tests/variants-handbrain.mjs
           node tests/variants-classic.mjs
@@ -239,6 +240,7 @@ jobs:
           node tests/variants-koth.mjs
           node tests/variants-atomic.mjs
           node tests/variants-crazyhouse.mjs
+          node tests/variants-spell.mjs
           node tests/variants-bughouse.mjs
           node tests/variants-handbrain.mjs
           node tests/variants-classic.mjs
