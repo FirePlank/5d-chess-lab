@@ -3,13 +3,14 @@
 // another player) or Edit profile (your own), the rating history over a chosen period, the bio,
 // when they joined and were last seen and how long they have played, and then their activity
 // (lichess's timeline: each day's games and puzzles) or their games, against people and against
-// Kairos. Each game opens its game page. Editing a profile (the name, once a month, and the bio)
+// Kairos, standard 5D's and the rule variants' together. Each game opens its game page. Editing a profile (the name, once a month, and the bio)
 // and closing an account are here too.
 import { query, report, sb, forgetToken } from './net.js';
 import { account, ratingText, profileHref, openSignIn, setProfile } from './account.js';
 import { profileControls } from './admin.js';
 import { tcLabel, tcText } from './tc.js';
 import { $, $$, el, toast, svg } from './util.js';
+import { finishedRows, countRows, variantsById, seatOf, seatScore, opponentsOf, endingText, rowTc } from './variants/records.js';
 
 const ENDINGS = {
   checkmate: 'Checkmate', exiled: 'Exiled kings', stalemate: 'Stalemate', time: 'Time', resignation: 'Resignation',
@@ -66,7 +67,7 @@ export class PlayerPage {
     $('#pl-body').addEventListener('click', (e) => {
       if (e.target.closest('a')) return;
       const tr = e.target.closest('tr[data-id]');
-      if (tr) location.hash = `#/game/${tr.dataset.id}`;
+      if (tr) location.hash = tr.dataset.href || `#/game/${tr.dataset.id}`;
     });
     // Your own profile follows your edits; any profile, signing in or out (its buttons).
     account.onChange(() => { if (this.app.route === 'player' && this.p) this.renderHead(this.p); });
@@ -167,6 +168,12 @@ export class PlayerPage {
     }
     $('#pl-n-people').textContent = String(p.people.games);
     $('#pl-n-kairos').textContent = String(p.kairos.games);
+    // With the rule variants' games, which the tabs list too.
+    countRows(p.user_id).then((n) => {
+      if (this.p !== p) return;
+      $('#pl-n-people').textContent = String(p.people.games + n.people);
+      $('#pl-n-kairos').textContent = String(p.kairos.games + n.kairos);
+    }).catch(() => {});
   }
 
   challenge() {
@@ -224,14 +231,17 @@ export class PlayerPage {
 
   async loadActivity() {
     const id = this.id;
-    let a;
+    let a, rows = [];
     try {
-      a = await query('profile_activity', { p_user: id, p_days: ACTIVITY_DAYS });
+      [a, rows] = await Promise.all([query('profile_activity', { p_user: id, p_days: ACTIVITY_DAYS }),
+        variantGames(id, { after: new Date(Date.now() - ACTIVITY_DAYS * DAY).toISOString(), limit: 300 }).catch(() => [])]);
     } catch (e) {
       report(e);
       return;
     }
     if (id !== this.id || !a) return;
+    // The rule variants' games count as the others: casual, or against Kairos.
+    a = { ...a, games: [...a.games, ...rows.map((g) => ({ at: g.ended_at, score: g.score, rated: false, level: g.level, opponent: g.opponent, opponent_id: g.opponent_id, others: g.others }))] };
     $('#pl-activity').replaceChildren(activity(a, this.p));
   }
 
@@ -242,42 +252,75 @@ export class PlayerPage {
       $('#pl-body').replaceChildren();
     }
     const before = this.rows.length ? this.rows[this.rows.length - 1].ended_at : null;
-    let rows;
+    let std, vr;
     try {
-      rows = await query('profile_games', { p_user: id, p_kind: kind, p_before: before, p_limit: PAGE });
+      // Standard 5D's games and the rule variants', merged newest first, a page at a time.
+      [std, vr] = await Promise.all([query('profile_games', { p_user: id, p_kind: kind, p_before: before, p_limit: PAGE }),
+        kind === 'people' || kind === 'kairos' ? variantGames(id, { before, limit: PAGE, kairos: kind === 'kairos' }).catch(() => []) : []]);
     } catch (e) {
       report(e);
       return;
     }
     if (id !== this.id || kind !== this.tab) return;
+    const rows = [...std, ...vr].sort((x, y) => Date.parse(y.ended_at) - Date.parse(x.ended_at)).slice(0, PAGE);
     this.rows.push(...rows);
     $('#pl-body').append(...rows.map((g) => this.row(g)));
     $('#pl-empty').classList.toggle('hidden', this.rows.length > 0);
-    $('#pl-more').classList.toggle('hidden', rows.length < PAGE);
+    $('#pl-more').classList.toggle('hidden', std.length < PAGE && vr.length < PAGE);
   }
 
   row(g) {
     const tc = { base_ms: g.base_ms, inc_ms: g.inc_ms, delay_ms: g.delay_ms, tl_delay_ms: g.tl_delay_ms };
     const outcome = g.result === '*' ? 'aborted' : g.score === 1 ? 'win' : g.score === 0 ? 'loss' : 'draw';
-    const opponent = g.level != null
+    const who = (o) => (o.opponent_id ? el('a', { href: profileHref(o.opponent_id), text: o.opponent || 'Player' }) : el('span', { class: 'muted', text: o.opponent || 'Anonymous' }));
+    const opponent = g.others && g.others.length > 1
+      ? el('span', {}, ...g.others.flatMap((o, i) => [i ? ', ' : null, who(o)]))
+      : g.level != null
       ? el('span', { text: g.level >= 8 ? 'Kairos' : `Kairos · Level ${g.level}` })
       : g.opponent_id
         ? el('a', { href: profileHref(g.opponent_id), text: g.opponent || 'Player' })
         : el('span', { class: 'muted', text: g.opponent || 'Anonymous' });
-    const side = el('span', { class: `side-dot ${g.color === 1 ? 'white' : 'black'}`, title: g.color === 1 ? 'White' : 'Black' });
+    const side = g.seatColor ? el('span', { class: 'side-dot', style: `background:${g.seatColor}`, title: g.seatName })
+      : el('span', { class: `side-dot ${g.color === 1 ? 'white' : 'black'}`, title: g.color === 1 ? 'White' : 'Black' });
     const rating = g.rated
       ? el('span', { class: 'pl-r' }, String(g.rating ?? ''), g.diff != null ? ' ' : null, diffEl(g.diff))
       : el('span', { class: 'muted', text: 'Casual' });
-    return el('tr', { dataset: { id: g.id }, title: 'Open the game' },
+    return el('tr', { dataset: g.href ? { id: g.id, href: g.href } : { id: g.id }, title: 'Open the game' },
       el('td', { text: new Date(g.ended_at).toLocaleDateString() }),
       el('td', { class: 'pl-opp' }, side, opponent, g.opponent_rating != null && g.rated ? el('span', { class: 'muted', text: ` (${g.opponent_rating})` }) : null),
       el('td', { class: `center pl-res ${outcome}`, text: { win: 'Win', loss: 'Loss', draw: 'Draw', aborted: 'Aborted' }[outcome] }),
       el('td', {}, rating),
-      el('td', { text: ENDINGS[g.termination] || g.termination }),
+      el('td', { text: g.ending || ENDINGS[g.termination] || g.termination }),
       el('td', { class: 'num', text: String(g.moves) }),
       el('td', { text: g.variant.replace(/^Standard - /, '') }),
       el('td', { title: tcText(tc), text: tcLabel(tc) }));
   }
+}
+
+/**
+ * A player's finished rule variant games (variant_games), as profile_games' rows: {id, href,
+ * ended_at, color or seatColor, opponent, opponent_id, level, score, result, ending, moves,
+ * variant, the time control}.
+ */
+async function variantGames(user, opts) {
+  const [rows, byId] = await Promise.all([finishedRows({ user, ...opts }), variantsById()]);
+  return rows.map((r) => {
+    const v = byId[r.variant];
+    const seat = seatOf(r, { user });
+    const seats = v ? v.meta.roles || v.meta.room || v.ruleset.seats : [];
+    const others = opponentsOf(v, r, seat);
+    const score = seatScore(v, r, seat);
+    const first = others.find((o) => o.level == null) || others[0] || {};
+    const two = seats.length === 2 && !(v && (v.meta.roles || v.meta.room));
+    return {
+      id: r.id, href: `#/variants/online/${r.id}`, ended_at: r.ended_at, rated: false, score, result: score == null ? '*' : '',
+      color: two ? seat + 1 : null, seatColor: two ? null : seats[seat] && seats[seat].color, seatName: seats[seat] ? seats[seat].name : '',
+      level: others.find((o) => o.level != null)?.level ?? null,
+      opponent: others.length > 1 ? others.map((o) => o.name).join(', ') : first.name, opponent_id: others.length > 1 ? null : first.user,
+      others: others.filter((o) => o.level == null).map((o) => ({ opponent: o.name, opponent_id: o.user })),
+      ending: endingText(r.result), moves: r.boards ? '' : r.ply, // Bughouse: the room's boards have the actions variant: v ? v.meta.name : r.variant, ...rowTc(r),
+    };
+  });
 }
 
 function wdlText(t) {
@@ -339,9 +382,12 @@ function entries(d, p) {
     el('span', { class: 'act-icon' }, svg(iconId)), el('div', { class: 'act-body' }, el('div', { class: 'act-line' }, ...head), sub));
   const opponents = (games) => {
     const seen = new Map();
+    // A game of more players (rule variants) has several opponents: each counts.
     for (const g of games) {
-      const key = g.opponent_id || g.opponent || 'Anonymous';
-      if (!seen.has(key)) seen.set(key, g);
+      for (const o of g.others || [{ opponent_id: g.opponent_id, opponent: g.opponent }]) {
+        const key = o.opponent_id || o.opponent || 'Anonymous';
+        if (!seen.has(key)) seen.set(key, o);
+      }
     }
     const shown = [...seen.values()].slice(0, 6);
     return el('div', { class: 'act-sub' }, 'against ', ...shown.flatMap((g, i) => [i ? ', ' : null,
