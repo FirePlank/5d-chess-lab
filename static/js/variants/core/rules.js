@@ -700,6 +700,9 @@ export function killRoyal(st, seat, by, how = 'royal', l = null) {
   else checkLastStanding(st);
 }
 
+/** From when eliminated seats pass every board where they are to move, not only the present's (rulesAt, skipDead). */
+export const DEAD_PASS_FROM = '2026-12-14T20:30:00Z';
+
 /** From when a royal lost on an inactive timeline counts at once (rulesAt, killRoyal). */
 export const ROYALS_COUNT_FROM = '2026-12-14T18:00:00Z';
 
@@ -782,10 +785,37 @@ function passPresent(st) {
   }
 }
 
-/** Pass the boards of eliminated seats until a living seat owns the present. Mutates `st`. */
+/**
+ * Pass the boards of eliminated seats. Mutates `st`. Every timeline whose latest board is an
+ * eliminated seat's to move passes it on to the next living seat, wherever it is (ahead of the
+ * present too): with two players left the game is 5D chess between them, and a board left ahead
+ * of the present by a travel stays playable (a counter-travel from it, say). Games created
+ * before DEAD_PASS_FROM (rs.deadPassPresent) passed only the present's boards, so a timeline
+ * waiting on an eliminated seat ahead of the present was frozen until the present reached it.
+ */
 function skipDead(st) {
   const n = seatCount(st);
-  for (let guard = 0; guard < 2 * n && !st.over && st.alive.some(Boolean) && !st.alive[toMove(st)]; guard++) passPresent(st);
+  if (st.rs.deadPassPresent) {
+    for (let guard = 0; guard < 2 * n && !st.over && st.alive.some(Boolean) && !st.alive[toMove(st)]; guard++) passPresent(st);
+    return;
+  }
+  if (st.over || !st.alive.some(Boolean) || st.alive.every(Boolean)) return;
+  for (const l of [...st.lines.keys()]) {
+    for (let guard = 0; guard < n && !st.alive[seatOf(st, lineEnd(st.lines.get(l)))]; guard++) {
+      const line = st.lines.get(l);
+      const nb = copyBoard(line.boards[line.boards.length - 1]);
+      nb.pass = true;
+      appendBoard(st, l, nb);
+    }
+  }
+}
+
+/** Whether some timeline's latest board waits on an eliminated seat (skipDead would pass it). */
+function waitsOnDead(st) {
+  if (st.over || st.alive.every(Boolean)) return false;
+  if (st.rs.deadPassPresent) return !st.alive[toMove(st)];
+  for (const line of st.lines.values()) if (!st.alive[seatOf(st, lineEnd(line))]) return true;
+  return false;
 }
 
 /**
@@ -793,7 +823,7 @@ function skipDead(st) {
  * boards on (a preview: the page shows where the new boards end up). `st` itself when none pass.
  */
 export function withPasses(st) {
-  if (st.over || st.alive.every(Boolean) || st.alive[toMove(st)]) return st;
+  if (!waitsOnDead(st)) return st;
   const s1 = cloneState(st);
   skipDead(s1);
   return s1;
@@ -1328,6 +1358,8 @@ export function leave(st, seat, how) {
 export function rulesAt(rs, created) {
   if (created == null) return rs;
   let out = rs;
+  // 4 players: games created before eliminated seats passed every board passed only the present's.
+  if (created < Date.parse(DEAD_PASS_FROM)) out = { ...out, deadPassPresent: true };
   // Games created before kings taken on inactive timelines counted at once: they waited (sleepLoss).
   if (created < Date.parse(ROYALS_COUNT_FROM)) out = { ...out, royalsSleep: true };
   if (rs.check === 'all' && rs.checkAllFrom && created < Date.parse(rs.checkAllFrom)) out = { ...out, check: 'next' };
