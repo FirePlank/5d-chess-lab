@@ -82,7 +82,9 @@ const LIGHT = {
   purpleDark: rgb(132, 93, 156),
   checkBorder: rgb(184, 84, 61),
   checkFill: rgb(212, 105, 80),
-  font: '"Inter", -apple-system, "Segoe UI", system-ui, Roboto, Arial, sans-serif', // the site's type (not the app's serif)
+  font: '"Inter", -apple-system, "Segoe UI", system-ui, Roboto, Arial, sans-serif', // the site's type
+  // The app's serif, only for "Present" along the present band.
+  serif: '"Times New Roman", Georgia, "Palatino Linotype", "Liberation Serif", serif',
 };
 
 // Classic in the dark site theme: the same scene at night. Darker tiles and
@@ -337,17 +339,17 @@ function drawPresent(mv, ctx, vy0, vy1, top, bottom) {
   ctx.fillRect(x, y, edge, h);
   ctx.fillRect(x + w - edge, y, edge, h);
   if (top == null) return;
-  // "The Present", along the band above and below the boards.
+  // "Present", along the band above and below the boards, in the app's serif.
   ctx.save();
   ctx.fillStyle = white ? C.borderB : C.borderW;
-  ctx.font = `600 ${56 * U}px ${C.font}`;
+  ctx.font = `italic ${64 * U}px ${C.serif}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const ly of [top - mv.py * 2.1, bottom + mv.py * 2.1]) {
     ctx.save();
     ctx.translate(x + w * 0.45, ly);
     ctx.rotate(Math.PI / 2);
-    ctx.fillText('The Present', 0, 0);
+    ctx.fillText('Present', 0, 0);
     ctx.restore();
   }
   ctx.restore();
