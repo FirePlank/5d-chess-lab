@@ -130,6 +130,23 @@ assert.deepEqual(playable(st3, 1).may, [0], 'and may move on L0');
   assert.ok(!s.over);
 }
 
+// --- checkmate by two (FFA, as chess.com's): the latest mover of those checking scores it
+{
+  // Blue (Rd1) and Green (Rk1) both check Red's king; Green moved last before Red.
+  const pos = { Kh1: 0, Pg2: 0, Ph2: 0, Pi2: 0, Rd1: 1, Rk1: 3, Ka7: 1, Kg14: 2, Kn8: 3 };
+  const s = beginTurn(custom(pos));
+  assert.equal(s.alive[0], false, 'Red is checkmated');
+  assert.equal(s.events.find((e) => e.type === 'out').by, 3, 'Green, the latest mover, gave the mate');
+  assert.equal(s.points[3], 20);
+  assert.equal(s.points[1], 0);
+  // Games created before the rule keep the first checker after the mated seat.
+  const old = R.initialState(R.rulesAt(four, Date.parse('2026-12-14T10:00:00Z')));
+  const c = custom(pos);
+  c.rs = old.rs;
+  const s2 = beginTurn(c);
+  assert.equal(s2.events.find((e) => e.type === 'out').by, 1, 'old games: Blue, the first checker after Red');
+}
+
 // --- stalemate (FFA): Red is out with 20 points
 {
   const s = beginTurn(custom({ Kh1: 0, Rd2: 1, Rg6: 1, Ri6: 1, Ka7: 1, Kg14: 2, Kn8: 3 }));

@@ -857,6 +857,24 @@ export function inCheck(st, seat = toMove(st)) {
 }
 
 /**
+ * Who checkmated `seat` (as chess.com's): of the opponents whose pieces check its king, the one
+ * that moved most recently, so the move that made the mate scores it. `check` is one check.
+ */
+function mateCredit(st, seat, check) {
+  const s1 = cloneState(st);
+  passPresent(s1);
+  const all = [];
+  nextCaptures(s1, seat, all);
+  const by = new Set(all.map((c) => c.by));
+  const n = seatCount(st);
+  for (let k = 1; k < n; k++) {
+    const a = (seat - k + n) % n;
+    if (by.has(a)) return a;
+  }
+  return check.by;
+}
+
+/**
  * Whether the turn so far (in which `seat` is moving) may be submitted: {ok, reason, check}.
  * `check` is the next player's royal capture when that is the reason.
  */
@@ -1090,7 +1108,7 @@ export function beginTurn(st, opts = {}) {
     if (findLegalTurn(s1, seat, opts)) return s1; // a turn, or 'unknown': assume one exists
     const check = inCheck(s1, seat);
     if (check) {
-      const by = check.by;
+      const by = s1.rs.mateByMover ? mateCredit(s1, seat, check) : check.by;
       eliminate(s1, seat, 'checkmate', by);
       if (s1.teams) { endTeams(s1, s1.teams[by], 'checkmate'); return s1; }
       if (s1.scoring) s1.points[by] += MATE_POINTS;
@@ -1180,6 +1198,8 @@ export function rulesAt(rs, created) {
   if (rs.branchSparesKings && rs.branchSparesFrom && created < Date.parse(rs.branchSparesFrom)) out = { ...out, branchSparesKings: false };
   // Crazyhouse games created before only active timelines' captures filled hands count them all.
   if (rs.activeHands && rs.activeHandsFrom && created < Date.parse(rs.activeHandsFrom)) out = { ...out, activeHands: false };
+  // 4-player games created before mates went to the latest checking mover credit the first checker after the mated seat.
+  if (rs.mateByMover && rs.mateByMoverFrom && created < Date.parse(rs.mateByMoverFrom)) out = { ...out, mateByMover: false };
   return out;
 }
 
