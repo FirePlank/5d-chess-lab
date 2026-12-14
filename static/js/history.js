@@ -97,6 +97,12 @@ export async function clearGames() {
 
 /** A stored game as a JSONL record line, for the analysis board (and export). */
 export function recordLine(g) {
+  // A rule variant's game: its variant record (variants/page.js), which its analysis board loads.
+  if (g.rules) {
+    return JSON.stringify({ kind: g.kind || 'played', name: g.name || undefined, notes: g.notes || undefined, rules: g.rules, variant: g.variant,
+      white: g.white, black: g.black, human: g.human, score: g.result, reason: g.reason, actions: g.actions,
+      started: Math.round((g.started || 0) / 1000), ended: Math.round((g.ended || 0) / 1000), record: g.record });
+  }
   return JSON.stringify({
     kind: g.kind || 'played',
     name: g.name || undefined,

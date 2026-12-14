@@ -410,6 +410,7 @@
               <button class="link-btn" id="btn-load" title="Load a game (L)"><svg><use href="#i-upload"/></svg>Load game</button>
               <button class="link-btn" id="btn-export"><svg><use href="#i-share"/></svg>Export game</button>
               <button class="link-btn" id="btn-edit" title="Open this position in the board editor"><svg><use href="#i-edit"/></svg>Edit position</button>
+              <button class="link-btn hidden" id="btn-clear" title="A new board from its start position"><svg><use href="#i-plus"/></svg>Clear board</button>
             </div>
           </details>
         </div>
@@ -711,7 +712,7 @@
           <button type="button" class="btn sm danger" id="games-clear" title="Delete every game kept here">Clear all</button>
         </div>
       </div>
-      <p class="games-note">Games you finish against Kairos on the Play page (longer than one action) and analyses you save on the analysis board are kept here, in this browser. Click one to open it on the analysis board.</p>
+      <p class="games-note">Your online games, standard 5D and rule variants, and the games you finish and analyses you save on this site's pages (those are kept in this browser). Click one to open it: an online game on its page, the others on the analysis board.</p>
       <div class="table-wrap">
         <table class="games">
           <thead><tr><th>Date</th><th>Game</th><th>Variant</th><th class="center">Result</th><th>Ending</th><th class="num">Actions</th><th>Time control</th><th>Engine</th><th></th></tr></thead>
@@ -970,7 +971,7 @@
 <dialog class="modal" id="dlg-load">
   <form method="dialog" class="modal-body">
     <h2>Load a game</h2>
-    <p class="muted">Paste SPRT <code>--games-out</code> lines, a 5dpgn game, a 5DUCI <code>position … moves …</code> line or a board FEN, or drop a file on the board. Ctrl+V on the analysis page loads straight from the clipboard.</p>
+    <p class="muted" id="load-help">Paste SPRT <code>--games-out</code> lines, a 5dpgn game, a 5DUCI <code>position … moves …</code> line or a board FEN, or drop a file on the board. Ctrl+V on the analysis page loads straight from the clipboard.</p>
     <textarea id="load-text" spellcheck="false" placeholder='{"game":0,"position":"size 8x8 odd fen [...]","book":6,"moves":"(0T1)e2e4 submit ...","evals":[...]}'></textarea>
     <div class="load-row">
       <label class="field grow">
@@ -995,6 +996,7 @@
     <div class="seg" id="export-kind">
       <button type="button" data-v="pgn" class="on">5dpgn</button>
       <button type="button" data-v="uci">5DUCI</button>
+      <button type="button" data-v="record" class="hidden">Record</button>
       <button type="button" data-v="link">Link</button>
     </div>
     <textarea id="export-text" readonly spellcheck="false"></textarea>

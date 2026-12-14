@@ -18,6 +18,7 @@ export function playHref(app, position, mode = 'computer') {
 export function continueFrom(app, position) {
   const dialog = document.getElementById('dlg-continue');
   for (const a of dialog.querySelectorAll('a[data-mode]')) {
+    a.classList.remove('hidden'); // a rule variant's board hides those it can't offer
     a.href = playHref(app, position, a.dataset.mode);
     a.onclick = () => dialog.close();
   }

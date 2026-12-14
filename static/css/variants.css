@@ -115,8 +115,6 @@
   .vr-spot-body { padding: var(--s4); }
   .vr-spot h2 { font-size: 22px; }
   .vr-cards { grid-template-columns: 1fr; }
-  .vr-saved-row { grid-template-columns: 1fr auto; }
-  .vr-saved-row > :nth-child(2) { display: none; }
 }
 .vr-resume { display: flex; justify-content: space-between; align-items: center; padding: var(--s3) var(--s4); text-decoration: none; color: var(--strong); font-weight: 600; border: 1px solid var(--accent); }
 .vr-resume:hover { background: var(--hover); }
@@ -134,13 +132,6 @@
 .vr-rules-list { margin: 0; padding-left: 22px; display: grid; gap: 8px; font-size: 14px; line-height: 1.5; max-height: 52vh; overflow-y: auto; }
 .vr-rules-list li::marker { color: var(--accent-text); font-weight: 700; }
 .vr-rules-note { margin: 0; font-size: 13px; }
-.vr-saved { padding: var(--s4); }
-.vr-saved h2 { margin: 0 0 var(--s2); font-size: 16px; color: var(--strong); }
-.vr-saved p { margin: 0; }
-.vr-saved-rows { display: flex; flex-direction: column; }
-.vr-saved-row { display: grid; grid-template-columns: 140px 60px 1fr auto; gap: var(--s3); padding: 6px var(--s2); border-radius: var(--r-sm); color: var(--text); text-decoration: none; font-size: 13px; }
-.vr-saved-row:nth-child(odd) { background: var(--zebra); }
-.vr-saved-row:hover { background: var(--hover); color: var(--strong); }
 .vr-saved-name { font-weight: 600; color: var(--strong); }
 .vr-more { font-size: 13px; }
 
@@ -154,6 +145,12 @@
 .vr-live { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow: hidden; }
 .vr-title { padding: var(--s2) var(--s3); font-size: 13px; color: var(--strong); border-bottom: 1px solid var(--border); }
 .vr-bars { display: flex; flex-direction: column; gap: 1px; }
+/* Two players, as the standard game's panel: the opponent's bar on top, yours under the moves. */
+.vr-live.vr-split > * { order: 2; }
+.vr-live.vr-split > .vr-title { order: 0; }
+.vr-bars.vr-split { display: contents; }
+.vr-bars.vr-split > .vr-bar-top { order: 1; }
+.vr-bars.vr-split > .vr-bar-bottom { order: 3; border-top: 1px solid var(--border); }
 .vr-bar { min-height: 40px; }
 .vr-bar .clock { font-size: 20px; min-width: 92px; }
 .vr-bar .pname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--strong); }
@@ -180,7 +177,6 @@
 .vr-setup .modal-body { width: min(440px, 92vw); display: flex; flex-direction: column; gap: var(--s4); }
 .vr-field { display: flex; flex-direction: column; gap: 6px; }
 .vr-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-.vr-start { position: relative; }
 .vr-names { display: grid; gap: var(--s2); }
 .vr-name { display: flex; align-items: center; gap: var(--s2); }
 .vr-name .vr-dot { width: 14px; height: 14px; }
@@ -264,6 +260,7 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
 /* The analysis board's tools (start position, mode, whose view). */
 .vr-tools { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3); border-bottom: 1px solid var(--border); }
 .vr-tools .seg { margin: 0; flex-wrap: wrap; }
+.vr-tools:empty { display: none; }
 .vr-card-actions .vr-rules-btn { padding: 0 10px; }
 .vr-room-facts { display: grid; grid-template-columns: auto 1fr; gap: 3px var(--s3); margin: 0 0 var(--s2); font-size: 13px; }
 .vr-room-facts dt { color: var(--muted); }
@@ -310,9 +307,6 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
   .vr-help { width: 32px; height: 32px; font-size: 14px; }
 
   /* Saved games and open rooms as two-line cards rather than a wide table. */
-  .vr-saved-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; padding: 10px var(--s2); font-size: 14px; }
-  .vr-saved-row > :nth-child(2):empty { display: none; }
-  .vr-saved-row > .muted { grid-column: 1 / -1; font-size: 12.5px; }
   .vr-room-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; padding: 10px var(--s2); }
   .vr-room-row > .vr-saved-name { grid-column: 1; overflow-wrap: anywhere; }
   .vr-room-row > .vr-room-seats { grid-column: 2; grid-row: 1; justify-self: end; }
@@ -439,5 +433,4 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
 #workspace.ruled #side-analysis > .game-info,
 #workspace.ruled #side-analysis > #engine-card,
 #workspace.ruled #side-analysis > .moves-panel,
-#workspace.ruled #side-analysis > .review-card,
-#workspace.ruled #side-analysis > .side-links { display: none !important; }
+#workspace.ruled #side-analysis > .review-card { display: none !important; }

@@ -9,8 +9,7 @@ import { loadVariant } from './registry.js';
 import { sounds } from '../sound.js';
 import { el, store, confirmDialog } from '../util.js';
 import { account, profileHref } from '../account.js';
-
-const CHAT_PRESETS = ['Hello', 'Good luck', 'Have fun!', 'You too!', 'Good game', 'Well played', 'Thank you', "I've got to go", 'Bye!'];
+import { CHAT_PRESETS } from '../online.js'; // the standard game's chat: the same quick messages
 import { edge, rpc, query, live, sb, pid, tab, serverNow, syncClock, report } from '../net.js';
 
 /** The Variants page's online part: `page` is the VariantsPage, `deps` what it shares (its Table). */
@@ -131,7 +130,7 @@ function onlineTable(deps) {
   return OnlineTableClass;
 }
 
-function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, MAX_SAVED }) {
+function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot }) {
   /**
    * An online game of a rule variant (or its room, before every seat is taken): this player plays
    * their own seat only, the other seats' turns arrive by realtime, and every turn goes through the
@@ -162,7 +161,6 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       this.startTurn(false);
       this.render();
       this.board.goPresent();
-      this.saveFinished();
       this.syncTeam();
       this.buildChat();
       this.loadChat();
@@ -284,7 +282,6 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
         if (row.status === 'over') sounds.play('end');
         this.startTurn(false);
       }
-      this.saveFinished();
       this.render();
       if ((row.chat_count || 0) > this.chatSince || row.status !== prev.status) this.loadChat();
     }
@@ -565,21 +562,6 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       }
     }
 
-    /** A finished game joins this browser's saved variant games (once). */
-    saveFinished() {
-      const o = this.online, r = o.row;
-      if (this.savedOnline || r.status !== 'over' || o.seat < 0 || (this.hidden && !this.revealed) || !this.rec.turns.length) return;
-      this.savedOnline = true;
-      const saved = store(SAVED) || [];
-      if (saved.some((g) => g.online === r.id)) return;
-      saved.push({
-        variant: r.variant, mode: r.mode, names: this.rec.names, tc: this.rec.tc, online: r.id, over: true,
-        turns: this.rec.turns.map((t) => (t.event ? { seat: t.seat, event: t.event } : { seat: t.seat, moves: t.moves })),
-        result: this.resultText(), date: Date.parse(r.created_at) || Date.now(),
-      });
-      store(SAVED, saved.slice(-MAX_SAVED));
-    }
-
     resultText() {
       const r = this.online.row;
       return r.result ? resultText({ over: r.result, rs: this.rs, scoring: !!r.result.points }, this.rec.names) : '';
@@ -634,8 +616,8 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       } else if (r.status === 'over') {
         d.status.textContent = '';
       }
-      d.result.classList.toggle('hidden', r.status !== 'over');
-      if (r.status === 'over') d.result.textContent = this.resultText();
+      d.spectating.classList.toggle('hidden', mine || r.status !== 'playing');
+      this.showResult(r.status === 'over' ? this.resultText() : '', r.result);
       this.renderChat();
     }
 
