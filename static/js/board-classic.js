@@ -139,6 +139,16 @@ function roundRect(ctx, x, y, w, h, r) {
   else ctx.rect(x, y, w, h);
 }
 
+/**
+ * A board's outline grown by `o` as a path: a rounded rectangle, or the 4-player board's cross
+ * (its squares grown, in one path so the overlaps fill once).
+ */
+function shapePath(mv, ctx, x0, y0, o, r) {
+  if (!mv.view.onBoard) { roundRect(ctx, x0 - o, y0 - o, mv.bw + 2 * o, mv.bh + 2 * o, r); return; }
+  ctx.beginPath();
+  mv.eachSquare((col, row) => ctx.rect(x0 + col - o, y0 + row - o, 1 + 2 * o, 1 + 2 * o));
+}
+
 const mod2 = (n) => ((n % 2) + 2) % 2;
 
 /** The tile colours: a checkerboard of turns by timelines, greyed when the game is over. */
@@ -178,7 +188,7 @@ function boardFrame(mv, b, active, off) {
   const U = u(mv);
   const x0 = mv.boardX(b.v), y0 = off == null ? mv.boardTop(b.l, b.v) : mv.boardY(b.l) + off;
   const o = 2 * U + (active ? 7 * U : 0);
-  return { x: x0 - o, y: y0 - o, w: mv.bw + 2 * o, h: mv.bh + 2 * o, r: active ? 10 * U : 2 * U, x0, y0 };
+  return { x: x0 - o, y: y0 - o, w: mv.bw + 2 * o, h: mv.bh + 2 * o, r: active ? 10 * U : 2 * U, x0, y0, o };
 }
 
 /** A hard shadow, down and to the left. `high`: the smaller one drawn over the present. */
@@ -187,7 +197,8 @@ function shadow(mv, ctx, f, alpha, high) {
   const s = high ? 5 * U : 0;
   ctx.globalAlpha = alpha;
   ctx.fillStyle = C.shadow;
-  roundRect(ctx, f.x - 13 * U + s, f.y + 13 * U, f.w - s, f.h - s, f.r);
+  if (mv.view.onBoard) shapePath(mv, ctx, f.x0 - 13 * U + s / 2, f.y0 + 13 * U - s / 2, f.o - s / 2, f.r);
+  else roundRect(ctx, f.x - 13 * U + s, f.y + 13 * U, f.w - s, f.h - s, f.r);
   ctx.fill();
   ctx.globalAlpha = 1;
 }
@@ -436,16 +447,18 @@ export function drawClassicBoard(mv, b, alpha, s, tl, phantom, off) {
   const check = !phantom && mv.classicChecks.has(`${b.l},${b.v}`);
   const active = !phantom && (check || isPlayable(mv, b, tl));
   const f = boardFrame(mv, b, active, off);
-  ctx.globalAlpha = alpha;
+  // A passed board (Four players: its seat is out): drawn solid, then veiled (drawn translucent,
+  // the 4-player board's overlapping squares would show seams), its border grey.
+  const dim = b.dim ?? 1;
+  ctx.globalAlpha = dim < 1 ? 1 : alpha;
   // More than two seats (the rule variants): the border in the seat's colour.
   const seatBorder = mv.n > 2 && mv.view.seatColors ? mv.view.seatColors[b.c] : null;
-  ctx.fillStyle = check ? C.checkBorder : seatBorder || (b.c ? C.borderB : C.borderW);
-  roundRect(ctx, f.x, f.y, f.w, f.h, f.r);
+  ctx.fillStyle = dim < 1 ? '#8d8d8d' : check ? C.checkBorder : seatBorder || (b.c ? C.borderB : C.borderW);
+  shapePath(mv, ctx, f.x0, f.y0, f.o, f.r);
   ctx.fill();
   if (active) {
-    const a = 7 * U;
     ctx.fillStyle = check ? C.checkFill : b.c ? C.dimB : C.dimW;
-    roundRect(ctx, f.x0 - a, f.y0 - a, bw + 2 * a, bh + 2 * a, 8 * U);
+    shapePath(mv, ctx, f.x0, f.y0, 7 * U, 8 * U);
     ctx.fill();
   }
   const { x0, y0 } = f;
@@ -461,6 +474,14 @@ export function drawClassicBoard(mv, b, alpha, s, tl, phantom, off) {
         if ((x + y) % 2 === 1 && mv.onBoard(x, y)) ctx.fillRect(x0 + col, y0 + r, 1, 1);
       }
     }
+  }
+  // The rule variants' marks: the hill, named squares, a scorch, the promotion dot.
+  mv.drawBoardMarks(b, x0, y0, s);
+  if (dim < 1) {
+    ctx.globalAlpha = 1 - alpha * dim;
+    ctx.fillStyle = C.tileW;
+    shapePath(mv, ctx, f.x0, f.y0, f.o + 1 / s, f.r);
+    ctx.fill();
   }
   ctx.globalAlpha = 1;
 }
