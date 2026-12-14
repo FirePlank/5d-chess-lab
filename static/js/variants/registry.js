@@ -4,15 +4,15 @@
 
 export const VARIANTS = [
   { id: 'four', path: './four/ruleset.js', tags: ['4 players', 'Teams', 'Online'] },
-  { id: 'duck', path: './duck/ruleset.js', tags: ['2 players', 'Online'] },
+  { id: 'duck', path: './duck/ruleset.js', tags: ['2 players', 'Kairos', 'Online'] },
   { id: 'fog', path: './fog/ruleset.js', tags: ['2 players', 'Hidden info', 'Online'] },
   { id: 'koth', path: './koth/ruleset.js', tags: ['2 players', 'Online'] },
-  { id: 'atomic', path: './atomic/ruleset.js', tags: ['2 players', 'Online'] },
+  { id: 'atomic', path: './atomic/ruleset.js', tags: ['2 players', 'Kairos', 'Online'] },
   { id: 'crazyhouse', path: './crazyhouse/ruleset.js', tags: ['2 players', 'Drops', 'Online'] },
   { id: 'handbrain', path: './handbrain/ruleset.js', tags: ['4 players', 'Teams', 'Kairos', 'Online'] },
   { id: 'bughouse', path: './bughouse/ruleset.js', tags: ['4 players', 'Teams', 'Drops', 'Online'] },
   { id: 'spell', path: './spell/ruleset.js', tags: ['2 players', 'Spells', 'Online'] },
-  { id: 'hex', path: './hex/ruleset.js', tags: ['2 players', 'Hexagons', 'Online'] },
+  { id: 'hex', path: './hex/ruleset.js', tags: ['2 players', 'Hexagons', 'Kairos', 'Online'] },
 ];
 
 const loaded = new Map();

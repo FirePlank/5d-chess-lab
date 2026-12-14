@@ -283,3 +283,10 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
 @media (max-width: 800px) and (orientation: portrait), (max-width: 560px) {
   .vr-other-area { height: 200px; }
 }
+
+/* Kairos on the variants page (variants/kairos-play.js): its seat in a game against it. The
+   analysis board's engine is the standard analysis board's card (.ceval, app.css). */
+.vr-engine { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.vr-engine:empty { display: none; }
+.vr-kairos-modal .seg { flex-wrap: wrap; }
+.vr-side > .variant-selector, .vr-side > .vr-ceval { margin-bottom: var(--s2, 8px); }

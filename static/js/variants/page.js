@@ -5,6 +5,8 @@ import * as R from './core/rules.js';
 import { VariantBoard } from './board.js';
 import { VARIANTS, loadAll, loadVariant } from './registry.js';
 import { OnlineVariants } from './online.js';
+import { kairosButton, TableEngine } from './kairos-play.js';
+import { enginePlays } from './engine.js';
 import { withPosition } from './core/positions.js';
 import { Rules } from '../kairos.js';
 import { VariantPicker } from '../variant-picker.js';
@@ -146,7 +148,7 @@ export class VariantsPage {
     this.root.replaceChildren(el('div', { class: 'vr-list' },
       el('header', { class: 'vr-hero' },
         el('h1', { text: 'Rule variants' }),
-        el('p', { class: 'muted', text: 'The variants on the Play page are start positions with the normal rules. These change the rules themselves: more players, a duck, hidden pieces, explosions, drops. Play them online like any game (they are in the lobby too), from any start position, or try ideas on an analysis board. Kairos does not play them yet.' })),
+        el('p', { class: 'muted', text: 'The variants on the Play page are start positions with the normal rules. These change the rules themselves: more players, a duck, hidden pieces, explosions, drops. Play them online like any game (they are in the lobby too), from any start position, or try ideas on an analysis board. Kairos plays Atomic, Duck and Hex: against you, and on their analysis boards.' })),
       el('div', { class: 'vr-cards' }, all.map((v) => this.card(v))),
       this.onlinePlay.lobbySection(all),
       el('section', { class: 'vr-saved panel' },
@@ -172,7 +174,8 @@ export class VariantsPage {
       el('p', { class: 'vr-tagline', text: m.tagline }),
       el('div', { class: 'vr-card-actions' },
         el('button', { class: 'btn primary', type: 'button', text: 'Play online', title: 'The game options, as for any game: start position, clock, side, open or for a friend', onclick: () => this.playOnline(v) }),
-        m.format ? null : el('a', { class: 'btn', href: `#/variants/${v.id}`, text: 'Analysis board', title: 'Move both sides freely (no engine for these rules)' }),
+        kairosButton(this, v, startsFor),
+        m.format ? null : el('a', { class: 'btn', href: `#/variants/${v.id}`, text: 'Analysis board', title: enginePlays(v.id, v.ruleset) ? 'Move both sides freely, with Kairos\'s analysis' : 'Move both sides freely (no engine for these rules)' }),
         el('button', { class: 'btn vr-rules-btn', type: 'button', title: 'Rules', 'aria-label': `${m.name} rules`, onclick: () => showRules(v) }, el('span', { class: 'vr-q', text: '?' }))));
   }
 
@@ -268,6 +271,8 @@ class Table {
     this.onHide = () => { if (this.live && !this.over && this.clockBase && !this.curtain) { this.chargeClock(this.seat, false); this.clockBase = this.rec.clocks.slice(); this.turnStarted = performance.now(); } this.saveCurrent(); };
     window.addEventListener('pagehide', this.onHide);
     this.board.setState(this.cur);
+    // Kairos: its seat in a game against it, the analysis board's engine (kairos-play.js).
+    this.engine = new TableEngine(this);
     this.render();
 
   }
@@ -285,6 +290,7 @@ class Table {
   }
 
   stop() {
+    if (this.engine) this.engine.stop();
     clearInterval(this.timer);
     if (this.offPersp) this.offPersp();
     window.removeEventListener('pagehide', this.onHide);
@@ -404,6 +410,7 @@ class Table {
   canDrag(p) {
     if (this.analysis && this.viewAt != null && p) this.branchHere();
     if (!this.live || this.over || this.viewAt != null || this.curtain || !p) return false;
+    if (this.engine && this.engine.blocks()) return false;
     const pc = R.pieceAt(this.cur, ...p);
     return !!(pc && pc.s === this.seat && R.movesFrom(this.cur, this.seat, ...p).length);
   }
@@ -412,6 +419,7 @@ class Table {
     if (this.analysis && this.viewAt != null) this.branchHere();
     if (!this.live || this.over || this.curtain) return;
     if (this.viewAt != null) { this.go(null); return; }
+    if (this.engine && this.engine.blocks()) return; // Kairos is to move
     if (!p) { this.select(null); return; }
     const st = this.cur;
     if (st.pending.length) {
@@ -924,7 +932,9 @@ class Table {
     if (this.curtain && playing) d.curtainText.textContent = `${names[this.seat]} to move. Pass the device, then show the boards.`;
     // A turn being built shows the boards the eliminated seats after it will pass on (4 players).
     this.board.setState(playing && this.draft.length ? R.withPasses(st) : st);
+    if (this.engine && this.engine.pvArrows) overlay.pv = this.engine.pvArrows();
     this.board.setOverlay(overlay);
+    if (this.engine) this.engine.update();
   }
 
   /**

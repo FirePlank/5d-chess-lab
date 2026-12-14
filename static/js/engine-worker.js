@@ -4,7 +4,9 @@
 //        the shared memory the module imports; with threads > 1 a pool of threads - 1 thread
 //        workers is started on it; options: [name, value] engine options)
 //      {type:'search', id, position, movetime, depth?, nodes?, newGame?, resume?, timeLeft?, increment?, delay?, delayPerTimeline?, book?, draft?, require?}
+//      {type:'vsearch', id, req}  (a rule variant's search: req is the core's vsearch request)
 // out: {type:'ready', threads} | {type:'info', id, line} | {type:'done', id, bestmove}
+//      {type:'vdone', id, result}
 //      {type:'error', id?, message}
 import { instantiate, startClock, clockStopped } from './wasi.js';
 
@@ -96,6 +98,16 @@ self.onmessage = async (e) => {
         require: msg.require,
       });
       if (r.ok) self.postMessage({ type: 'done', id: msg.id, bestmove: r.bestmove });
+      else self.postMessage({ type: 'error', id: msg.id, message: r.error });
+    } else if (msg.type === 'vsearch') {
+      current = msg.id;
+      if (clockStopped(clock, msg.id)) {
+        self.postMessage({ type: 'vdone', id: msg.id, result: null });
+        return;
+      }
+      startClock(clock, msg.id);
+      const r = kairos.call({ ...msg.req, cmd: 'vsearch' });
+      if (r.ok) self.postMessage({ type: 'vdone', id: msg.id, result: r });
       else self.postMessage({ type: 'error', id: msg.id, message: r.error });
     }
   } catch (err) {

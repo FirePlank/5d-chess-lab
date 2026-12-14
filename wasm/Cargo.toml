@@ -11,4 +11,4 @@ crate-type = ["cdylib"]
 path = "lib.rs"
 
 [dependencies]
-kairos.workspace = true
+kairos = { workspace = true, features = ["variants"] }
