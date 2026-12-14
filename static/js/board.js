@@ -6,7 +6,7 @@
 // vertical band. Flipping mirrors the rows and turns every board around.
 
 import { prefs } from './prefs.js';
-import { drawPerspective, toScreenPersp, toWorldPersp, arcArrow, boardMatrixAt, panDelta } from './board-persp.js';
+import { drawPerspective, toScreenPersp, toWorldPersp, arcArrow, boardMatrixAt, panDelta, VIEWS, FLAT, blendViews } from './board-persp.js';
 import { CLASSIC, setClassicDark, classicArrow, classicGap, checkBoards, drawClassicBackground, drawClassicBoard, drawClassicCoords, drawClassicLabels, sq, muteColor } from './board-classic.js';
 
 const PIECE_FILES = {
@@ -230,9 +230,10 @@ export class MultiverseView {
     this.readColors();
     pieces.ready.then(() => this.redraw());
     // The perspective view is switched on any page (a preference): redraw, the camera re-framed.
-    window.addEventListener('prefs-change', () => { if (this.view && this.w > 0 && this.canvas.isConnected) this.goPresent(false); this.redraw(); });
+    window.addEventListener('prefs-change', () => this.viewChanged());
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.bindInput();
+    this.shownMode = this.perspMode; // the view shown (a change glides from it: viewChanged)
     this.resize();
     const loop = (now) => {
       this.step(now);
@@ -280,7 +281,7 @@ export class MultiverseView {
    * of the whole site (setPref('perspective')). Never in the board editor, nor on a board that sets
    * `flatOnly`.
    */
-  get perspOn() { return !!this.perspMode; }
+  get perspOn() { return !!this.perspMode || !!this.glide; }
   /** The 3D view shown: 'parallel', 'history' (board-persp.js's VIEWS) or null (flat). */
   get perspMode() {
     if (this.editor || this.flatOnly) return null;
@@ -990,6 +991,13 @@ export class MultiverseView {
     if (this.overlay.lesson) this.dirty = true;
     if (this.visibility.mode === 'fog' && !this.visibility.reveal && prefersMotion() && now - (this.lastFog || 0) > 33) { this.lastFog = now; this.dirty = true; }
     if (this.boomUntil > now) this.dirty = true;
+    // The view: gliding from one to another, else the one chosen.
+    if (this.glide) {
+      const g = this.glide, p = Math.min(1, (now - g.t0) / g.dur);
+      const e = p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2;
+      if (p >= 1) { this.glide = null; this.perspGeom = g.to; } else this.perspGeom = blendViews(g.from, g.to, e);
+      this.dirty = true;
+    } else this.perspGeom = this.viewGeom(this.perspMode);
     if (this.dirty) {
       this.dirty = false;
       this.draw();
@@ -1229,6 +1237,32 @@ export class MultiverseView {
     const p = toWorldPersp(this, sx, sy);
     this.perspBoards = keep;
     return p;
+  }
+
+  /** The geometry of a view: its 3D camera (FLAT for the flat view). */
+  viewGeom(mode) { return mode ? VIEWS[mode] : FLAT; }
+
+  /**
+   * The view was changed (a preference): glide from what is shown to it, the camera re-framing
+   * for it at the same time (as the 5D Chess app's camera moves between its views).
+   */
+  viewChanged() {
+    const mode = this.perspMode;
+    if (this.flatOnly || this.editor) { this.shownMode = null; this.glide = null; this.redraw(); return; }
+    if (mode === this.shownMode) { this.redraw(); return; }
+    const from = this.perspGeom || this.viewGeom(this.shownMode);
+    this.shownMode = mode;
+    const to = this.viewGeom(mode);
+    if (prefs.animations && this.view && this.canvas.isConnected) this.glide = { from, to, t0: performance.now(), dur: 650 };
+    else { this.glide = null; this.perspGeom = to; }
+    if (this.view && this.w > 0 && this.canvas.isConnected) {
+      // Frame for the view arrived at.
+      const keep = this.perspGeom, glide = this.glide;
+      this.perspGeom = to; this.glide = null;
+      this.goPresent(!!glide);
+      this.perspGeom = keep; this.glide = glide;
+    }
+    this.redraw();
   }
 
   /** Each square of the board's shape (all of them but the 4-player board's notches): f(col, row, x, y). */

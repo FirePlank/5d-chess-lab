@@ -17,20 +17,32 @@
  * board leans back from upright (degrees).
  */
 export const VIEWS = {
-  parallel: { phi: 46, yaw: -14, lean: 30 },
-  history: { phi: 40, yaw: -66, lean: 24 },
+  parallel: { phi: 46, yaw: -14, lean: 30, fov: 1.5 },
+  history: { phi: 40, yaw: -66, lean: 24, fov: 1.5 },
 };
-const FOV = 1.5; // the camera's distance, in view widths (smaller: stronger perspective)
+/**
+ * The flat view as the same camera: straight down, boards lying on the floor, so far away that
+ * nothing shrinks with distance. A change of view glides between two of these (board.js), and
+ * the flat renderer takes over once at FLAT. fov: the camera's distance in view widths.
+ */
+export const FLAT = { phi: 90, yaw: 0, lean: 90, fov: 60 };
+
+/** The geometry a fraction p (0..1, eased) of the way from a to b. */
+export function blendViews(a, b, p) {
+  const m = (k) => a[k] + (b[k] - a[k]) * p;
+  return { phi: m('phi'), yaw: m('yaw'), lean: m('lean'), fov: Math.exp(Math.log(a.fov) + (Math.log(b.fov) - Math.log(a.fov)) * p) };
+}
+let FOV = 1.5;
 const BAND = 0.9; // half the width of a timeline's band on the floor
 const rad = (d) => (d * Math.PI) / 180;
 let SIN_P, COS_P, SIN_L, COS_L, SIN_Y, COS_Y, shown = null;
 
-/** Take the angles of `mv`'s view (every entry point calls this, through perspCamera). */
+/** Take the angles of `mv`'s view now (every entry point calls this, through perspCamera). */
 function use(mv) {
-  const name = mv.perspMode in VIEWS ? mv.perspMode : 'parallel';
-  if (shown === name) return;
-  shown = name;
-  const g = VIEWS[name];
+  const g = mv.perspGeom || VIEWS.parallel;
+  if (shown === g) return;
+  shown = g;
+  FOV = g.fov;
   SIN_P = Math.sin(rad(g.phi)); COS_P = Math.cos(rad(g.phi));
   SIN_L = Math.sin(rad(g.lean)); COS_L = Math.cos(rad(g.lean));
   SIN_Y = Math.sin(rad(g.yaw)); COS_Y = Math.cos(rad(g.yaw));
