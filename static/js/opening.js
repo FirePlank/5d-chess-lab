@@ -1,5 +1,5 @@
 // Opening classification is independent of whether engine book play is enabled.
-import { el } from './util.js';
+import { el, svg } from './util.js';
 import { openingUrl } from './opening-tree.js';
 
 export function openingAt(rules, node) {
@@ -25,10 +25,5 @@ export function renderOpening(root, opening, href = null) {
   root.dataset.href = href || '';
   root.title = name;
   if (!name) { root.replaceChildren(); return; }
-  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  icon.setAttribute('aria-hidden', 'true');
-  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-  use.setAttribute('href', '#i-book');
-  icon.append(use);
-  root.replaceChildren(icon, el(href ? 'a' : 'strong', { class: 'opening-title', href, text: name }));
+  root.replaceChildren(svg('i-book'), el(href ? 'a' : 'strong', { class: 'opening-title', href, text: name }));
 }

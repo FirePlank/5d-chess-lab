@@ -7,7 +7,7 @@ import { account, openSignIn, signOut, profileHref, ratingText } from './account
 import { query, report } from './net.js';
 import { sounds } from './sound.js';
 import { tcLabel } from './tc.js';
-import { $, el, toast } from './util.js';
+import { $, el, toast, svg } from './util.js';
 
 const THEMES = [['system', 'Device theme'], ['light', 'Light'], ['dark', 'Dark']];
 // Classic: the 5D Chess app's look for the boards and the game page (board-classic.js).
@@ -19,19 +19,6 @@ let opts = null; // {themePref(), setTheme(pref), setBoard(name), openSettings()
 let open = null; // {drop, button} of the open menu
 let pane = 'main';
 
-function svgUse(id) {
-  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-  use.setAttribute('href', `#${id}`);
-  return use;
-}
-/** An <svg> made in the SVG namespace (el() makes HTML elements). */
-function svg(id, cls) {
-  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  s.setAttribute('aria-hidden', 'true');
-  if (cls) s.setAttribute('class', cls);
-  s.append(svgUse(id));
-  return s;
-}
 
 // ---------------------------------------------------------------- menus
 function show(drop, button) {
