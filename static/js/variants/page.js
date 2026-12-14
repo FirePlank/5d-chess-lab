@@ -7,7 +7,7 @@ import * as R from './core/rules.js';
 import { VariantBoard } from './board.js';
 import { VARIANTS, loadAll, loadVariant } from './registry.js';
 import { openMoveMenu } from '../move-menu.js';
-import { toPgn, toUci, pgnParts, readPgnMoves, uciParts, readUciMoves } from './notation.js';
+import { toPgn, toUci, pgnParts, readPgnMoves, uciParts, readUciMoves, textVariant } from './notation.js';
 import { OnlineVariants } from './online.js';
 import { kairosButton, openVsKairos, TableEngine } from './kairos-play.js';
 import { gameRecord, migrateSaved } from './records.js';
@@ -401,19 +401,6 @@ export class VariantsPage {
 function analysisRecord(v, { start = null, mode = null } = {}) {
   return { variant: v.id, analysis: true, mode: mode || (v.meta.modes ? v.meta.modes[0].id : 'ffa'), start,
     names: v.ruleset.seats.map((s) => s.name), tc: null, turns: [], clocks: null, date: Date.now() };
-}
-
-/** The variant a text names (5dpgn's [Rules] or [Variant], 5DUCI's `variant`, a JSON record's), or null. */
-export function textVariant(text) {
-  const t = String(text).trim();
-  if (t.startsWith('{')) {
-    try { const o = JSON.parse(t.split('\n')[0]); const r = o.record || o; return o.rules || (Array.isArray(r.turns) && typeof r.variant === 'string' ? r.variant : null); } catch { return null; }
-  }
-  const { head } = pgnParts(t);
-  if (head.Rules) return head.Rules;
-  if (head.Variant) { const v = VARIANTS.find((x) => x.id === head.Variant.toLowerCase()); if (v) return v.id; }
-  const u = !Object.keys(head).length && uciParts(t);
-  return u && u.variant ? u.variant : null;
 }
 
 /** A start position by its name (one of the variant's), or a position's text ('Custom'). */

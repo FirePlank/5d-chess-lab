@@ -3,7 +3,7 @@
 import { Rules, parseInfo, threadsSupported } from './kairos.js';
 import { VariantPicker } from './variant-picker.js';
 import { openMoveMenu, closeMoveMenu } from './move-menu.js';
-import { textVariant } from './variants/page.js';
+import { textVariant } from './variants/notation.js'; // no board code: the tests load analysis.js in node
 import { loadAll } from './variants/registry.js';
 import { sounds } from './sound.js';
 import { moveText } from './notation.js';

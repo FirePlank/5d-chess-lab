@@ -8,6 +8,7 @@
 // of the position (the rules core makes them), so every variant reads back exactly what it wrote,
 // and a step written as the move list shows it (Nf3, (0T2)Qxe7, e4@e5...) reads as well.
 import * as R from './core/rules.js';
+import { VARIANTS } from './registry.js';
 
 const EVENTS = { resign: 'resign', flag: 'timeout', claim: 'claim', draw: 'draw' };
 const EVENT_OF = Object.fromEntries(Object.entries(EVENTS).map(([k, v]) => [v, k]));
@@ -252,4 +253,17 @@ export function readUciMoves(start, moves) {
   }
   if (words.length) { const t = readTurn(st, words); turns.push(t); }
   return turns;
+}
+
+/** The variant a text names (5dpgn's [Rules] or [Variant], 5DUCI's `variant`, a JSON record's), or null. */
+export function textVariant(text) {
+  const t = String(text).trim();
+  if (t.startsWith('{')) {
+    try { const o = JSON.parse(t.split('\n')[0]); const r = o.record || o; return o.rules || (Array.isArray(r.turns) && typeof r.variant === 'string' ? r.variant : null); } catch { return null; }
+  }
+  const { head } = pgnParts(t);
+  if (head.Rules) return head.Rules;
+  if (head.Variant) { const v = VARIANTS.find((x) => x.id === head.Variant.toLowerCase()); if (v) return v.id; }
+  const u = !Object.keys(head).length && uciParts(t);
+  return u && u.variant ? u.variant : null;
 }
