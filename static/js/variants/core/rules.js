@@ -692,13 +692,16 @@ export function removeAt(st, l, x, y) {
 /** `seat` lost a royal to `by` (an explosion, say): out, and the game may end. */
 export function killRoyal(st, seat, by, how = 'royal', l = null) {
   if (!st.alive[seat] || st.over) return;
-  if (l != null && !isActive(st, l)) { sleepLoss(st, seat, by, how, l); return; }
+  if (l != null && st.rs.royalsSleep && !isActive(st, l)) { sleepLoss(st, seat, by, how, l); return; }
   if (st.scoring && by != null && by !== seat) st.points[by] += VALUES.k;
   if (st.sleeping) st.sleeping = st.sleeping.filter((d) => d.pts || d.seat !== seat); // out already
   eliminate(st, seat, how, by);
   if (st.teams) endTeams(st, by != null && by !== seat ? st.teams[by] : st.teams.find((t) => t !== st.teams[seat]), how);
   else checkLastStanding(st);
 }
+
+/** From when a royal lost on an inactive timeline counts at once (rulesAt, killRoyal). */
+export const ROYALS_COUNT_FROM = '2026-12-14T18:00:00Z';
 
 /** End the game with `winners` (seats) for `reason`. */
 export function endGame(st, winners, reason) {
@@ -708,9 +711,11 @@ export function endGame(st, winners, reason) {
 }
 
 /**
- * A royal lost on an inactive timeline counts only once that timeline is active (the present
- * reaches it): until then it is "sleeping" (st.sleeping), and wakeLosses ends it when it wakes.
- * Without this an inactive timeline, which nobody has to play, would decide games.
+ * Games created before ROYALS_COUNT_FROM (rs.royalsSleep): a royal lost on an inactive timeline
+ * counted only once that timeline was active (it was "sleeping", st.sleeping, and wakeLosses
+ * ended it when it woke). Now a royal lost anywhere counts at once, as checkmate in standard 5D,
+ * where a king that any move could take (one that creates an inactive timeline too) is in check:
+ * otherwise after the first travel a side's new timelines could never threaten a king.
  */
 function sleepLoss(st, seat, by, how, l) {
   st.sleeping = (st.sleeping || []).concat({ seat, by, how, l });
@@ -733,7 +738,7 @@ function capture(st, seat, cap, l) {
   const live = st.alive[cap.s];
   if (cap.k === 'k') {
     if (!live) return;
-    if (!isActive(st, l)) { sleepLoss(st, cap.s, seat, 'royal', l); return; }
+    if (st.rs.royalsSleep && !isActive(st, l)) { sleepLoss(st, cap.s, seat, 'royal', l); return; }
     if (st.scoring) st.points[seat] += VALUES.k;
     eliminate(st, cap.s, 'royal', seat);
     if (st.teams) endTeams(st, st.teams[seat], 'royal');
@@ -1323,6 +1328,8 @@ export function leave(st, seat, how) {
 export function rulesAt(rs, created) {
   if (created == null) return rs;
   let out = rs;
+  // Games created before kings taken on inactive timelines counted at once: they waited (sleepLoss).
+  if (created < Date.parse(ROYALS_COUNT_FROM)) out = { ...out, royalsSleep: true };
   if (rs.check === 'all' && rs.checkAllFrom && created < Date.parse(rs.checkAllFrom)) out = { ...out, check: 'next' };
   // Free-for-all games created before each seat counted its own timelines count them by side.
   if (rs.seatLines && rs.seatLinesFrom && created < Date.parse(rs.seatLinesFrom)) out = { ...out, seatLines: false };

@@ -257,7 +257,7 @@ export const meta = {
   players: 2,
   tagline: '5D chess with a spellbook: freeze, seal timelines, blink, burn and call echoes from the past.',
   rules: [
-    'Standard 5D chess for two players, plus five spells. There is no check: you win by capturing a king.',
+    'Standard 5D chess for two players, plus five spells. There is no check: you win by capturing a king, on any timeline, active or inactive.',
     'Mana: you start with 1, gain 1 at the start of each of your turns and 1 for each capture on an active timeline, up to 8. A spell costs mana and then cools down for a few of your turns.',
     'One spell a turn, cast at any point of your turn (before, between or after your moves). Undo takes it back like a move.',
     'Frost (2 mana, cooldown 3): freeze a 3×3 area of any timeline\'s latest board until your next turn. The pieces there, of both sides, can\'t move, capture or be captured.',

@@ -48,6 +48,7 @@ export function engineState(st) {
     branchSpares: !!rs.branchSparesKings,
     youngSpares: !!rs.youngSparesKings,
     plusBlast: !!rs.plusBlast,
+    royalsSleep: !!rs.royalsSleep,
     lines,
     alive: st.alive.slice(),
     over: st.over ? { winners: st.over.winners.slice(), draw: !!st.over.draw } : null,

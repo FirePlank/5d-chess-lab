@@ -139,7 +139,7 @@ export const meta = {
     'An enemy piece is visible only when one of your pieces could capture it. Nothing behind it on that line is visible.',
     'Pawns see the squares they can advance to. A blocked pawn does not see what blocks it. A pawn sees a capture square only when there is an enemy piece on it, and sees an enemy pawn it can take en passant.',
     'On every board, past or present, you also see what your pieces on that board could reach from it, as when it was the latest board. Past boards keep the view you had of them.',
-    'There is no check or checkmate: you may leave your king attacked, or move it into attack. You win by capturing the enemy king.',
+    'There is no check or checkmate: you may leave your king attacked, or move it into attack. You win by capturing the enemy king, on any timeline, active or inactive.',
     'When the game ends, the fog lifts.',
   ],
 };

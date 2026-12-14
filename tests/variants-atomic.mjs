@@ -86,6 +86,22 @@ assert.equal(R.rulesAt(atomic, Date.now()).branchSparesKings, true);
   assert.equal((R.pieceAt(s2, -1, 5, 6, 7) || {}).k, 'n', 'g8 (diagonal) survives');
 }
 
+// --- a king lost on an inactive timeline: at once (as checkmate in standard 5D), or, in games
+// created before ROYALS_COUNT_FROM, once that timeline is active.
+{
+  const lines = (rs) => custom({ 0: [{ ...kings }], 1: [{ ...kings }], 2: [{ Ka1: 0, Kh8: 1 }] }, rs);
+  const now = R.rulesAt(atomic, Date.parse('2026-12-15T00:00:00Z'));
+  const a = lines(now);
+  assert.ok(!R.isActive(a, 2), 'timeline 2 is inactive');
+  R.killRoyal(a, 1, 0, 'royal', 2);
+  assert.deepEqual(a.over && a.over.winners, [0], 'a king lost on an inactive timeline loses at once');
+  const old = R.rulesAt(atomic, Date.parse('2026-12-14T12:00:00Z'));
+  assert.equal(old.royalsSleep, true);
+  const b = lines(old);
+  R.killRoyal(b, 1, 0, 'royal', 2);
+  assert.ok(!b.over && b.sleeping.length === 1, 'older games: it waits until the timeline is active');
+}
+
 // --- meta
 assert.equal(meta.id, 'atomic');
 assert.equal(meta.players, 2);

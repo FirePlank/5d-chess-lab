@@ -78,7 +78,7 @@ export const meta = {
     'A time travel creates two boards (the one left behind and the one arrived on), so it needs two duck placements.',
     'The duck blocks every piece: nothing can move onto it or through it, in space, time or across timelines. It cannot be captured.',
     'Past boards keep their duck where it stood, so travelling back in time meets the duck of that moment.',
-    'There is no check or checkmate: you may leave your king attacked, and you win by capturing the enemy king.',
+    'There is no check or checkmate: you may leave your king attacked, and you win by capturing the enemy king, on any board of any timeline, active or inactive (a capture that makes a new inactive timeline wins too).',
     'A player who has no legal move at all wins (duck chess\'s stalemate rule).',
   ],
 };
