@@ -20,6 +20,7 @@ import { CastLink, validRoom, positionPacket, enginePacket } from './cast.js';
 import { EngineSwitch, externalEngines, engineChoice, setEngineChoice, removeEngine, addEngine, engineFromParams, APP_URL } from './external-engine.js';
 import { Review, LEVELS, LEVEL, CHUNK, reviewKey, loadReview, saveReview, nodesFor, reviewEngines } from './review.js';
 import { summarize, LAPSES, LAPSE, judgmentText } from './review-stats.js';
+import { showStatus, isOver } from './game-status.js';
 
 const THROTTLE_MS = 70;
 /** "Go deeper" searches the current position to this depth. */
@@ -573,7 +574,7 @@ export class Analysis {
     this.renderBook();
     this.renderReview();
     this.renderLapseArrow();
-    const canPlay = !['checkmate', 'stalemate', 'exiled-white', 'exiled-black'].includes(v.status);
+    const canPlay = !isOver(v);
     $('#btn-play-position').disabled = !canPlay;
     $('#btn-play-position').title = canPlay ? 'Play on from the position shown: against the computer, a friend or online' : 'The game is already over here';
   }
@@ -613,25 +614,7 @@ export class Analysis {
     fairplay.analysing(v);
     fairplay.reportAnalysis(v, (key, fp) => query('fairplay_seen', { p_key: key, p_fp: fp }));
     this.autoFlip(v, draft);
-    const chip = $('#status-chip');
-    chip.className = 'status-line';
-    if (draft.length) {
-      chip.textContent = '';
-    } else if (v.status === 'checkmate') {
-      chip.textContent = `Checkmate · ${v.player ? 'White' : 'Black'} wins`;
-      chip.classList.add('over');
-    } else if (v.status === 'stalemate') {
-      chip.textContent = 'Stalemate · draw';
-      chip.classList.add('over');
-    } else if (v.status === 'exiled-white' || v.status === 'exiled-black') {
-      chip.textContent = `Stalemate · exiled kings · ${v.status === 'exiled-white' ? 'Black' : 'White'} wins`;
-      chip.classList.add('over');
-    } else {
-      const side = v.player ? 'Black' : 'White';
-      const inCheck = v.checks.length > 0;
-      chip.textContent = `${side} to move${inCheck ? ' · in check' : ''}`;
-      if (inCheck) chip.classList.add('check');
-    }
+    showStatus(draft.length ? null : v, { present: false });
   }
 
   /** With the preference on, turn the board to the side to move when the position changes. */
@@ -865,7 +848,7 @@ export class Analysis {
       return;
     }
     const v = this.view;
-    if (!v || v.status === 'checkmate' || v.status === 'stalemate' || v.status === 'exiled-white' || v.status === 'exiled-black') {
+    if (!v || isOver(v)) {
       this.engine.stop();
       this.searching = null;
       this.renderEngine();
@@ -1024,7 +1007,7 @@ export class Analysis {
     if (this.engineOn && this.suppressed) stats = 'Paused while your game against Kairos runs (E to start)';
     else if (this.engineOn && this.reviewRunning()) stats = 'Paused during the game review';
     else if (!this.engineOn) stats = score && !info ? 'Recorded eval · analysis off (E)' : 'Off · press E';
-    else if (this.view && ['checkmate', 'stalemate', 'exiled-white', 'exiled-black'].includes(this.view.status)) stats = 'Game over';
+    else if (this.view && isOver(this.view)) stats = 'Game over';
     else if (ext && !ext.online) stats = 'Waiting for the desktop app';
     else if (!info) stats = running ? 'Starting…' : 'Waiting';
     else stats = null;

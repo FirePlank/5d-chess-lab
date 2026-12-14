@@ -34,10 +34,10 @@ function loadToken() {
 
 function loadTab() {
   let t = null;
-  try { t = sessionStorage.getItem('kairos.tab'); } catch (e) { /* ignore */ }
+  try { t = sessionStorage.getItem('kairos.tab'); } catch (e) { /* storage blocked (private mode) */ }
   if (!t || !/^[A-Za-z0-9]{8}$/.test(t)) {
     t = randomString(8, B62);
-    try { sessionStorage.setItem('kairos.tab', t); } catch (e) { /* ignore */ }
+    try { sessionStorage.setItem('kairos.tab', t); } catch (e) { /* storage blocked (private mode) */ }
   }
   return t;
 }

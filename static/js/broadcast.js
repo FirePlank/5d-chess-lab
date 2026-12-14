@@ -12,6 +12,7 @@ import * as fairplay from './fairplay.js';
 import { Studio } from './studio.js';
 import { EngineSwitch, externalEngines, engineChoice, setEngineChoice, onEngineChoice } from './external-engine.js';
 import { $, $$, el, toast, store, fmtScore, fmtClock } from './util.js';
+import { isOver } from './game-status.js';
 
 // ---------------------------------------------------------------- room and state
 let room = castRoom();
@@ -478,7 +479,7 @@ function startSearch() {
   const v = follow.view;
   follow.pvSet = null;
   follow.engPacket = null;
-  if (!v || ['checkmate', 'stalemate', 'exiled-white', 'exiled-black'].includes(v.status)) {
+  if (!v || isOver(v)) {
     follow.engine.stop();
     follow.searchId = null;
     follow.engPacket = { src: 'online', key: v ? v.position : null, depth: 0, score: null, lines: [], arrows: [] };

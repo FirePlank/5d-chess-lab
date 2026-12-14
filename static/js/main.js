@@ -27,7 +27,7 @@ import { Puzzles, PuzzleThemes } from './puzzles.js';
 import { setRules } from './static-api.js';
 import { moveText, notationSettings, setNotation } from './notation.js';
 import { prefs, setPref, togglePerspective, boardViewTitle } from './prefs.js';
-import { $, $$, toast, store, bindDialogDismiss } from './util.js';
+import { $, toast, store, bindDialogDismiss } from './util.js';
 
 /** Saved analysis-engine settings over the defaults. */
 export function engineSettings() {

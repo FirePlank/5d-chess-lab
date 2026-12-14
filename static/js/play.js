@@ -12,6 +12,7 @@ import { LocalPlay } from './local-play.js';
 import { saveGame } from './history.js';
 import { lanText } from './input.js';
 import { $, $$, el, toast, fmtClock, store, confirmDialog, onWindow } from './util.js';
+import { showStatus, isOver } from './game-status.js';
 
 /**
  * Time controls (seconds; base in minutes). `tl` is a simple delay per active timeline: each
@@ -546,17 +547,8 @@ export class Play {
   onView(v) {
     const opening = openingAt(this.rules, this.cur);
     renderOpening($('#play-opening'), opening, openingLink(this.tree, opening, this.app.pages.analysis.variants));
-    const chip = $('#status-chip');
-    chip.className = 'status-line';
-    const g = this.state && this.state.game;
-    if (v.status === 'checkmate') { chip.textContent = `Checkmate · ${v.player ? 'White' : 'Black'} wins`; chip.classList.add('over'); }
-    else if (v.status === 'stalemate') { chip.textContent = 'Stalemate · draw'; chip.classList.add('over'); }
-    else if (v.status === 'exiled-white' || v.status === 'exiled-black') { chip.textContent = `Stalemate · exiled kings · ${v.status === 'exiled-white' ? 'Black' : 'White'} wins`; chip.classList.add('over'); }
-    else if (g) {
-      const side = v.player ? 'Black' : 'White';
-      chip.textContent = `T${v.present} · ${side} to move${v.checks.length ? ' · in check' : ''}`;
-      if (v.checks.length) chip.classList.add('check');
-    } else chip.textContent = '';
+    // Before a game starts, only a finished position has a status.
+    showStatus(this.state && this.state.game || isOver(v) ? v : null);
   }
 
   renderMoves() {
