@@ -200,6 +200,7 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
     // ---- input
     canDrag(p) {
       if (!this.actsNow || this.turnPhase !== 'hand' || !p) return false;
+      if (this.pendingMove) this.unstage();
       return this.handMovesAt(p).length > 0;
     }
 
@@ -218,9 +219,10 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
       const side = R.toMove(this.committed);
       const ph = this.turnPhase;
       if (ph === 'hand') {
+        if (this.pendingMove) this.unstage(); // a click elsewhere takes the move back
         if (this.selected && p) {
           const m = this.handMovesAt(this.selected).find((x) => same(x.to, p));
-          if (m) { this.selected = null; this.sendStep({ kind: 'move', move: R.stepRecord(m) }); return; }
+          if (m) { this.stage(m); return; }
         }
         this.selected = p && this.handMovesAt(p).length ? p : null;
         this.render();
@@ -245,7 +247,32 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
       if (!from || !to || same(from, to)) { this.click(from); return; }
       if (!this.actsNow || this.turnPhase !== 'hand') return;
       const m = this.handMovesAt(from).find((x) => same(x.to, to));
-      if (m) { this.selected = null; this.sendStep({ kind: 'move', move: R.stepRecord(m) }); } else { this.selected = null; this.render(); }
+      if (m) this.stage(m); else { this.selected = null; this.render(); }
+    }
+
+    /**
+     * The hand's move, shown on the board until it is confirmed (as a standard turn's submit):
+     * only then is it sent, and from then on it is final (no undo of the turn's earlier steps).
+     */
+    stage(m) {
+      this.selected = null;
+      this.pendingMove = m;
+      try { this.board.setState(R.applyMove(this.hbState, m)); } catch { /* the board keeps the position */ }
+      this.render();
+    }
+
+    /** Take the move shown back (the board shows the turn so far again). */
+    unstage() {
+      if (!this.pendingMove) return;
+      this.pendingMove = null;
+      this.board.setState(this.cur);
+    }
+
+    confirmMove() {
+      const m = this.pendingMove;
+      if (!m || !this.actsNow || this.turnPhase !== 'hand') return;
+      this.pendingMove = null;
+      this.sendStep({ kind: 'move', move: R.stepRecord(m) });
     }
 
     confirmName() {
@@ -259,12 +286,12 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
       if (this.actsNow && this.turnPhase === 'choose') this.sendStep({ kind: 'end' });
     }
 
-    submit() { if (this.pendingName) this.confirmName(); }
+    submit() { if (this.pendingName) this.confirmName(); else if (this.pendingMove) this.confirmMove(); }
     undo() {}
-    clear() { this.pendingName = null; this.selected = null; this.render(); }
+    clear() { this.pendingName = null; this.selected = null; this.unstage(); this.render(); }
     key(e) {
-      if (e.key === 'Enter' && this.pendingName) { this.confirmName(); return true; }
-      if (e.key === 'Escape' && (this.pendingName || this.selected)) { this.clear(); return true; }
+      if (e.key === 'Enter' && (this.pendingName || this.pendingMove)) { this.submit(); return true; }
+      if (e.key === 'Escape' && (this.pendingName || this.selected || this.pendingMove)) { this.clear(); return true; }
       if (e.key === 'Backspace') return false;
       return super.key(e);
     }
@@ -496,6 +523,10 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
       }
       d.claim.classList.add('hidden');
       d.resign.classList.toggle('hidden', !(r.status === 'playing' && this.me));
+      // A move shown for confirming lasts only while it is still this player's hand step.
+      if (this.pendingMove && !(r.status === 'playing' && !this.over && this.actsNow && this.turnPhase === 'hand')) this.unstage();
+      // The table's render drew the turn so far: the move waiting for its confirm goes on top.
+      if (this.pendingMove) { try { this.board.setState(R.applyMove(this.hbState, this.pendingMove)); } catch { /* as drawn */ } }
       if (r.status !== 'playing' || this.over) { d.hb.replaceChildren(); d.hb.classList.add('hidden'); this.paintOverlay(); return; }
       d.hb.classList.remove('hidden');
       const a = this.acting;
@@ -507,7 +538,13 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
       const ph = this.turnPhase;
       let text, actions = [];
       if (this.viewAt != null) text = 'Looking back. Click the board or press End for the game.';
-      else if (this.actsNow && ph === 'hand') text = `Move a ${pieceName(name.k)} from ${board(name.l, name.v)}.`;
+      else if (this.actsNow && ph === 'hand' && this.pendingMove) {
+        let mt = '';
+        try { mt = R.moveText(this.hbState, this.pendingMove); } catch { /* no text */ }
+        text = `Play ${mt || 'this move'}?`;
+        actions.push(el('button', { class: 'btn sm primary', type: 'button', text: 'Confirm', title: 'Enter', onclick: () => this.confirmMove() }),
+          el('button', { class: 'btn sm', type: 'button', text: 'Cancel', title: 'Escape', onclick: () => this.clear() }));
+      } else if (this.actsNow && ph === 'hand') text = `Move a ${pieceName(name.k)} from ${board(name.l, name.v)}.`;
       else if (this.actsNow) {
         const pn = this.pendingName;
         if (pn) {
@@ -559,7 +596,7 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
         const side = R.toMove(this.committed);
         if (name) { mark(name.l, name.v, name.k, side); o.must = new Set([name.l]); o.may = new Set(); }
         else if (this.pendingName) { const pn = this.pendingName; mark(pn.l, pn.v, pn.k, side); }
-        if (this.actsNow && this.turnPhase === 'hand' && this.selected) {
+        if (this.actsNow && this.turnPhase === 'hand' && this.selected && !this.pendingMove) {
           o.selected = this.selected;
           o.targets = this.handMovesAt(this.selected).map((m) => m.to);
         }
