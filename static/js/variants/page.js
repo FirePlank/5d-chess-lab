@@ -9,7 +9,7 @@ import { kairosButton } from './kairos-play.js';
 import { migrateSaved } from './records.js';
 import { getGame } from '../history.js';
 import { variantPreview } from './previews.js';
-import { Table, showRules, resultText, seatRot, CURRENT, ANALYSIS, RULES_SEEN } from './table.js';
+import { Table, showRules, resultText, seatRot, CURRENT, RULES_SEEN } from './table.js';
 import { startsFor, defaultStart, rulesetOf, analysisRecord, analysisFrom, readRecord } from './record-io.js';
 import { $, el, toast, store, fmtClock, svg } from '../util.js';
 
@@ -20,6 +20,10 @@ export class VariantsPage {
     this.app = app;
     this.root = $('#variants');
     this.game = null;
+    // The variant analysis board, kept while other pages are shown, as the standard board is:
+    // {id, rec}. Another variant, or a new board, starts clean.
+    this.analysisBoard = null;
+    try { localStorage.removeItem('kairos.variantAnalysis'); } catch { /* storage blocked */ } // (each variant's board was once kept across visits)
     this.keys = (e) => this.key(e);
     // Online play (rooms, the lobby, games against other players): online.js.
     this.onlinePlay = new OnlineVariants(this, { Table, toast, resultText, fmtClock, seatRot });
@@ -211,13 +215,16 @@ export class VariantsPage {
     location.replace(`#/analysis?rules=${encodeURIComponent(id)}`);
   }
 
+  /** Keep `rec` as variant `id`'s analysis board (the next hostAnalysis of `id` shows it); null forgets it. */
+  keepAnalysis(id, rec) { this.analysisBoard = rec ? { id, rec } : null; }
+
   /**
    * The analysis board of rule variant `id` inside the Analysis page (analysis.js), which gives
    * `host`: {area, side} for the board and the side panels, and `sync(table)`, called after each
    * render (the page's own controls: Continue from here, Save...). `game`: a game of Your games
-   * to open (history.js id). Resolves to the variant, or null.
+   * to open (history.js id); `fresh`: a new board, not the one kept. Resolves to the variant, or null.
    */
-  async hostAnalysis(id, host, { game = null, record = null } = {}) {
+  async hostAnalysis(id, host, { game = null, record = null, fresh = false } = {}) {
     const v = await loadVariant(id);
     if (!v || v.meta.format) return null;
     const saved = game != null ? await getGame(game).catch(() => null) : null;
@@ -227,7 +234,8 @@ export class VariantsPage {
     if (!this.hostKeys) document.addEventListener('keydown', (this.hostKeys = this.keys), true);
     let linked = null;
     if (record) try { linked = (await readRecord(record, id)).rec; } catch (e) { toast(e.message, { error: true }); }
-    let rec = linked || (saved && saved.rules === id && saved.record ? analysisFrom(v, saved.record, saved.id) : (store(ANALYSIS) || {})[id]);
+    const kept = !fresh && this.analysisBoard && this.analysisBoard.id === id ? this.analysisBoard.rec : null;
+    let rec = linked || (saved && saved.rules === id && saved.record ? analysisFrom(v, saved.record, saved.id) : kept);
     // A new board (or an empty one left from before Turn Zero was the default) starts at Turn Zero.
     if (!rec || (!rec.turns.length && !rec.start && !(rec.tree && rec.tree.length > 1))) rec = analysisRecord(v, { start: await defaultStart(v) });
     // The analysis board plays by today's rules: a board left from before a rule changed moves
@@ -240,7 +248,6 @@ export class VariantsPage {
         const cut = k === now.turns.length ? now : { ...now, turns: now.turns.slice(0, k), redoFrom: null, tree: undefined, at: undefined, forced: undefined };
         try { R.replay(rulesetOf(v, cut), cut); rec = cut; break; } catch { /* shorter */ }
       }
-      store(ANALYSIS, { ...(store(ANALYSIS) || {}), [id]: rec });
     }
     host.area.replaceChildren();
     host.side.replaceChildren();
