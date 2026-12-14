@@ -603,6 +603,8 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       const open = r.status === 'open';
       const mine = o.seat >= 0;
       d.room.classList.toggle('hidden', !open);
+      // While the room fills it is the panel: no status, timelines or (empty) move list under it.
+      for (const x of [d.status, d.tl, d.moves, d.nav]) x.classList.toggle('vr-room-off', open);
       d.bars.classList.toggle('hidden', open && !!this.v.meta.room); // Bughouse: the room lists the four seats
       // Phones: a small board while the room fills, so its seats come first.
       const game = this.page.root.querySelector('.vr-game');
@@ -639,28 +641,32 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
 
     renderRoom() {
       const o = this.online, r = o.row, seats = this.v.meta.room || this.rs.seats;
+      // Each seat a row: its colour, its role over who sits there, and Sit here when it is open.
       const rows = seats.map((s, i) => {
         const taken = r.players[i] != null, me = r.players[i] === o.me;
-        return el('div', { class: 'vr-room-seat' + (me ? ' me' : '') },
+        return el('div', { class: 'vr-seat-card' + (me ? ' me' : '') + (taken ? '' : ' open') },
           el('i', { class: 'vr-dot', style: `background:${s.color}` }),
-          el('span', { class: 'vr-room-seat-name', text: s.name + (s.team != null ? ` · team ${s.team === 0 ? 'A' : 'B'}` : '') }),
-          el('span', { class: 'vr-room-player' + (taken ? '' : ' muted'), text: taken ? (r.names[i] || 'Guest') + (me ? ' (you)' : '') : 'Open' }),
-          taken ? null : el('button', { class: 'btn sm', type: 'button', text: o.seat >= 0 ? 'Move here' : 'Sit here', onclick: () => this.page.onlinePlay.join(r.id, i).then((ok) => ok && this.refresh()) }));
+          el('div', { class: 'vr-seat-who' },
+            el('span', { class: 'vr-seat-role', text: s.name + (s.team != null ? ` · team ${s.team === 0 ? 'A' : 'B'}` : '') }),
+            el('span', { class: 'vr-seat-player', text: taken ? (r.names[i] || 'Guest') + (me ? ' (you)' : '') : 'Open seat' })),
+          taken ? null : el('button', { class: 'btn sm primary', type: 'button', text: o.seat >= 0 ? 'Move here' : 'Sit here', onclick: () => this.page.onlinePlay.join(r.id, i).then((ok) => ok && this.refresh()) }));
       });
       const mode = this.v.meta.modes ? this.v.meta.modes.find((m) => m.id === r.mode) : null;
       const taken = r.players.filter((x) => x != null).length;
+      // The room's settings on one line (the variant's name is the panel's title).
       const facts = [
-        ['Start', r.start ? r.start.name.replace(/^Standard - /, '') : 'Standard'],
-        mode ? ['Mode', mode.name] : null,
-        ['Clock', r.base_ms ? `${r.base_ms / 60000} min + ${r.inc_ms / 1000} s per player${r.delay_ms ? `, ${r.delay_ms / 1000} s delay${r.tl_delay ? ' per active timeline' : ''}` : ''}` : 'Unlimited'],
-        ['Game', 'Casual'],
-        ['Room', r.private ? 'Private: only people with the link' : 'Open: listed in the lobby'],
+        r.start ? r.start.name.replace(/^Standard - /, '') : 'Standard',
+        mode ? mode.name : null,
+        r.base_ms ? `${r.base_ms / 60000}+${r.inc_ms / 1000}${r.delay_ms ? ` · ${r.delay_ms / 1000}s${r.tl_delay ? '/TL' : ' delay'}` : ''}` : 'Unlimited',
+        'Casual',
+        r.private ? 'Private' : 'Open',
       ].filter(Boolean);
       this.dom.room.replaceChildren(
-        el('div', { class: 'vr-room-head' }, el('b', { text: this.v.meta.name }),
-          el('span', { class: 'muted', text: `Waiting for players: ${taken} of ${seats.length}` })),
-        el('dl', { class: 'vr-room-facts' }, facts.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])),
-        ...rows,
+        el('div', { class: 'vr-room-head' }, el('b', { text: 'Waiting for players' }),
+          el('span', { class: 'vr-room-count', text: `${taken} of ${seats.length}` })),
+        el('div', { class: 'vr-room-bar' }, el('i', { style: `width:${(100 * taken) / seats.length}%` })),
+        el('div', { class: 'vr-room-line muted', title: r.private ? 'Private: only people with the link' : 'Open: listed in the lobby', text: facts.join(' · ') }),
+        el('div', { class: 'vr-seat-cards' }, ...rows),
         el('div', { class: 'vr-room-actions' },
           el('button', { class: 'btn sm', type: 'button', text: 'Copy link', onclick: () => navigator.clipboard.writeText(location.href).then(() => toast('Link copied'), () => toast(location.href)) }),
           o.seat >= 0 ? el('button', { class: 'btn sm', type: 'button', text: 'Leave', onclick: () => rpc('variant_leave', { p_id: r.id }).then(() => { location.hash = '#/variants'; }, report) }) : null));

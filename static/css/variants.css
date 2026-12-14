@@ -374,17 +374,51 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
 }
 
 /* Bughouse 5D: the other board, in the panel */
-.vr-other { margin: var(--s3) 0; padding: var(--s2); border: 1px solid var(--line, rgba(255,255,255,.08)); border-radius: 8px; background: rgba(0,0,0,.12); }
-.vr-other-title { font-size: 13px; margin-bottom: 6px; }
-.vr-other-area { position: relative; height: 220px; border-radius: 6px; overflow: hidden; background: rgba(0,0,0,.18); }
+.vr-other { position: absolute; left: 8px; top: 8px; z-index: 4; width: 300px; padding: 6px; border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--panel) 94%, transparent); box-shadow: 0 6px 20px rgba(0, 0, 0, .35); }
+.vr-other-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.vr-other-title { flex: 1; min-width: 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vr-other-min { flex: none; width: 24px; height: 24px; border: 1px solid var(--border); border-radius: 6px; background: var(--inset); color: var(--text); font: inherit; font-size: 15px; line-height: 1; cursor: pointer; padding: 0; }
+.vr-other-min:hover { border-color: var(--accent); color: var(--strong); }
+.vr-other-area { position: relative; height: 170px; border-radius: 6px; overflow: hidden; background: rgba(0,0,0,.18); }
+.vr-other.min .vr-other-area { display: none; }
 .vr-other-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
-.vr-other-bars { margin-top: 6px; }
-.vr-other-bars .vr-bar { min-height: 32px; }
-.vr-other-hand { display: inline-flex; gap: 2px; margin-left: auto; margin-right: 8px; font-size: 18px; line-height: 1; text-shadow: 0 0 2px rgba(0,0,0,.6), 0 0 1px rgba(255,255,255,.4); }
+.vr-other-bars { margin-top: 4px; gap: 2px; }
+.vr-other-bars .vr-bar { min-height: 26px; padding: 0 8px; font-size: 12.5px; }
+.vr-other-bars .clock { font-size: 15px; }
+.vr-other-hand { display: inline-flex; gap: 2px; margin-left: auto; margin-right: 8px; font-size: 16px; line-height: 1; text-shadow: 0 0 2px rgba(0,0,0,.6), 0 0 1px rgba(255,255,255,.4); }
 .vr-other-pc { white-space: nowrap; }
-.vr-other-result { margin-top: 6px; font-size: 13px; }
+.vr-other-result { margin-top: 4px; font-size: 12.5px; }
+.vr-hand:empty { display: none; }
+/* The waiting room (online.js renderRoom). */
+.vr-room-off { display: none !important; }
+.vr-room-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.vr-room-bar { height: 4px; border-radius: 2px; background: var(--inset); overflow: hidden; margin-bottom: var(--s1); }
+.vr-room-bar i { display: block; height: 100%; background: var(--accent); }
+.vr-room-line { font-size: 12.5px; margin-bottom: var(--s2); }
+.vr-seat-cards { display: flex; flex-direction: column; gap: 6px; }
+.vr-seat-card { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: var(--s2); align-items: center; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--inset); }
+.vr-seat-card.open { border-style: dashed; background: transparent; }
+.vr-seat-card.me { border-color: var(--accent); }
+.vr-seat-card .vr-dot { width: 12px; height: 12px; border: 1px solid rgba(128, 128, 128, .6); }
+.vr-seat-who { display: flex; flex-direction: column; min-width: 0; }
+.vr-seat-role { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vr-seat-player { font-size: 14px; font-weight: 600; color: var(--strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vr-seat-card.open .vr-seat-player { color: var(--muted); font-weight: 400; }
+.vr-seat-card .btn { min-height: 34px; }
+.vr-chat .chat-presets { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 6px; }
+.vr-chat .chat-presets::-webkit-scrollbar { display: none; }
+.vr-chat .chat-presets button { flex: none; white-space: nowrap; }
+.vr-moves { min-height: 96px; }
 @media (max-width: 800px) and (orientation: portrait), (max-width: 560px) {
-  .vr-other-area { height: 200px; }
+  /* Phones: a smaller window over the board area (the board tools are on the right). */
+  .vr-other { width: min(190px, 52vw); left: 6px; top: 6px; padding: 4px; }
+  .vr-other-area { height: 104px; }
+  .vr-other-title { font-size: 11.5px; }
+  .vr-other-bars .vr-bar { min-height: 22px; padding: 0 6px; font-size: 11.5px; }
+  .vr-other-bars .clock { font-size: 13px; }
+  .vr-other-bars .vr-team { display: none; }
+  .vr-other-min { width: 28px; height: 28px; }
+  .vr-other-result { display: none; } /* the panel's result says it */
 }
 
 /* Kairos on the variants page (variants/kairos-play.js): its seat in a game against it. The

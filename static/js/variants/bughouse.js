@@ -195,8 +195,12 @@ export function makeBughouseTable(OnlineTable, { toast, fmtClock, seatRot, resul
       d.barsEl = el('div', { class: 'vr-bars vr-other-bars' });
       d.canvas = el('canvas', { class: 'vr-other-canvas', 'aria-label': 'The other board' });
       d.result = el('div', { class: 'vr-other-result muted hidden' });
-      d.box = el('div', { class: 'vr-other' }, d.title, el('div', { class: 'vr-other-area' }, d.canvas), d.barsEl, d.result);
-      this.dom.bars.after(d.box);
+      // A small window in the corner of the board area (not the side panel, which it crowded),
+      // shrinkable to its title and clocks.
+      d.min = el('button', { class: 'vr-other-min', type: 'button', onclick: () => { localStorage.setItem('bhOtherMin', this.otherMin ? '' : '1'); this.showOtherMin(); } });
+      d.box = el('div', { class: 'vr-other' }, el('div', { class: 'vr-other-head' }, d.title, d.min), el('div', { class: 'vr-other-area' }, d.canvas), d.barsEl, d.result);
+      this.dom.canvas.parentElement.append(d.box);
+      this.showOtherMin();
       this.otherBoard = new VariantBoard(d.canvas);
       this.otherBoard.onSquare = null;
       this.otherBoard.flatOnly = true; // the partner's small board stays flat
@@ -205,6 +209,17 @@ export function makeBughouseTable(OnlineTable, { toast, fmtClock, seatRot, resul
       const seat = this.online.seat;
       this.otherBoard.setRotation(seat >= 0 ? seatRot(2, 1 - seat) : 0);
       this.renderOther(true);
+    }
+
+    get otherMin() { return !!localStorage.getItem('bhOtherMin'); }
+
+    showOtherMin() {
+      const d = this.otherDom, min = this.otherMin;
+      d.box.classList.toggle('min', min);
+      d.min.textContent = min ? '+' : '−';
+      d.min.title = min ? 'Show the other board' : 'Shrink the other board';
+      d.min.setAttribute('aria-label', d.min.title);
+      if (!min && this.otherBoard) requestAnimationFrame(() => this.otherBoard.goPresent(false));
     }
 
     renderOther(first = false) {
@@ -222,7 +237,7 @@ export function makeBughouseTable(OnlineTable, { toast, fmtClock, seatRot, resul
       const me = this.roomSeat;
       const partner = me >= 0 ? partnerSeat(me) : -1;
       d.title.replaceChildren(el('b', { text: `Board ${ob + 1}` }),
-        el('span', { class: 'muted', text: partner >= 0 ? ` · your partner, ${bh.room.names[partner] || 'Guest'}, plays ${ROOM[partner].colour === 0 ? 'White' : 'Black'}` : '' }));
+        el('span', { class: 'muted', text: partner >= 0 ? ` · partner plays ${ROOM[partner].colour === 0 ? 'White' : 'Black'}` : '' }));
       d.bars = [0, 1].map((c) => {
         const rs = ob * 2 + c;
         const name = bh.room.names[rs] || r.names[c] || (c === 0 ? 'White' : 'Black');
