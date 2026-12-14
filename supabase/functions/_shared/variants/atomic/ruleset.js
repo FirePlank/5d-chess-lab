@@ -105,7 +105,7 @@ const hooks = {
     st.events.push({ type: 'explosion', l, v, x, y, seat });
     // The capture of a king itself is the core's (the game is over before this hook runs), so
     // these are kings caught by the blast; the filter keeps the mover's own out of it.
-    for (const s of killed) if (s !== seat) killRoyal(st, s, seat, 'explosion', l); // counts once l is active
+    for (const s of killed) if (s !== seat) killRoyal(st, s, seat, 'explosion', l); // on any timeline, active or not
   },
 };
 
@@ -137,7 +137,7 @@ export const meta = {
     'Kings cannot capture.',
     'You may not make a capture whose explosion would destroy your own king, so kings standing next to each other cannot be blown up by a capture next to both.',
     'A capture that travels to a past board (and so starts a new timeline) still explodes, but it cannot destroy a king: kings survive its explosion, and such a move cannot capture a king. Kings can be blown up by captures on a timeline\'s latest board, including time-travel captures that arrive on one.',
-    'There is no check or checkmate: you may leave your king attacked. You win by blowing up the enemy king (capturing it explodes it too), on any board of any timeline.',
+    'There is no check or checkmate: you may leave your king attacked. You win by blowing up the enemy king (capturing it explodes it too), on any board of any timeline, active or inactive.',
     'A player with no legal move at all draws (stalemate).',
   ],
 };

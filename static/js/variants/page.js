@@ -1230,7 +1230,7 @@ class Table {
     d.result.classList.toggle('hidden', !this.over);
     d.result.textContent = this.over ? resultText(this.committed, names) : '';
     d.resign.classList.toggle('hidden', !playing || this.analysis);
-    d.drawBtn.classList.toggle('hidden', !playing || this.analysis);
+    d.drawBtn.classList.toggle('hidden', !playing || this.analysis || !!this.rec.engine); // no draw offers to Kairos
     d.claim.classList.toggle('hidden', !(playing && !this.analysis && R.canClaim(this.committed, this.seat)));
     // Variants without an analysis board (Bughouse) have nowhere to open a game.
     d.newGame.classList.toggle('hidden', (!this.analysis && this.live && !this.over) || (!this.analysis && !!this.v.meta.format && this.v.meta.format !== true));
