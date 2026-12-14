@@ -28,7 +28,7 @@
 .vr-spot-pic .vp { width: 100%; max-width: 330px; height: 300px; }
 .vr-spot-body { padding: var(--s5); display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
 .vr-eyebrow { display: flex; align-items: center; gap: var(--s2); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--accent-text); }
-.vr-eyebrow .vr-live { position: static; }
+.vr-eyebrow .vr-live-badge { position: static; }
 .vr-spot h2 { margin: 0; font-size: 26px; color: var(--strong); line-height: 1.15; }
 .vr-spot-tagline { margin: 0; font-size: 15.5px; color: var(--strong); line-height: 1.45; }
 .vr-spot-rules { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.5; color: var(--text); }
@@ -60,10 +60,10 @@
 .vr-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; padding: 1px 7px; border-radius: 10px; background: var(--inset); color: var(--muted); line-height: 18px; }
 .vr-tag.kairos { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent-text); }
 .vr-tag-ic { width: 12px; height: 12px; }
-.vr-live { position: absolute; top: 8px; right: 8px; font-size: 11.5px; font-weight: 700; padding: 1px 8px; border-radius: 10px; background: var(--panel); color: var(--muted); border: 1px solid var(--border); line-height: 18px; text-transform: none; letter-spacing: 0; }
-.vr-live.open { color: var(--good); border-color: color-mix(in srgb, var(--good) 50%, transparent); }
-.vr-live.open::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--good); margin-right: 5px; vertical-align: 1px; }
-.vr-live.hidden { display: none; }
+.vr-live-badge { position: absolute; top: 8px; right: 8px; font-size: 11.5px; font-weight: 700; padding: 1px 8px; border-radius: 10px; background: var(--panel); color: var(--muted); border: 1px solid var(--border); line-height: 18px; text-transform: none; letter-spacing: 0; }
+.vr-live-badge.open { color: var(--good); border-color: color-mix(in srgb, var(--good) 50%, transparent); }
+.vr-live-badge.open::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--good); margin-right: 5px; vertical-align: 1px; }
+.vr-live-badge.hidden { display: none; }
 .vr-card-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: auto; padding-top: var(--s2); min-width: 0; }
 .vr-card-actions .btn { height: 36px; white-space: nowrap; }
 .vr-card-actions > .btn { flex: 1 1 auto; }

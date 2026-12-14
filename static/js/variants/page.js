@@ -256,7 +256,7 @@ export class VariantsPage {
 
   /** A badge of open rooms and games being played, filled by the lobby (drawLive). */
   liveBadge(v) {
-    const b = el('span', { class: 'vr-live hidden' });
+    const b = el('span', { class: 'vr-live-badge hidden' });
     this.liveBadges.set(v.id, [...(this.liveBadges.get(v.id) || []), b]);
     return b;
   }
