@@ -57,6 +57,8 @@ export function parsePosition(text) {
 export function withPosition(rs, name, text) {
   const p = parsePosition(text);
   if (!p || rs.seats.length !== 2) return null;
+  // Hex boards have their own shape and setup (Gliński's): no square position fits them.
+  if (rs.hex) return null;
   if (rs.fitsPosition && !rs.fitsPosition(p)) return null;
   const { width, height } = p;
   return {

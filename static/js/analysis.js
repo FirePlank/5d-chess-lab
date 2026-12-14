@@ -372,7 +372,10 @@ export class Analysis {
     const v = this.rulesVariant, variants = this.app.pages.variants;
     const starts = v.ruleset.seats.length === 2 ? await variants.startsFor(v) : [{ name: 'Standard' }];
     const game = variants.game;
-    const cur = game && game.rec.start ? game.rec.start.name : 'Standard';
+    let cur = game && game.rec.start ? game.rec.start.name : 'Standard';
+    // A board saved from a start position the variant no longer takes (Hex took square ones):
+    // the variant's own start.
+    if (!starts.some((p) => p.name === cur)) { cur = 'Standard'; if (game) game.rec.start = null; variants.hostStart(null); }
     new VariantPicker($('#rules-position-selector'), {
       variants: starts.map((p) => ({ name: p.name })), value: cur,
       onChange: (name) => {
