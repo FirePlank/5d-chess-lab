@@ -591,6 +591,7 @@ class Table {
   startTurn(sound = true) {
     this.draft = [];
     this.selected = null;
+    this.peekSel = null;
     this.seat = this.over ? null : R.toMove(this.committed);
     this.curtain = this.live && this.hidden && !this.over;
     this.turnStarted = performance.now();
@@ -760,7 +761,12 @@ class Table {
       if (m) { this.play(m); return; }
     }
     const pc = R.pieceAt(st, ...p);
-    this.select(pc && pc.s === this.seat && R.movesFrom(st, this.seat, ...p).length ? p : null);
+    if (pc && pc.s === this.seat && R.movesFrom(st, this.seat, ...p).length) { this.select(p); return; }
+    // As the standard board: another seat's piece on a board of its own turn (one this turn's
+    // moves made, say) shows where it could go; clicking it again, or anywhere, hides it.
+    const peek = pc && pc.s >= 0 && pc.s !== this.seat && !this.hidden && !(this.peekSel && samePoint(this.peekSel, p)) && R.movesFrom(st, pc.s, ...p).length;
+    this.select(null);
+    if (peek) { this.peekSel = p; this.render(); }
   }
 
   drop(from, to) {
@@ -771,6 +777,7 @@ class Table {
 
   select(p) {
     this.selected = p;
+    this.peekSel = null;
     this.dropKind = null;
     this.spellArm = null;
     this.spellFrom = null;
@@ -1301,6 +1308,10 @@ class Table {
       else if (this.selected) {
         overlay.selected = this.selected;
         overlay.targets = R.movesFrom(this.cur, this.seat, ...this.selected).map((m) => m.to);
+      } else if (this.peekSel) {
+        const pc = R.pieceAt(this.cur, ...this.peekSel);
+        const ts = pc ? R.movesFrom(this.cur, pc.s, ...this.peekSel).map((m) => m.to) : [];
+        if (ts.length) { overlay.selected = this.peekSel; overlay.targets = ts; overlay.peek = true; } else this.peekSel = null;
       }
       // The turn so far: arrows and highlights, as the standard board draws an action being built.
       overlay.draft = this.draft.map((x) => x.step);
