@@ -336,7 +336,8 @@ export class VariantsPage {
       const now = { ...rec, date: Date.now() };
       // Turns the new rules refuse are dropped from the end (the line up to them stays).
       for (let k = now.turns.length; k >= 0; k--) {
-        const cut = { ...now, turns: now.turns.slice(0, k), redoFrom: null };
+        // All of them legal: the record as it is (its variations too); else the line, cut.
+        const cut = k === now.turns.length ? now : { ...now, turns: now.turns.slice(0, k), redoFrom: null, tree: undefined, at: undefined, forced: undefined };
         try { R.replay(rulesetOf(v, cut), cut); rec = cut; break; } catch { /* shorter */ }
       }
       store(ANALYSIS, { ...(store(ANALYSIS) || {}), [id]: rec });
@@ -410,12 +411,13 @@ class Table {
     this.live = live;
     this.analysis = !!rec.analysis;
     this.viewAs = null; // analysis of hidden information: whose view to show (null: everything)
-    this.redo = []; // analysis: the turns after the position stepped back to, until a new move
-    if (this.analysis && rec.redoFrom != null) {
-      this.redo = rec.turns.slice(rec.redoFrom);
-      rec.turns = rec.turns.slice(0, rec.redoFrom);
-      delete rec.redoFrom;
-    }
+    // Analysis: every line played, as the standard board's tree. Node 0 is the start and each
+    // other node a turn; rec.turns is the line to node `this.node`, the position on the board.
+    this.tree = null;
+    this.node = 0;
+    this.forced = new Set(); // variations shown as variations though first among their siblings
+    this.posCache = new Map(); // node -> the position after its turn
+    if (this.analysis) this.loadTree(rec);
     this.hidden = !this.analysis && !!(this.rs.hooks && this.rs.hooks.visibility);
     this.build();
     this.board = new VariantBoard(this.dom.canvas);
@@ -434,6 +436,7 @@ class Table {
     this.board.onDragStart = (p) => this.canDrag(p);
     this.board.onDrop = (a, b) => this.drop(a, b);
     this.positions = this.loadPositions(rec);
+    if (this.analysis && this.lineTo(this.node).length !== rec.turns.length) this.loadTree(rec); // not replayed
     this.viewAt = null; // an index into positions while stepping through the game
     this.startTurn(false);
     this.timer = setInterval(() => this.tick(), 100);
@@ -445,6 +448,107 @@ class Table {
     this.engine = new TableEngine(this);
     this.render();
 
+  }
+
+  /**
+   * Analysis: the tree of record `rec` (its saved tree, else its turns as one line), with
+   * rec.turns made the line to the saved node.
+   */
+  loadTree(rec) {
+    const all = rec.turns, end = rec.redoFrom != null ? rec.redoFrom : all.length;
+    delete rec.redoFrom;
+    const tree = (this.tree = [{ parent: null, children: [], turn: null }]);
+    const add = (p, turn) => { tree.push({ parent: p, children: [], turn }); tree[p].children.push(tree.length - 1); return tree.length - 1; };
+    this.forced = new Set();
+    this.posCache = new Map();
+    const saved = Array.isArray(rec.tree) && rec.tree.length > 1 && rec.tree.slice(1).every(([p], i) => Number.isInteger(p) && p >= 0 && p <= i);
+    if (saved && Number.isInteger(rec.at) && rec.at < rec.tree.length) {
+      for (const [p, t] of rec.tree.slice(1)) add(p, t);
+      this.node = rec.at;
+      for (const f of rec.forced || []) if (tree[f]) this.forced.add(f);
+    } else {
+      let c = 0;
+      this.node = 0;
+      all.forEach((t, i) => { c = add(c, t); if (i < end) this.node = c; });
+    }
+    delete rec.tree; delete rec.at; delete rec.forced;
+    rec.turns = this.lineTo(this.node).map((c) => tree[c].turn);
+  }
+
+  /** Analysis: the nodes from the start to `id` (without the start). */
+  lineTo(id) {
+    const path = [];
+    for (let c = id; c; c = this.tree[c].parent) path.unshift(c);
+    return path;
+  }
+
+  /** Analysis: the position after node `id`'s turn. */
+  posOf(id) {
+    if (!id) return this.positions[0];
+    let p = this.posCache.get(id);
+    if (!p) {
+      p = R.playTurn(this.posOf(this.tree[id].parent), this.tree[id].turn);
+      this.posCache.set(id, p);
+    }
+    return p;
+  }
+
+  /** Analysis: the tree as saved (the nodes still in it, renumbered). */
+  treeRecord() {
+    const ids = new Map([[0, 0]]), out = [[null, null]], order = [0];
+    for (let k = 0; k < order.length; k++) {
+      for (const c of this.tree[order[k]].children) {
+        ids.set(c, out.length);
+        out.push([ids.get(order[k]), this.tree[c].turn]);
+        order.push(c);
+      }
+    }
+    return { tree: out, at: ids.get(this.node) || 0, forced: [...this.forced].filter((f) => ids.has(f)).map((f) => ids.get(f)) };
+  }
+
+  /** Analysis: the main line, first continuations from the start up to a forced variation. */
+  mainline() {
+    const ml = [0];
+    for (let c = 0; this.tree[c].children.length && !this.forced.has(this.tree[c].children[0]);) ml.push((c = this.tree[c].children[0]));
+    return ml;
+  }
+
+  isMainLine(id) {
+    for (let c = id; c; c = this.tree[c].parent) if (this.tree[this.tree[c].parent].children[0] !== c || this.forced.has(c)) return false;
+    return true;
+  }
+
+  /** Analysis: show node `id` (its line becomes the record's turns) and play on from it. */
+  gotoNode(id) {
+    const path = this.lineTo(id);
+    let pos;
+    try { pos = path.map((c) => this.posOf(c)); } catch (e) {
+      console.error(e);
+      toast('This line could not be replayed: ' + e.message, { error: true });
+      return;
+    }
+    this.rec.turns = path.map((c) => this.tree[c].turn);
+    this.positions = [this.positions[0], ...pos];
+    this.node = id;
+    this.viewAt = null;
+    this.startTurn(false);
+    this.selected = null;
+    this.board.setState(this.cur);
+    this.saveCurrent();
+    this.render();
+  }
+
+  /** Analysis: the turn just committed, as a child of the node it was played from (or that child). */
+  addTurn(turn, pos) {
+    const key = JSON.stringify(turn), kids = this.tree[this.node].children;
+    let c = kids.find((k) => JSON.stringify(this.tree[k].turn) === key);
+    if (c == null) {
+      this.tree.push({ parent: this.node, children: [], turn });
+      c = this.tree.length - 1;
+      kids.push(c);
+    }
+    this.posCache.set(c, pos);
+    this.node = c;
   }
 
   /** The positions of record `rec`: the start and one after each turn. */
@@ -619,7 +723,6 @@ class Table {
 
   // ---- input
   canDrag(p) {
-    if (this.analysis && this.viewAt != null && p) this.branchHere();
     if (!this.live || this.over || this.viewAt != null || this.curtain || !p) return false;
     if (this.engine && this.engine.blocks()) return false;
     const pc = R.pieceAt(this.cur, ...p);
@@ -627,7 +730,6 @@ class Table {
   }
 
   click(p) {
-    if (this.analysis && this.viewAt != null) this.branchHere();
     if (!this.live || this.over || this.curtain) return;
     if (this.viewAt != null) { this.go(null); return; }
     if (this.engine && this.engine.blocks()) return; // Kairos is to move
@@ -713,28 +815,28 @@ class Table {
     if (s1.over) this.finishTurn();
   }
 
-  /** Analysis: play on from the position stepped back to (the later turns can come back with →). */
+  /** Analysis: play on from the position stepped back to. */
   branchHere() {
-    const i = this.viewAt;
-    this.redo = this.rec.turns.slice(i).concat(this.redo);
-    this.rec.turns = this.rec.turns.slice(0, i);
-    this.positions = this.positions.slice(0, i + 1);
-    this.viewAt = null;
-    this.startTurn(false);
-    this.board.setState(this.cur);
+    const path = this.lineTo(this.node);
+    this.gotoNode(this.viewAt > 0 ? path[this.viewAt - 1] : 0);
   }
 
   /**
-   * The move list's menu for turn `i` (the standard move list's, analysis.js openMoveMenu): the
-   * analysis board keeps one line, so Delete from here (the turn and every one after it).
+   * The move list's menu for node `id` (the standard move list's, analysis.js openMoveMenu):
+   * Promote variation, Make main line, Force variation and Delete from here.
    */
-  openMoveMenu(i, title, x, y) {
+  openMoveMenu(id, title, x, y) {
     for (const m of document.querySelectorAll('.ctx-menu')) m.remove();
     const close = () => { menu.remove(); document.removeEventListener('pointerdown', away, true); };
     const away = (e) => { if (!e.target.closest('.ctx-menu')) close(); };
     const item = (label, fn, cls = '') => el('button', { type: 'button', class: 'ctx-item' + cls, onclick: () => { close(); fn(); } }, label);
-    const menu = el('div', { class: 'ctx-menu', role: 'menu' }, el('div', { class: 'ctx-title', title, text: title }),
-      item('Delete from here', () => this.deleteFrom(i), ' danger'));
+    const parent = this.tree[this.tree[id].parent];
+    const items = [];
+    if (parent.children[0] !== id) items.push(item('Promote variation', () => this.promoteNode(id, true)));
+    if (!this.isMainLine(id)) items.push(item('Make main line', () => this.promoteNode(id, false)));
+    if (parent.children[0] === id && !this.forced.has(id)) items.push(item('Force variation', () => { this.forced.add(id); this.gotoNode(id); }));
+    items.push(item('Delete from here', () => this.deleteNode(id), ' danger'));
+    const menu = el('div', { class: 'ctx-menu', role: 'menu' }, el('div', { class: 'ctx-title', title, text: title }), ...items);
     document.body.append(menu);
     document.addEventListener('pointerdown', away, true);
     const r = menu.getBoundingClientRect();
@@ -743,27 +845,25 @@ class Table {
     menu.querySelector('.ctx-item').focus({ preventScroll: true });
   }
 
-  /** Analysis: delete turn `i` and every turn after it (the line goes on from before it). */
-  deleteFrom(i) {
-    this.rec.turns = this.rec.turns.slice(0, i);
-    this.positions = this.positions.slice(0, i + 1);
-    this.redo = [];
-    this.viewAt = null;
-    this.startTurn(false);
-    this.board.setState(this.cur);
-    this.saveCurrent();
-    this.render();
+  /** Analysis: promote `id` among its siblings (`fork`) or to the main line, and show it. */
+  promoteNode(id, fork) {
+    for (let c = id; c; c = this.tree[c].parent) {
+      const kids = this.tree[this.tree[c].parent].children;
+      kids.splice(kids.indexOf(c), 1);
+      kids.unshift(c);
+      this.forced.delete(c); // promoting undoes a forced variation on the way
+      if (fork) break;
+    }
+    this.gotoNode(id);
   }
 
-  /** Analysis: play the next turn of `redo` (stepping forward past the end). */
-  redoOne() {
-    const t = this.redo.shift();
-    try {
-      this.positions.push(R.playTurn(this.committed, t));
-      this.rec.turns.push(t);
-    } catch (e) { this.redo = []; return false; }
-    this.startTurn(false);
-    return true;
+  /** Analysis: delete node `id` and everything after it (the board goes back before it if inside). */
+  deleteNode(id) {
+    const p = this.tree[id].parent, kids = this.tree[p].children;
+    kids.splice(kids.indexOf(id), 1);
+    if (this.lineTo(this.node).includes(id)) { this.gotoNode(p); return; }
+    this.saveCurrent();
+    this.render();
   }
 
   /** Analysis: start again, from `start` in `mode` (the record's own when not given). */
@@ -776,7 +876,7 @@ class Table {
       if (this.host) this.page.hostAnalysis(this.v.id, this.host);
       else this.page.mount(this.v, rec, { live: true });
     };
-    if (!this.rec.turns.length) return go();
+    if (!this.rec.turns.length && !(this.tree && this.tree[0].children.length)) return go();
     confirmDialog('Clear the board?', { text: 'The moves on the board are cleared.', ok: 'Clear' }).then((ok) => { if (ok) go(); });
   }
 
@@ -870,13 +970,13 @@ class Table {
     const st = this.cur;
     this.chargeClock(seat, true);
     this.rec.turns.push({ seat, moves: this.draft.map((d) => R.stepRecord(d.step)) });
-    this.redo = [];
     const next = st.over ? st : R.submitTurn(st, seat);
     this.positions.push(next);
     this.afterCommit();
   }
 
   afterCommit() {
+    if (this.analysis) this.addTurn(this.rec.turns[this.rec.turns.length - 1], this.committed);
     const before = this.positions[this.positions.length - 2];
     this.startTurn();
     this.announce(before, this.committed);
@@ -911,7 +1011,14 @@ class Table {
 
   saveCurrent() {
     if (!this.live) return;
-    if (this.analysis) { store(ANALYSIS, { ...(store(ANALYSIS) || {}), [this.v.id]: { ...this.rec, turns: this.rec.turns.concat(this.redo) , redoFrom: this.rec.turns.length } }); return; }
+    if (this.analysis) {
+      // The turns are the line on the board and its first continuation; the tree has every line.
+      let c = this.node;
+      const turns = this.rec.turns.slice();
+      while (this.tree[c].children.length) turns.push(this.tree[(c = this.tree[c].children[0])].turn);
+      store(ANALYSIS, { ...(store(ANALYSIS) || {}), [this.v.id]: { ...this.rec, turns, redoFrom: this.rec.turns.length, ...this.treeRecord() } });
+      return;
+    }
     if (this.over) { store(CURRENT, null); return; }
     store(CURRENT, this.rec);
   }
@@ -986,7 +1093,13 @@ class Table {
 
   // ---- stepping through the game
   go(i) {
-    if (this.analysis && i == null) while (this.redo.length && !this.draft.length && this.redoOne());
+    if (this.analysis) {
+      // The analysis board shows a node: the first, a turn of its line, or its line's end.
+      let c = this.node;
+      if (i == null) while (this.tree[c].children.length) c = this.tree[c].children[0];
+      else { const path = this.lineTo(this.node); c = i <= 0 ? 0 : path[Math.min(i, path.length) - 1]; }
+      if (c !== this.node) { this.gotoNode(c); return; }
+    }
     this.viewAt = i == null || i >= this.positions.length - 1 ? null : Math.max(0, i);
     this.selected = null;
     this.board.setState(this.shown);
@@ -995,7 +1108,11 @@ class Table {
   step(d) {
     const last = this.positions.length - 1;
     const at = this.viewAt == null ? last : this.viewAt;
-    if (this.analysis && d > 0 && this.viewAt == null && this.redo.length && !this.draft.length) { this.redoOne(); this.go(null); return; }
+    if (this.analysis) {
+      const c = d < 0 ? this.tree[this.node].parent : this.tree[this.node].children[0];
+      if (c != null) this.gotoNode(c);
+      return;
+    }
     this.go(at + d);
   }
 
@@ -1228,6 +1345,7 @@ class Table {
   }
 
   renderMoves() {
+    if (this.analysis) { this.renderTree(); return; }
     // As the standard game's list: a numbered row per round, a column per side (two players), or
     // the round's turns one under another, each with its seat's dot (four players).
     const d = this.dom, seats = this.rs.seats, n = seats.length;
@@ -1255,11 +1373,84 @@ class Table {
       const cur = this.viewAt === i + 1 || (this.viewAt == null && i === this.rec.turns.length - 1);
       const mv = el('div', { class: 'mv' + (cur ? ' cur' : '') + (this.hidden && !this.over ? ' vr-hidden' : ''), title: this.rec.names[t.seat], onclick: () => (cur ? this.focusTurn(t) : this.go(i + 1)) },
         n > 2 ? el('i', { class: 'vr-dot', style: `background:${seats[t.seat].color}` }) : null, text);
-      // The analysis board's menu, as the standard move list's (analysis.js openMoveMenu).
-      const label = `${round + 1}${n === 2 && t.seat !== first ? '…' : '.'} ${mv.textContent}`;
-      if (this.analysis) mv.addEventListener('contextmenu', (e) => { e.preventDefault(); this.openMoveMenu(i, label, e.clientX, e.clientY); });
       (n > 2 ? row.lastChild : row).append(mv);
     });
+    d.moves.replaceChildren(...rows);
+    const cur = d.moves.querySelector('.cur');
+    if (cur) cur.scrollIntoView({ block: 'nearest' });
+  }
+
+  /**
+   * The analysis board's list, as the standard analysis list (analysis.js renderMoves): the main
+   * line in rows, each action's other continuations as variations under it, a right-click menu.
+   */
+  renderTree() {
+    const d = this.dom, seats = this.rs.seats, n = seats.length, T = this.tree;
+    const first = R.toMove(this.positions[0]);
+    // Per node: its round and whether it starts one (a numbered row) or is Black's (two players).
+    const info = new Map();
+    const infoOf = (id) => {
+      let r = info.get(id);
+      if (r) return r;
+      const { parent, turn } = T[id];
+      const starts = !parent || turn.seat <= T[parent].turn.seat || (n === 2 && turn.seat === first);
+      r = { round: (parent ? infoOf(parent).round : 0) + (starts ? 1 : 0), starts, black: n === 2 && turn.seat !== first };
+      info.set(id, r);
+      return r;
+    };
+    const textOf = (id) => { try { return R.turnText(this.posOf(T[id].parent), T[id].turn, this.posOf(id)); } catch (e) { return '?'; } };
+    const dot = (id) => (n > 2 ? el('i', { class: 'vr-dot', style: `background:${seats[T[id].turn.seat].color}` }) : null);
+    const title = (id) => { const { round, black } = infoOf(id); return `${round}${black ? '…' : '.'} ${textOf(id)}`; };
+    const hook = (node, id) => {
+      node.addEventListener('click', () => (id === this.node ? this.focusTurn(T[id].turn) : this.gotoNode(id)));
+      node.addEventListener('contextmenu', (e) => { e.preventDefault(); this.openMoveMenu(id, title(id), e.clientX, e.clientY); });
+      return node;
+    };
+    const variation = (start) => {
+      const wrap = el('div', { class: 'variation', style: n > 2 ? 'grid-column: 1 / -1' : '' });
+      let firstOne = true;
+      const walk = (id) => {
+        for (let c = id; c != null;) {
+          const { round, starts, black } = infoOf(c);
+          const label = n === 2 ? (!black ? `${round}. ` : firstOne ? `${round}… ` : '') : (starts || firstOne ? `${round}. ` : '');
+          firstOne = false;
+          wrap.append(hook(el('span', { class: 'vmv' + (c === this.node ? ' cur' : ''), title: this.rec.names[T[c].turn.seat] }, dot(c), label + textOf(c)), c));
+          for (const alt of T[c].children.slice(1)) { wrap.append('('); firstOne = true; walk(alt); wrap.append(')'); }
+          c = T[c].children[0];
+        }
+      };
+      walk(start);
+      return wrap;
+    };
+    const rows = [];
+    if (!T[0].children.length) rows.push(el('div', { class: 'moves-empty', text: 'No actions yet.' }));
+    const ml = this.mainline();
+    let row = null;
+    const closeRow = () => {
+      if (row && n === 2 && row.children.length === 2) row.append(el('div', { class: 'mv empty' }));
+      row = null;
+    };
+    for (let k = 1; k < ml.length; k++) {
+      const id = ml[k], { round, starts, black } = infoOf(id);
+      if (!row || starts) {
+        closeRow();
+        row = el('div', { class: 'mv-row' + (n > 2 ? ' vr-row4' : '') }, el('div', { class: 'mv-num', text: `${round}.` }));
+        rows.push(row);
+        if (black) row.append(el('div', { class: 'mv empty', text: '…' }));
+        if (n > 2) row.append(el('div', { class: 'vr-cell' }));
+      }
+      const mv = hook(el('div', { class: 'mv' + (id === this.node ? ' cur' : ''), title: this.rec.names[T[id].turn.seat] }, dot(id), textOf(id)), id);
+      (n > 2 ? row.lastChild : row).append(mv);
+      if (n === 2 && black) row = null;
+      const sibs = T[T[id].parent].children;
+      if (sibs.length > 1) {
+        closeRow();
+        for (const sib of sibs.slice(1)) rows.push(el('div', { class: 'mv-row' }, variation(sib)));
+      }
+    }
+    closeRow();
+    // The main line ends before a forced variation: all of its last action's continuations are variations.
+    for (const v of T[ml[ml.length - 1]].children) rows.push(el('div', { class: 'mv-row' }, variation(v)));
     d.moves.replaceChildren(...rows);
     const cur = d.moves.querySelector('.cur');
     if (cur) cur.scrollIntoView({ block: 'nearest' });
