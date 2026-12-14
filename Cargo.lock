@@ -4,8 +4,8 @@ version = 4
 
 [[package]]
 name = "kairos"
-version = "2.2.4"
-source = "git+https://github.com/FirePlank/5d-chess-engine?branch=main#c819885c9e7935c8944ac523020c61f7e8e1a5ec"
+version = "2.2.5"
+source = "git+https://github.com/FirePlank/5d-chess-engine?branch=main#ce7338ec9fc47e2593007da2420ab3ab73604c6f"
 
 [[package]]
 name = "kairos-wasm"
