@@ -106,6 +106,12 @@ export class OnlineVariants {
   }
 }
 
+/** Kairos's seat in a game against it (two seats, one of them the engine's), or -1. */
+function kairosSeat(row) {
+  if (!row.engines || row.seats !== 2 || row.match || row.boards || row.variant === 'handbrain') return -1;
+  return row.engines.findIndex((e, i) => e != null && row.players[i] == null);
+}
+
 let OnlineTableClass = null;
 let HandBrainClass = null;
 let BughouseClass = null;
@@ -135,7 +141,11 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
   return class OnlineTable extends Table {
     constructor(page, v, row, me, view) {
       const seat = row.players.indexOf(me);
-      super(page, v, new.target.record(v, row, view), {
+      const rec = new.target.record(v, row, view);
+      // A game against Kairos: its creator's page plays Kairos's seat (kairos-play.js's TableEngine).
+      const k = kairosSeat(row);
+      if (k >= 0 && seat >= 0 && row.owner === me) rec.engine = { seat: k, level: row.engines[k] };
+      super(page, v, rec, {
         live: true,
         online: { id: row.id, row, me, seat, pending: null, viewPly: view ? view.ply : null },
       });
@@ -208,7 +218,14 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
     }
 
     static names(v, row) {
-      return v.ruleset.seats.map((s, i) => row.names[i] || (row.players[i] ? s.name : 'Open seat'));
+      return v.ruleset.seats.map((s, i) => row.names[i] || (row.players[i] ? s.name
+        : row.engines && row.engines[i] != null ? `Kairos · Level ${row.engines[i]}` : 'Open seat'));
+    }
+
+    /** A game against Kairos: whether Kairos may play its turn now (the server has the record so far). */
+    engineMayPlay() {
+      const o = this.online, r = o.row;
+      return o.pending == null && r.status === 'playing' && r.ply === this.rec.turns.length && r.to_move === this.seat;
     }
 
     loadPositions(rec) {
@@ -308,6 +325,8 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
     chatRooms() {
       const o = this.online, r = o.row;
       if (o.seat < 0) return ['spec'];
+      // Against Kairos: nobody to talk to while it plays; the spectators' chat once it is over.
+      if (kairosSeat(r) >= 0) return r.status === 'over' && this.chatLines.some((c) => c.room === 'spec') ? ['spec'] : [];
       const rooms = ['all'];
       if ((r.mode === 'teams' && r.variant === 'four') || (r.variant === 'bughouse' && r.seats === 4)) rooms.push('team');
       if (r.status === 'over' && this.chatLines.some((c) => c.room === 'spec')) rooms.push('spec');
@@ -473,14 +492,16 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       const st = this.cur;
       this.positions.push(st.over || this.hidden ? st : R.submitTurn(st, seat));
       this.afterCommit();
+      const kairos = seat !== o.seat;
       edge('variant_turn', { id: o.id, ply, turn, think_ms: think }).then((r) => {
         if (r && r.error) {
           o.pending = null;
           if (r.error === 'illegal') toast(r.message || 'That turn is not possible', { error: true });
           else if (r.error === 'over') toast('The game is over');
+          else if (kairos && this.engine) this.engine.played = null; // Kairos tries again on the record as it is
           this.refresh();
-        }
-      }, (e) => { o.pending = null; report(e); this.refresh(); });
+        } else if (this.engine && this.engine.seat != null) this.refresh(); // Kairos's turn next, or the player's
+      }, (e) => { o.pending = null; report(e); if (kairos && this.engine) this.engine.played = null; this.refresh(); });
     }
 
     resign() {
@@ -494,6 +515,13 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
 
     claim() {
       if (R.canClaim(this.committed, this.online.seat)) this.sendEvent('claim');
+    }
+
+    /** Kairos resigns (it found no turn): its seat's event, from its creator's page. */
+    leave(seat, how) {
+      const o = this.online;
+      if (how !== 'resign' || !this.engine || seat !== this.engine.seat) return;
+      edge('variant_turn', { id: o.id, ply: o.row.ply, turn: { seat, event: 'resign' } }).then(() => this.refresh(), (e) => { report(e); this.refresh(); });
     }
 
     draw() {}

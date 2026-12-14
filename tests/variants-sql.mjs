@@ -205,7 +205,7 @@ assert.equal(await game(o), undefined, 'a stale open room is dropped');
 const grants = await q(`select p.proname, has_function_privilege('anon', p.oid, 'execute') as anon
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'variant%'`);
 const anon = Object.fromEntries(grants.map((x) => [x.proname, x.anon]));
-assert.deepEqual(anon, { variant_create: false, variant_get: false, variant_apply: false, variant_join: true, variant_leave: true, variant_rooms: true, variant_check: true,
+assert.deepEqual(anon, { variant_create: false, variant_create_kairos: false, variant_get: false, variant_apply: false, variant_join: true, variant_leave: true, variant_rooms: true, variant_check: true,
   variant_hb_engine: true, variant_hb_swap: true, variant_hb_start: true, variant_hb_step: false,
   variant_chat: true, variant_say: true, variant_chat_report: true });
 assert.equal((await one(`select has_table_privilege('anon', 'private.variant_turns', 'select') as x`)).x, false);
@@ -369,4 +369,31 @@ assert.equal((await game(c1)).result.reason, 'aborted');
 assert.equal((await game(c2)).result.reason, 'aborted');
 assert.equal((await game(bh2)).result.reason, 'aborted');
 
-console.log('variants-sql: rooms, seats, turns, clocks, lag, events, flags, hidden records, aborts and the lobby passed');
+// A game against Kairos: playing at once, Kairos's turns sent by its creator only, in the lobby.
+await noFlood();
+const kc = (who, extra = {}) => call('variant_create_kairos', {
+  p_token: T[who], p_tab: tabs[who], p_variant: 'atomic', p_mode: 'ffa', p_hidden: false, p_private: false,
+  p_base_ms: null, p_inc_ms: 0, p_seat: 1, p_level: 6, ...extra,
+});
+await fails(kc(0, { p_level: 9 }), /levels 1 to 8/);
+const kg = (await kc(0)).id;
+let k = await game(kg);
+assert.equal(k.status, 'playing'); assert.equal(k.to_move, 0); assert.equal(k.seats, 2);
+assert.deepEqual(k.engines, [6, null]); assert.equal(k.players[0], null);
+let lobby = await call('variant_rooms', {});
+assert.ok(lobby.some((x) => x.id === kg && x.status === 'playing' && x.engines[0] === 6 && x.taken.join() === 'true,true'), 'listed with the games being played');
+const kmv = [[0, 0, 1, 1, 0, 0, 3, 1]];
+assert.equal((await apply(1, kg, 0, { seat: 0, moves: kmv }, 1)).error, 'not a player', 'only its creator plays Kairos');
+assert.equal((await apply(0, kg, 0, { seat: 1, moves: kmv }, 0)).error, 'resync', "not the player's turn");
+assert.ok((await apply(0, kg, 0, { seat: 0, moves: kmv }, 1)).ok, "Kairos's turn from its creator's page");
+assert.ok((await apply(0, kg, 1, { seat: 1, moves: kmv }, 0)).ok, "the player's turn");
+assert.equal((await game(kg)).ply, 2);
+// A new game against Kairos ends the one left; a private one isn't listed.
+await noFlood();
+const kg2 = (await kc(0, { p_private: true, p_seat: 0 })).id;
+assert.equal((await game(kg)).status, 'over'); assert.equal((await game(kg)).result.reason, 'abandoned');
+assert.deepEqual((await game(kg2)).engines, [null, 6]);
+lobby = await call('variant_rooms', {});
+assert.ok(!lobby.some((x) => x.id === kg2 || x.id === kg), 'private and finished games are not listed');
+
+console.log('variants-sql: rooms, seats, turns, clocks, lag, events, flags, hidden records, aborts, Kairos games and the lobby passed');

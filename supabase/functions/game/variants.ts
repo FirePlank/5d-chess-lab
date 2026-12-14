@@ -3,7 +3,9 @@
 // checks the copies match) replays a game's record and checks each new turn before the database
 // takes it (public.variant_apply). See docs/design/rule_variants.md, section 4.
 //
-// POST {action: 'variant_create', token, tab, variant, mode, base_ms, inc_ms, delay_ms, private, seat}
+// POST {action: 'variant_create', token, tab, variant, mode, base_ms, inc_ms, delay_ms, private, seat, kairos?}
+//   (kairos: {level}: a game against Kairos, playing at once, Kairos in the other seat; its
+//   creator's page runs the engine and sends Kairos's turns as {seat: Kairos's seat, moves})
 // POST {action: 'variant_turn', token, tab, id, ply, turn: {seat, moves} | {seat, event}, think_ms}
 // POST {action: 'variant_view', token, tab, id}   (hidden information: this player's view)
 // POST {action: 'variant_team', token, tab, id}   (teams: the team's private channel, for marks)
@@ -152,6 +154,18 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
       const tc = timeControl({ base_ms: body.base_ms, inc_ms: body.inc_ms, delay_ms: body.delay_ms });
       const start = body.start == null ? null : startOf(v.rs, body.start);
       if (body.start != null && !start) refuse('That start position cannot be played in this variant.');
+      if (body.kairos != null) {
+        const level = body.kairos && body.kairos.level;
+        if (seats !== 2 || v.rs.seats.length !== 2 || v.meta.roles || v.meta.room) refuse('Kairos plays two-player variants only.');
+        if (!Number.isInteger(level) || level < 1 || level > 8) refuse('Kairos plays at levels 1 to 8.');
+        return db.rpc('variant_create_kairos', {
+          p_token: token, p_tab: tab, p_variant: body.variant, p_mode: mode,
+          p_hidden: !!(v.rs.hooks && v.rs.hooks.visibility), p_private: body.private === true,
+          p_base_ms: tc.base_ms, p_inc_ms: tc.inc_ms, p_seat: seat, p_level: level,
+          ...(tc.delay_ms ? { p_delay_ms: tc.delay_ms } : {}),
+          ...(start ? { p_start: start } : {}),
+        });
+      }
       return db.rpc('variant_create', {
         p_token: token, p_tab: tab, p_variant: body.variant, p_mode: mode, p_seats: seats,
         p_hidden: !!(v.rs.hooks && v.rs.hooks.visibility), p_private: body.private === true,
@@ -170,8 +184,13 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
       if (g.status !== 'playing') return { error: 'not started' };
       if (VARIANTS[g.variant].meta.roles) return { error: 'illegal', message: 'This game is played one step at a time.' };
       if (g.boards) return { error: 'illegal', message: 'Play on your board.' };
-      const seat = (g.players as (string | null)[]).indexOf(await playerId(token));
+      const players = g.players as (string | null)[];
+      const me = await playerId(token);
+      let seat = players.indexOf(me);
       if (seat < 0) return { error: 'not a player' };
+      // A game against Kairos: its creator's page sends Kairos's turns too.
+      const ts = body.turn && typeof body.turn === 'object' ? body.turn.seat : null;
+      if (Number.isInteger(ts) && ts !== seat && players[ts] == null && g.engines && g.engines[ts] != null && g.owner === me) seat = ts;
       if (body.ply !== g.ply) return { error: 'resync' };
       const t = turnShape(body.turn, seat);
       if (!t) return { error: 'illegal', message: 'That turn cannot be read.' };
