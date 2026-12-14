@@ -172,10 +172,16 @@ games (every step, the positions after steps and submits, perft counts, the engi
 
 - The cards of these variants have **Play Kairos** (level 1 to 8, side, start position) and their
   tag **Kairos**; a game against Kairos is a game on the table like any other (`rec.engine`).
-- Their analysis board has the standard analysis board's engine card (on/off, depth, lines,
-  threads, memory, deeper; the same stored settings), the line arrows on the board, and the rule
-  variants in the variant dropdown above it. Other rule variants show the card off.
-- `variants/kairos-play.js` holds both. The desktop engine app does not run variant searches yet.
+- Every rule variant's analysis board is on the Analysis page itself: `#/analysis?rules=<id>`
+  (the old `#/variants/<id>` redirects there). The page's **Variant** dropdown picks the rules
+  (Standard 5D or a rule variant) and its **Position** dropdown the start position; the variants
+  page (`hostAnalysis`) draws the variant's board over the standard one and its panels in the
+  standard panels' places (game info, engine card, moves, links).
+- The engine card is the standard one (on/off, depth, lines, threads, memory, deeper; the same
+  stored settings) with the line arrows on the board; variants Kairos doesn't play show it off.
+- A paired desktop app (5D Chess Lab Engine 1.2+, Kairos 2.2+) runs the variant searches
+  natively when its status lists the variant (docs/EXTERNAL_ENGINE.md, proto 3).
+- `variants/kairos-play.js` holds the engine card and games against Kairos.
 
 ## Notation and the move list
 

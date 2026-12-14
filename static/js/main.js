@@ -115,10 +115,12 @@ function setBoard(name) {
 }
 
 function bindKeys() {
-  bindCameraKeys(app.board, () => ['analysis', 'play'].includes(app.route)
+  bindCameraKeys(app.board, () => (['analysis', 'play'].includes(app.route) && !(app.route === 'analysis' && app.pages.analysis.rulesId))
     || app.route === 'practice' || app.route === 'tutorial' || app.route === 'game' || app.route === 'puzzles' || (app.route === 'editor' && app.pages.editor.tool === 'move'));
   document.addEventListener('keydown', (e) => {
     if (e.defaultPrevented || e.target.closest('input, textarea, select, dialog, [contenteditable]') || document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return;
+    // A rule variant's board on the Analysis page takes its own keys (variants/page.js).
+    if (app.route === 'analysis' && app.pages.analysis.rulesId) return;
     const k = e.key;
     // The editor's keys come first: its piece letters include P (pawn).
     if (app.route === 'editor' && app.pages.editor.key(e)) { e.preventDefault(); return; }

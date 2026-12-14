@@ -175,7 +175,6 @@ export class VariantsPage {
       el('div', { class: 'vr-card-actions' },
         el('button', { class: 'btn primary', type: 'button', text: 'Play online', title: 'The game options, as for any game: start position, clock, side, open or for a friend', onclick: () => this.playOnline(v) }),
         kairosButton(this, v, startsFor),
-        m.format ? null : el('a', { class: 'btn', href: `#/variants/${v.id}`, text: 'Analysis board', title: enginePlays(v.id, v.ruleset) ? 'Move both sides freely, with Kairos\'s analysis' : 'Move both sides freely (no engine for these rules)' }),
         el('button', { class: 'btn vr-rules-btn', type: 'button', title: 'Rules', 'aria-label': `${m.name} rules`, onclick: () => showRules(v) }, el('span', { class: 'vr-q', text: '?' }))));
   }
 
@@ -189,12 +188,56 @@ export class VariantsPage {
 
   // ------------------------------------------------------------------ a game
 
-  /** The analysis board of variant `id`: both sides move, no clocks, no engine. */
-  async openGame(id) {
+  /** #/variants/<id>, the old address of a variant's analysis board: it is on the Analysis page now. */
+  openGame(id) {
+    location.replace(`#/analysis?rules=${encodeURIComponent(id)}`);
+  }
+
+  /**
+   * The analysis board of rule variant `id` inside the Analysis page (analysis.js), which gives
+   * `host`: {area, side} for the board and the side panels. Resolves to the variant, or null.
+   */
+  async hostAnalysis(id, host) {
     const v = await loadVariant(id);
-    if (!v) { toast('That variant could not be loaded', { error: true }); location.hash = '#/variants'; return; }
-    const rec = (store(ANALYSIS) || {})[id] || analysisRecord(v);
-    this.mount(v, rec, { live: true });
+    if (!v || v.meta.format) return null;
+    if (this.game) this.game.stop();
+    this.hosting = host;
+    if (!this.hostKeys) document.addEventListener('keydown', (this.hostKeys = this.keys), true);
+    let rec = (store(ANALYSIS) || {})[id] || analysisRecord(v);
+    // The analysis board plays by today's rules: a board left from before a rule changed moves
+    // to them when its turns are still legal (a game opened from its record keeps its own).
+    if (!rec.fromGame && rec.date && rulesetOf(v, rec) !== rulesetOf(v, { ...rec, date: Date.now() })) {
+      const now = { ...rec, date: Date.now() };
+      // Turns the new rules refuse are dropped from the end (the line up to them stays).
+      for (let k = now.turns.length; k >= 0; k--) {
+        const cut = { ...now, turns: now.turns.slice(0, k), redoFrom: null };
+        try { R.replay(rulesetOf(v, cut), cut); rec = cut; break; } catch { /* shorter */ }
+      }
+      store(ANALYSIS, { ...(store(ANALYSIS) || {}), [id]: rec });
+    }
+    host.area.replaceChildren();
+    host.side.replaceChildren();
+    this.game = new Table(this, v, rec, { live: true, host });
+    return v;
+  }
+
+  /** The Analysis page shows standard 5D (or leaves): its rule variant board goes. */
+  unhost() {
+    if (!this.hosting) return;
+    if (this.game) { this.game.stop(); this.game = null; }
+    this.hosting.area.replaceChildren();
+    this.hosting.side.replaceChildren();
+    this.hosting = null;
+    if (this.hostKeys) document.removeEventListener('keydown', this.hostKeys, true);
+    this.hostKeys = null;
+  }
+
+  /** The start positions rule variant `v` may begin from. */
+  startsFor(v) { return startsFor(v); }
+
+  /** The variant hosted on the Analysis page: a new board from start position `start`. */
+  hostStart(start) {
+    if (this.hosting && this.game) this.game.resetAnalysis({ start });
   }
 
   async openSaved(i) {
@@ -227,8 +270,9 @@ function analysisRecord(v, { start = null, mode = null } = {}) {
 
 /** One game on the page: the analysis board, a saved game, or (online.js) an online game. */
 class Table {
-  constructor(page, v, rec, { live, online = null }) {
+  constructor(page, v, rec, { live, online = null, host = null }) {
     this.page = page;
+    this.host = host; // the Analysis page's containers, for its rule variant board
     this.online = online;
     this.v = v;
     this.rs = rulesetOf(v, rec);
@@ -290,6 +334,8 @@ class Table {
   }
 
   stop() {
+    if (this.stopped) return; // once: a second stop would save the record again over a new one
+    this.stopped = true;
     if (this.engine) this.engine.stop();
     clearInterval(this.timer);
     if (this.offPersp) this.offPersp();
@@ -369,18 +415,57 @@ class Table {
     d.tools = el('div', { class: 'vr-tools' });
     d.back = el('a', { class: 'ctrl-text', href: '#/variants' }, svg('i-chevron-left'), el('span', { text: 'Variants' }));
     d.actions = el('div', { class: 'og-actions vr-actions' }, d.resign, d.claim, d.drawBtn, d.newGame, d.online, d.back);
-    const side = el('aside', { class: 'vr-side' },
+    const side = this.analysis ? this.buildAnalysisSide() : el('aside', { class: 'vr-side' },
       el('div', { class: 'panel play-live vr-live' }, d.title, d.tools, d.bars, d.status, d.tl, d.note, d.moves, d.nav, d.result, d.actions));
     if (this.analysis) this.buildTools();
-    this.page.root.append(el('div', { class: 'vr-game' }, area, side));
+    if (this.host) {
+      this.host.area.append(area);
+      this.host.side.append(...side);
+    } else this.page.root.append(el('div', { class: 'vr-game' }, area, side));
     void r;
+  }
+
+  /**
+   * The analysis board's side panel: the standard analysis board's (index.html #side-analysis),
+   * the same panels and classes: the variant picker (the rule variants, each with its start
+   * positions), the players and status, the engine card (kairos-play.js), the moves and their
+   * controls, and the links under them.
+   */
+  buildAnalysisSide() {
+    const d = this.dom;
+    d.plWhite = el('span');
+    d.plBlack = el('span');
+    d.gmResult = el('span', { class: 'result', text: '*' });
+    d.players = el('div', { class: 'players' },
+      el('span', { class: 'player' }, el('i', { class: 'side-dot white' }), d.plWhite), d.gmResult,
+      el('span', { class: 'player right' }, d.plBlack, el('i', { class: 'side-dot black' })));
+    d.meta = el('div', { class: 'game-meta' });
+    d.status.className = 'status-line';
+    d.tl.className = 'tl-line';
+    d.title.classList.add('hidden');
+    d.result.classList.add('hidden');
+    d.engineSlot = el('div', { class: 'hidden' });
+    d.moves.className = 'moves';
+    d.moves.setAttribute('tabindex', '0');
+    d.nav.className = 'controls';
+    for (const b of [d.newGame, d.online, d.back]) b.className = 'link-btn';
+    d.back.classList.add('hidden');
+    d.actions.className = 'side-links';
+    // The Analysis page's own panels, in its order (index.html #side-analysis): the variant and
+    // position pickers are the page's.
+    return [
+      el('div', { class: 'panel game-info' }, d.players, d.meta, d.bars, d.status, d.tl, d.note, d.tools),
+      d.engineSlot,
+      el('div', { class: 'panel moves-panel' }, d.moves, d.nav),
+      d.title, d.result, d.actions,
+    ];
   }
 
   /** Analysis: the start position (2 players), the mode (4 players), whose view (hidden information). */
   buildTools() {
     const d = this.dom, v = this.v, rec = this.rec;
     const rows = [];
-    if (this.rs.seats.length === 2) {
+    if (this.rs.seats.length === 2 && !this.analysis) {
       const root = el('div', { class: 'variant-selector vr-start' });
       startsFor(v).then((starts) => {
         if (starts.length > 1) new VariantPicker(root, { variants: starts, value: rec.start ? rec.start.name : 'Standard', onChange: (name) => {
@@ -531,7 +616,8 @@ class Table {
       const rec = analysisRecord(this.v, { start, mode });
       const all = store(ANALYSIS) || {};
       store(ANALYSIS, { ...all, [this.v.id]: rec });
-      this.page.mount(this.v, rec, { live: true });
+      if (this.host) this.page.hostAnalysis(this.v.id, this.host);
+      else this.page.mount(this.v, rec, { live: true });
     };
     if (!this.rec.turns.length) return go();
     confirmDialog('Clear the board?', { text: 'The moves on the board are cleared.', ok: 'Clear' }).then((ok) => { if (ok) go(); });
@@ -566,7 +652,7 @@ class Table {
     // A resignation or a flag at the end is not a position: play on from the last move.
     while (turns.length && turns[turns.length - 1].event) turns.pop();
     const rec = { ...analysisRecord(this.v, { start: this.rec.start, mode: this.rec.mode }),
-      names: this.rec.names.slice(), turns, date: this.rec.date || Date.now() };
+      names: this.rec.names.slice(), turns, date: this.rec.date || Date.now(), fromGame: true };
     store(ANALYSIS, { ...(store(ANALYSIS) || {}), [this.v.id]: rec });
     location.hash = `#/variants/${this.v.id}`;
   }
@@ -835,11 +921,22 @@ class Table {
       }
       return bar;
     }));
+    if (this.analysis) {
+      // As the standard analysis board: White · Black, the variant and start position, who moves.
+      const two = this.n === 2 && !(this.rs.hooks && (this.rs.hooks.hand || this.rs.hooks.spellbook));
+      d.players.classList.toggle('hidden', !two);
+      d.bars.classList.toggle('hidden', two);
+      d.plWhite.textContent = names[0];
+      d.plBlack.textContent = names[1] || '';
+      d.gmResult.textContent = this.over ? (this.committed.over.draw ? '½-½' : this.committed.over.winners && this.committed.over.winners.includes(0) ? '1-0' : '0-1') : '*';
+      d.meta.textContent = [this.v.meta.name, this.rec.start ? this.rec.start.name : 'Standard', this.v.meta.modes ? this.v.meta.modes.find((m) => m.id === this.rec.mode).name : null].filter(Boolean).join(' · ');
+    }
     // Status.
     let status = '';
     if (this.over) status = '';
     else if (viewing) status = `Turn ${this.viewAt} of ${this.positions.length - 1}`;
     else if (this.seat != null) status = `${names[this.seat]} to move`;
+    if (this.analysis && this.over) status = resultText(this.committed, names);
     d.status.textContent = status;
     d.tl.replaceChildren(...this.timelineLine(st, tlc, names, seats));
     d.status.style.color = !this.over && !viewing && this.seat != null && this.n > 2 ? seats[this.seat].color : '';

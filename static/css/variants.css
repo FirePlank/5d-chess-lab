@@ -14,8 +14,8 @@
 .vr-tagline { margin: 0; color: var(--text); }
 .vr-card { transition: border-color .15s, transform .15s; border: 1px solid var(--border); }
 .vr-card:hover { border-color: var(--border-strong); }
-.vr-card-actions { display: flex; gap: var(--s2); margin-top: auto; padding-top: var(--s2); }
-.vr-card-actions .btn { flex: 1; height: 36px; }
+.vr-card-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: auto; padding-top: var(--s2); min-width: 0; }
+.vr-card-actions .btn { flex: 1 1 auto; height: 36px; white-space: nowrap; }
 .vr-card-actions .vr-rules-btn { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; }
 /* The ? in its circle: its line box is centred, but the glyph renders a little high in it. */
 .vr-q, .vr-help { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid currentColor; font-size: 11.5px; font-weight: 700; line-height: 1; padding: 1.5px 0 0; box-sizing: border-box; }
@@ -289,4 +289,18 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
 .vr-engine { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
 .vr-engine:empty { display: none; }
 .vr-kairos-modal .seg { flex-wrap: wrap; }
-.vr-side > .variant-selector, .vr-side > .vr-ceval { margin-bottom: var(--s2, 8px); }
+.vr-analysis-side a.link-btn { text-decoration: none; }
+
+/* A rule variant on the Analysis page (#/analysis?rules=<id>): its board over the standard one,
+   its panels in #side-analysis in the standard panels' places (those rest meanwhile). */
+.vr-host-area { display: none; }
+.vr-host-side { display: contents; }
+#workspace.ruled .vr-host-area { display: block; position: absolute; inset: 0; z-index: 1; }
+#workspace.ruled .vr-host-area > .vr-area { position: absolute; inset: 0; }
+#workspace.ruled #board-area > :not(.vr-host-area),
+#workspace.ruled #eval-bar,
+#workspace.ruled #side-analysis > .game-info,
+#workspace.ruled #side-analysis > #engine-card,
+#workspace.ruled #side-analysis > .moves-panel,
+#workspace.ruled #side-analysis > .review-card,
+#workspace.ruled #side-analysis > .side-links { display: none !important; }

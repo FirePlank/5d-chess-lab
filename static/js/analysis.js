@@ -2,6 +2,7 @@
 // book and engine actions, the recorded eval graph and live engine analysis.
 import { Rules, parseInfo, threadsSupported } from './kairos.js';
 import { VariantPicker } from './variant-picker.js';
+import { loadAll } from './variants/registry.js';
 import { sounds } from './sound.js';
 import { moveText } from './notation.js';
 import { prefs } from './prefs.js';
@@ -115,6 +116,14 @@ export class Analysis {
     this.input.attach(this.source);
     this.castFromLink(params);
     this.engineFromLink(params);
+    if (params.get('rules')) {
+      this.enterRules(params.get('rules'));
+      return;
+    }
+    if (this.rulesId) {
+      this.leaveRules();
+      this.loadedKey = null;
+    }
     this.board.setOverlay({ readonly: false });
     this.applyFlip();
     if (params.get('online')) {
@@ -181,6 +190,7 @@ export class Analysis {
 
   deactivate() {
     this.active = false;
+    this.leaveRules();
     this.stopAutoplay();
     // A review needs every core: it stops when you leave (a kept one comes back with the game).
     this.cancelReview();
@@ -312,6 +322,77 @@ export class Analysis {
       variants: this.variants,
       onChange: (name) => this.pickVariant(name),
     });
+    // The rules: standard 5D, or a rule variant (Atomic, Duck, Hex...), whose board the variants
+    // page puts here (#/analysis?rules=<id>); its start positions then fill the position picker.
+    this.rulesList = [{ id: 'standard', name: 'Standard 5D' }];
+    this.rulesPicker = new VariantPicker($('#rules-selector'), {
+      variants: this.rulesList, flat: true, value: 'Standard 5D',
+      onChange: (name) => {
+        const r = this.rulesList.find((x) => x.name === name);
+        if (!r) return;
+        location.hash = r.id === 'standard' ? '#/analysis' : `#/analysis?rules=${r.id}`;
+      },
+    });
+    loadAll().then((all) => {
+      for (const v of all) if (!v.meta.format) this.rulesList.push({ id: v.id, name: v.meta.name });
+      this.rulesPicker.variants = this.rulesList;
+      this.rulesPicker.setValue(this.rulesName());
+    }).catch((e) => console.warn('rule variants:', e));
+  }
+
+  rulesName() {
+    const r = this.rulesList && this.rulesList.find((x) => x.id === (this.rulesId || 'standard'));
+    return r ? r.name : 'Standard 5D';
+  }
+
+  /** Show rule variant `id`'s analysis board here (variants/page.js draws it in the hosts). */
+  async enterRules(id) {
+    const variants = this.app.pages.variants;
+    if (this.rulesId !== id) {
+      this.leaveRules();
+      this.rulesId = id;
+      // The standard board's engine and arrows rest while the variant's runs.
+      this.engine.stop();
+      this.searching = null;
+      this.board.setOverlay({ best: [], pv: [] });
+      $('#workspace').classList.add('ruled');
+      $('#variant-selector').classList.add('hidden');
+      $('#rules-position-selector').classList.remove('hidden');
+      const v = await variants.hostAnalysis(id, { area: $('#vr-host-area'), side: $('#vr-host-side') });
+      if (this.rulesId !== id) return;
+      if (!v) { toast('That variant has no analysis board', { error: true }); location.replace('#/analysis'); return; }
+      this.rulesVariant = v;
+      this.renderRulesPositions();
+    }
+    if (this.rulesPicker) this.rulesPicker.setValue(this.rulesName());
+  }
+
+  /** The position picker of a rule variant: its start positions. */
+  async renderRulesPositions() {
+    const v = this.rulesVariant, variants = this.app.pages.variants;
+    const starts = v.ruleset.seats.length === 2 ? await variants.startsFor(v) : [{ name: 'Standard' }];
+    const game = variants.game;
+    const cur = game && game.rec.start ? game.rec.start.name : 'Standard';
+    new VariantPicker($('#rules-position-selector'), {
+      variants: starts.map((p) => ({ name: p.name })), value: cur,
+      onChange: (name) => {
+        const p = starts.find((x) => x.name === name);
+        variants.hostStart(p && p.name !== 'Standard' ? { name: p.name, text: p.position } : null);
+      },
+    });
+  }
+
+  /** Back to standard 5D (or off the page): the rule variant's board goes. */
+  leaveRules() {
+    if (!this.rulesId) return;
+    this.rulesId = null;
+    this.rulesVariant = null;
+    this.app.pages.variants.unhost();
+    $('#workspace').classList.remove('ruled');
+    $('#variant-selector').classList.remove('hidden');
+    $('#rules-position-selector').classList.add('hidden');
+    if (this.rulesPicker) this.rulesPicker.setValue('Standard 5D');
+    this.app.board.resize();
   }
 
   /** Start a new board of variant `name`. */
@@ -706,6 +787,8 @@ export class Analysis {
    * it afresh from depth 1 (a Lines change) instead of resuming the engine's last search of it.
    */
   restartEngine({ restart = false } = {}) {
+    // A rule variant's board is shown: its own engine runs (variants/kairos-play.js).
+    if (this.rulesId) return;
     // Off the Analysis page nothing searches for it (a setting changed, a game loaded from another
     // page): activate points the engine at the position again. The engine is another page's now,
     // so it is left alone.
@@ -1704,7 +1787,7 @@ export class Analysis {
     // Ctrl+C (with no text selected) copies the position and moves as a 5DUCI line.
     const typing = (e) => e.target.closest && e.target.closest('input, textarea, select, dialog');
     document.addEventListener('paste', (e) => {
-      if (this.app.route !== 'analysis' || typing(e) || document.querySelector('dialog[open]')) return;
+      if (this.app.route !== 'analysis' || this.rulesId || typing(e) || document.querySelector('dialog[open]')) return;
       const text = (e.clipboardData && e.clipboardData.getData('text')) || '';
       if (!text.trim()) return;
       e.preventDefault();
@@ -1718,7 +1801,7 @@ export class Analysis {
       }
     });
     document.addEventListener('copy', (e) => {
-      if (this.app.route !== 'analysis' || typing(e) || String(getSelection()).length) return;
+      if (this.app.route !== 'analysis' || this.rulesId || typing(e) || String(getSelection()).length) return;
       try {
         // Up to the position shown (not the rest of the line).
         const pos = this.rules.call({ cmd: 'view', node: this.cur, draft: [] }).view.position;

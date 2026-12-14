@@ -262,6 +262,7 @@
       </div>
     </section>
     <div class="board-area" id="board-area">
+      <div class="vr-host-area" id="vr-host-area"></div>
       <canvas id="board" tabindex="0" aria-label="Multiverse board"></canvas>
       <div class="board-tools" role="toolbar" aria-label="View">
         <button class="tool" id="tool-fit" title="Fit all boards (0)" aria-label="Fit all boards"><svg><use href="#i-fit"/></svg></button>
@@ -295,10 +296,19 @@
     <aside class="side" id="side">
       <!-- Analysis -->
       <div class="side-view" id="side-analysis">
-        <div class="panel variant-setup">
-          <span class="model-label">Variant</span>
-          <div class="variant-selector" id="variant-selector"></div>
+        <div class="panel variant-setup setup-pair">
+          <div class="setup-col">
+            <span class="model-label">Variant</span>
+            <div class="variant-selector" id="rules-selector"></div>
+          </div>
+          <div class="setup-col">
+            <span class="model-label">Position</span>
+            <div class="variant-selector" id="variant-selector"></div>
+            <div class="variant-selector hidden" id="rules-position-selector"></div>
+          </div>
         </div>
+        <!-- A rule variant's board (variants/page.js, hosted here): its panels in this order. -->
+        <div class="vr-host-side" id="vr-host-side"></div>
 
         <div class="panel game-info">
           <div class="players">
