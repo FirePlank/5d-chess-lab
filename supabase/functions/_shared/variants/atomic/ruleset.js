@@ -118,7 +118,7 @@ export const atomic = {
   stalemate: 'draw',
   branchSparesKings: true,
   branchSparesFrom: '2026-12-13T20:45:00Z',
-  branchSparesTo: '2026-12-14T21:30:00Z',
+  branchSparesTo: '2026-12-14T21:00:00Z',
   youngSparesKings: true,
   youngSparesFrom: '2026-12-14T17:00:00Z',
   youngSparesTo: '2026-12-14T17:40:00Z',
