@@ -292,7 +292,7 @@ export class PlayerPage {
       el('td', {}, rating),
       el('td', { text: g.ending || ENDINGS[g.termination] || g.termination }),
       el('td', { class: 'num', text: String(g.moves) }),
-      el('td', { text: g.variant.replace(/^Standard - /, '') }),
+      el('td', { text: (g.variant || '').replace(/^Standard - /, '') }),
       el('td', { title: tcText(tc), text: tcLabel(tc) }));
   }
 }
@@ -318,7 +318,8 @@ async function variantGames(user, opts) {
       level: others.find((o) => o.level != null)?.level ?? null,
       opponent: others.length > 1 ? others.map((o) => o.name).join(', ') : first.name, opponent_id: others.length > 1 ? null : first.user,
       others: others.filter((o) => o.level == null).map((o) => ({ opponent: o.name, opponent_id: o.user })),
-      ending: endingText(r.result), moves: r.boards ? '' : r.ply, // Bughouse: the room's boards have the actions variant: v ? v.meta.name : r.variant, ...rowTc(r),
+      // Bughouse: the actions are on the room's boards, not the room.
+      ending: endingText(r.result), moves: r.boards ? '' : r.ply, variant: v ? v.meta.name : r.variant, ...rowTc(r),
     };
   });
 }
