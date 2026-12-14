@@ -603,6 +603,7 @@ class Table {
   /** Analysis: show node `id` (its line becomes the record's turns) and play on from it. */
   gotoNode(id) {
     const path = this.lineTo(id);
+    const forward = path.length > this.rec.turns.length;
     let pos;
     try { pos = path.map((c) => this.posOf(c)); } catch (e) {
       console.error(e);
@@ -618,6 +619,18 @@ class Table {
     this.board.setState(this.cur);
     this.saveCurrent();
     this.render();
+    if (forward) this.stepSound(this.tree[id].turn, this.posOf(this.tree[id].parent), this.posOf(id));
+  }
+
+  /**
+   * Stepping forward to a turn sounds as the standard boards' (a move, a capture, castling), for
+   * replays and online games too; a resignation or a hidden turn makes none.
+   */
+  stepSound(t, before, after) {
+    if (!t || t.event || (this.hidden && !this.over && !this.revealed)) return;
+    let text = '';
+    try { text = R.turnText(before, t, after); } catch { /* the move's sound */ }
+    sounds.action(text, { check: false });
   }
 
   /** Analysis: the turn just committed, as a child of the node it was played from (or that child). */
@@ -1195,10 +1208,14 @@ class Table {
       else { const path = this.lineTo(this.node); c = i <= 0 ? 0 : path[Math.min(i, path.length) - 1]; }
       if (c !== this.node) { this.gotoNode(c); return; }
     }
-    this.viewAt = i == null || i >= this.positions.length - 1 ? null : Math.max(0, i);
+    const last = this.positions.length - 1;
+    const was = this.viewAt == null ? last : this.viewAt;
+    this.viewAt = i == null || i >= last ? null : Math.max(0, i);
+    const now = this.viewAt == null ? last : this.viewAt;
     this.selected = null;
     this.board.setState(this.shown);
     this.render();
+    if (now > was) this.stepSound(this.rec.turns[now - 1], this.positions[now - 1], this.positions[now]);
   }
   step(d) {
     const last = this.positions.length - 1;
