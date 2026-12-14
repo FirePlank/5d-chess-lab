@@ -5,12 +5,12 @@ import * as R from './core/rules.js';
 import { loadVariant } from './registry.js';
 import { pgnParts, readPgnMoves, uciParts, readUciMoves, textVariant } from './notation.js';
 import { withPosition } from './core/positions.js';
-import { Rules } from '../kairos.js';
 
 /** The site's start positions (from the Kairos rules), loaded once: [{name, position}]. */
 let positionsP = null;
 function startPositions() {
-  positionsP ||= Rules.create().then((r) => r.call({ cmd: 'variants' }).variants).catch((e) => { console.warn('start positions:', e); return []; });
+  // The Kairos rules load here, on first use: this module also runs where they can't (node tests).
+  positionsP ||= import('../kairos.js').then(({ Rules }) => Rules.create()).then((r) => r.call({ cmd: 'variants' }).variants).catch((e) => { console.warn('start positions:', e); return []; });
   return positionsP;
 }
 
