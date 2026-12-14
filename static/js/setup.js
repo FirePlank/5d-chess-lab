@@ -13,6 +13,7 @@ import { setGameView } from './prefs.js';
 import { nativePlay, setNativePlay } from './external-engine.js';
 import { loadAll } from './variants/registry.js';
 import { withPosition } from './variants/core/positions.js';
+import { enginePlays } from './variants/engine.js';
 import { $, $$, el, store, toast } from './util.js';
 
 /** The variants rated games are played in (the server's private.rated_variant). */
@@ -81,10 +82,15 @@ export class GameSetup {
     if (this.custom && list === this.variants) this.picker.setCustom('__custom', 'Custom position');
   }
 
+  /** The rule variants offered in this mode: all online and with a friend, those Kairos plays against it. */
+  rulesOffered() {
+    if (this.mode === 'computer') return this.rulesList.filter((v) => enginePlays(v.id, v.ruleset) && !v.meta.roles && !v.meta.room);
+    return this.mode === 'online' || this.mode === 'friend' ? this.rulesList : [];
+  }
+
   /** The rule variant chosen ({ruleset, meta, ...} from the registry), or null for standard 5D. */
   ruleVariant() {
-    if (this.mode !== 'online' && this.mode !== 'friend') return null;
-    return this.rulesList.find((v) => v.id === this.o.rules) || null;
+    return this.rulesOffered().find((v) => v.id === this.o.rules) || null;
   }
 
   /**
@@ -101,9 +107,10 @@ export class GameSetup {
     else if (was === 'four' || was === 'standard') Object.assign(this.o, { ...(this.o.stdClock || {}) });
   }
 
-  /** The Rules choice (online games and friends): standard 5D or a rule variant, as chips. */
+  /** The Rules choice: standard 5D or a rule variant (against Kairos, one it plays), as chips. */
   renderRules() {
-    const show = (this.mode === 'online' || this.mode === 'friend') && this.rulesList.length > 0;
+    const offered = this.rulesOffered();
+    const show = offered.length > 0;
     $('#setup-rules-row').classList.toggle('hidden', !show);
     const rv = this.ruleVariant();
     const chip = (id, name, title) => el('button', {
@@ -112,7 +119,7 @@ export class GameSetup {
       onclick: () => { this.pickRules(id); this.syncSliders(); this.save(); },
     }, name);
     if (show) $('#setup-rules').replaceChildren(chip('standard', 'Standard', 'The normal rules of 5D chess'),
-      ...this.rulesList.map((v) => chip(v.id, v.meta.name.replace(/ 5D$/, ''), v.meta.tagline)));
+      ...offered.map((v) => chip(v.id, v.meta.name.replace(/ 5D$/, ''), v.meta.tagline)));
     // The start positions: every one for standard 5D, those the rule variant can be played from.
     // (Hand and Brain: Kairos plays it too, from the positions whose timelines it numbers alike: odd ones.)
     const list = !rv ? this.variants : rv.ruleset.seats.length === 2 ? this.variants.filter((p) => p.name === 'Standard'
@@ -179,6 +186,8 @@ export class GameSetup {
     this.renderNative();
     const computer = this.mode === 'computer';
     $$('.setup-computer').forEach((n) => n.classList.toggle('hidden', !computer));
+    // A rule variant against Kairos: its strength only (no opening book; the browser's engine plays it).
+    $('#setup-book').closest('.toggle-pair').classList.toggle('hidden', !computer || !!this.ruleVariant());
     $$('.setup-human').forEach((n) => n.classList.toggle('hidden', computer));
     const why = this.unratedReason();
     $('#setup-rated').disabled = !!why;
@@ -248,7 +257,21 @@ export class GameSetup {
         const sp = (n === 2 || rv.meta.roles || rv.meta.room) && this.variants.find((p) => p.name === this.variant());
         const start = sp && sp.name !== 'Standard' ? { name: sp.name, text: sp.position } : undefined;
         const tc = this.timeControl();
-        r = await edge('variant_create', { variant: rv.id, mode: rv.meta.modes ? this.o.vmode : undefined, base_ms: tc.base_ms, inc_ms: tc.base_ms ? tc.inc_ms : 0, delay_ms: tc.base_ms ? tc.delay_ms : 0, private: this.mode === 'friend', seat, start });
+        // Against Kairos: a public game on the server, Kairos's seat played from this page
+        // (variants/online.js); where the server can't be reached, a game on this page only.
+        const kairos = this.mode === 'computer' ? { level: this.o.level } : undefined;
+        try {
+          r = await edge('variant_create', { variant: rv.id, mode: rv.meta.modes ? this.o.vmode : undefined, base_ms: tc.base_ms, inc_ms: tc.base_ms ? tc.inc_ms : 0, delay_ms: tc.base_ms ? tc.delay_ms : 0, private: this.mode === 'friend', seat, start, kairos });
+        } catch (e) {
+          if (!kairos || !e.network) throw e;
+          toast('Online play is not reachable: playing on this page only');
+          store('variantCurrent', { variant: rv.id, mode: 'ffa', start: start || null, names: rv.ruleset.seats.map((_, i) => (i === seat ? 'You' : `Kairos · Level ${kairos.level}`)),
+            tc: null, turns: [], clocks: null, date: Date.now(), engine: { seat: 1 - seat, level: kairos.level }, follow: false });
+          this.dialog.close();
+          location.hash = '#/variants/local';
+          return;
+        }
+        if (kairos) { this.dialog.close(); location.hash = `#/variants/online/${r.id}`; return; }
         store('variantMyRoom', r.id);
         this.dialog.close();
         if (n === 2 && this.mode === 'online') {

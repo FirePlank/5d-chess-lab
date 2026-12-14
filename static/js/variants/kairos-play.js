@@ -1,15 +1,14 @@
-// Kairos on the variants page, for the rule variants it plays (Atomic 5D, Duck 5D, Hex 5D):
-//  - "Play Kairos" from a variant's card: a game against the engine at a level (1 to 8), from
-//    any start position, kept and saved like any game on this page;
+// Kairos for the rule variants it plays (Atomic 5D, Duck 5D, Hex 5D):
+//  - "Play Kairos" on a variant's card: the site's game dialog (setup.js), against Kairos;
+//  - its seat in a game against it (played from its creator's page);
 //  - the analysis board's engine: its evaluation, best turn and line, and a button to play it.
 // The engine's turn comes back as step records and is played with the variant core (findMove,
 // place), so the core keeps the rules (variants/engine.js).
 
 import * as R from './core/rules.js';
-import { enginePlays, engineState, LEVELS } from './engine.js';
+import { enginePlays, engineState } from './engine.js';
 import { $, el, toast, store, fmtScore, fmtNodes } from '../util.js';
 import { threadsSupported } from '../kairos.js';
-import { edge, rpc, sb } from '../net.js';
 
 /** Thinking time per level (ms): the engine's own level weakens it further (noise, depth). */
 const LEVEL_MS = [0, 300, 400, 600, 800, 1200, 1800, 2500, 4000];
@@ -20,66 +19,12 @@ const MAX_DEPTH = 64;
 const MAX_LINES = 5;
 const ANALYSIS_MS = 30_000;
 const DEEPER_MS = 300_000;
-const SIDES = [['w', 'White'], ['b', 'Black'], ['r', 'Random']];
 
-/** The "Play Kairos" button of a variant's card (null if Kairos does not play it). */
-export function kairosButton(page, v, startsFor) {
+/** The "Play Kairos" button of a variant's card (null if Kairos does not play it): the site's game dialog, against Kairos. */
+export function kairosButton(page, v) {
   if (!enginePlays(v.id, v.ruleset)) return null;
   return el('button', { class: 'btn', type: 'button', text: 'Play Kairos', title: 'A game against the engine, at the level you choose',
-    onclick: () => openVsKairos(page, v, startsFor) });
-}
-
-/** The vs-Kairos dialog: level, side, start position; then the game. */
-export async function openVsKairos(page, v, startsFor) {
-  const starts = startsFor ? await startsFor(v) : [];
-  let level = Number(localStorage.getItem('variantKairosLevel')) || 4;
-  let side = localStorage.getItem('variantKairosSide') || 'w';
-  // Turn Zero by default, as standard 5D, where the variant can start from it.
-  let start = starts.some((s) => s.name === 'Standard - Turn Zero') ? 'Standard - Turn Zero' : 'Standard';
-  const seg = (items, cur, set) => {
-    const box = el('div', { class: 'seg' });
-    const draw = () => box.replaceChildren(...items.map(([val, text]) => el('button', { type: 'button', class: val === cur() ? 'on' : '', text, onclick: () => { set(val); draw(); } })));
-    draw();
-    return box;
-  };
-  const startSel = starts.length > 1 ? el('select', { class: 'vr-select', onchange: (e) => { start = e.target.value; } },
-    starts.map((s) => el('option', { value: s.name, text: s.name, selected: s.name === start }))) : null;
-  const dlg = el('dialog', { class: 'modal vr-kairos-modal' },
-    el('form', { method: 'dialog', class: 'modal-body' },
-      el('h2', { text: `Play Kairos · ${v.meta.name}` }),
-      el('div', { class: 'vr-field' }, el('span', { class: 'vr-label', text: 'Level' }), seg(LEVELS.map((n) => [n, String(n)]), () => level, (x) => { level = x; })),
-      el('div', { class: 'vr-field' }, el('span', { class: 'vr-label', text: 'You play' }), seg(SIDES, () => side, (x) => { side = x; })),
-      startSel ? el('div', { class: 'vr-field' }, el('span', { class: 'vr-label', text: 'Start position' }), startSel) : null,
-      el('div', { class: 'modal-actions' },
-        el('button', { class: 'btn', value: 'cancel', type: 'submit', text: 'Cancel' }),
-        el('button', { class: 'btn primary', value: 'ok', type: 'submit', text: 'Play' }))));
-  document.body.append(dlg);
-  dlg.addEventListener('close', async () => {
-    dlg.remove();
-    if (dlg.returnValue !== 'ok') return;
-    localStorage.setItem('variantKairosLevel', String(level));
-    localStorage.setItem('variantKairosSide', side);
-    const you = side === 'r' ? (Math.random() < 0.5 ? 0 : 1) : side === 'w' ? 0 : 1;
-    const p = starts.find((s) => s.name === start);
-    const startRec = p && p.name !== 'Standard' ? { name: p.name, text: p.position } : null;
-    if (sb()) {
-      // The game on the server, as standard games against Kairos: listed with the games being
-      // played and watchable (variants/online.js plays it, Kairos's seat from this page). Only
-      // when the server can't be reached is it played on this page.
-      try {
-        const r = await edge('variant_create', { variant: v.id, seat: you, kairos: { level }, ...(startRec ? { start: startRec } : {}) });
-        if (r && r.id && r.kairos) { location.hash = `#/variants/online/${r.id}`; return; }
-        if (r && r.id) rpc('variant_leave', { p_id: r.id }).catch(() => {}); // a server without these games: an open room
-      } catch (e) {
-        toast(`${e.network ? 'Online play is not reachable' : e.message}: playing on this page only`, { error: !e.network });
-      }
-    }
-    const names = v.ruleset.seats.map((s, i) => (i === you ? 'You' : `Kairos · Level ${level}`));
-    const rec = { variant: v.id, mode: 'ffa', start: startRec,
-      names, tc: null, turns: [], clocks: null, date: Date.now(), engine: { seat: 1 - you, level }, follow: false };
-    page.mount(v, rec, { live: true });
-  });
-  dlg.showModal();
+    onclick: () => page.playOnline(v, 'computer') });
 }
 
 /**
@@ -163,86 +108,45 @@ export class TableEngine {
 
   // ---- analysis: the standard engine card
 
+  /**
+   * The Analysis page's own engine card (#engine-card: analysis.js binds its toggle, settings and
+   * "+", and hands them to this board while it is shown), moved into this board's panel.
+   */
   buildAnalysis() {
     const t = this.t;
-    const d = this.dom = {};
-    const icon = (name) => el('svg', { html: `<use href="#${name}"/>` });
-    d.progress = el('div');
-    d.toggle = el('input', { type: 'checkbox', 'aria-label': 'Engine analysis' });
-    d.eval = el('div', { class: 'ceval-eval', text: '-' });
-    d.where = el('span');
-    d.tech = el('i', { class: 'engine-tech hidden', text: 'Native' });
-    d.stats = el('div', { class: 'ceval-stats', text: 'Off' });
-    d.deeper = el('button', { class: 'icon-btn sm', type: 'button', title: `Go deeper: search this position to depth ${MAX_DEPTH}`, 'aria-label': 'Go deeper' });
-    d.deeper.innerHTML = '<svg><use href="#i-plus"/></svg>';
-    d.gear = el('button', { class: 'icon-btn sm', type: 'button', title: 'Engine settings', 'aria-label': 'Engine settings', 'aria-expanded': 'false' });
-    d.gear.innerHTML = '<svg><use href="#i-gear"/></svg>';
-    const range = (min, max) => el('input', { type: 'range', min: String(min), max: String(max), step: '1' });
-    d.depth = range(1, MAX_DEPTH); d.depthV = el('output');
-    d.lines = range(1, MAX_LINES); d.linesV = el('output');
-    d.threads = range(1, 16); d.threadsV = el('output');
-    d.hash = el('select');
-    d.note = el('p', { class: 'setting-note' });
-    d.settings = el('div', { class: 'ceval-settings hidden' },
-      el('label', { class: 'setting' }, el('span', { text: 'Depth' }), d.depth, d.depthV),
-      el('label', { class: 'setting' }, el('span', { text: 'Lines' }), d.lines, d.linesV),
-      el('label', { class: 'setting' }, el('span', { text: 'Threads' }), d.threads, d.threadsV),
-      el('label', { class: 'setting' }, el('span', { text: 'Memory' }), d.hash),
-      d.note);
-    d.linesBox = el('div', { class: 'ceval-lines' });
-    d.card = el('div', { class: 'panel ceval vr-ceval' },
-      el('div', { class: 'ceval-progress' }, d.progress),
-      el('div', { class: 'ceval-head' },
-        el('label', { class: 'switch', title: 'Engine analysis (E)' }, d.toggle, el('span')),
-        d.eval,
-        el('div', { class: 'ceval-info' }, el('div', { class: 'ceval-name' }, el('b', { text: 'Kairos' }), ' ', d.tech, ' ', d.where), d.stats),
-        d.deeper, d.gear),
-      d.settings, d.linesBox);
-    void icon;
-    if (t.dom.engineSlot) t.dom.engineSlot.replaceWith(d.card);
-    else t.dom.title.closest('aside').prepend(d.card);
-    this.expanded = new Set(store('expandedLines') || []);
-    // Settings: the standard analysis board's (store 'engineSettings', 'engine').
-    const s = store('engineSettings') || {};
-    this.depth = Math.max(1, Math.min(MAX_DEPTH, +s.depth || 15));
-    this.lines = Math.max(1, Math.min(MAX_LINES, +s.lines || 1));
-    this.on = this.plays && !!store('engine');
-    d.toggle.checked = this.on;
+    const card = t.host && t.host.engineCard;
+    if (!card) { this.plays = false; return; }
+    // Found in the card: it is out of the document while the board is rebuilt.
+    const q = (id) => card.querySelector('#' + id);
+    const d = this.dom = {
+      card, toggle: q('engine-toggle'), eval: q('engine-eval'), where: q('engine-where'), tech: q('engine-tech'),
+      stats: q('engine-stats'), deeper: q('engine-deeper'), linesBox: q('engine-lines'), progress: q('engine-progress'),
+    };
+    t.dom.engineSlot.replaceWith(card);
+    q('engine-name').textContent = 'Kairos';
+    q('engine-name').parentElement.title = '';
     d.toggle.disabled = !this.plays;
-    d.depth.value = String(this.depth);
-    d.lines.value = String(this.lines);
-    const cores = navigator.hardwareConcurrency || 2;
-    d.threads.max = String(threadsSupported ? Math.max(1, Math.min(16, cores)) : 1);
-    d.threads.value = String(this.engine ? this.engine.threads : 1);
-    const sizes = [16, 32, 64, 128, 256, 512];
-    d.hash.replaceChildren(...sizes.map((mb) => el('option', { value: String(mb), text: `${mb} MB` })));
-    d.hash.value = String(this.engine && sizes.includes(this.engine.hashMb) ? this.engine.hashMb : 64);
-    const show = () => {
-      d.depthV.textContent = d.depth.value;
-      d.linesV.textContent = d.lines.value;
-      d.threadsV.textContent = d.threads.value;
-      d.note.textContent = threadsSupported ? '' : 'This page is not cross-origin isolated, so the engine runs on one thread.';
-    };
-    show();
-    const apply = () => {
-      const v = { threads: +d.threads.value, hashMb: +d.hash.value, depth: +d.depth.value, lines: +d.lines.value };
-      store('engineSettings', v);
-      this.depth = v.depth;
-      this.lines = v.lines;
-      if (this.engine) this.engine.configure({ threads: v.threads, hashMb: v.hashMb });
-      this.restart();
-    };
-    for (const x of [d.depth, d.lines, d.threads]) { x.oninput = show; x.onchange = apply; }
-    d.hash.onchange = apply;
-    d.gear.onclick = () => d.gear.setAttribute('aria-expanded', String(d.settings.classList.toggle('hidden') === false));
-    d.toggle.onchange = () => { this.on = d.toggle.checked; store('engine', this.on); this.restart(); };
-    d.deeper.onclick = () => { this.deeperKey = this.posKey(); this.restart(); };
+    this.expanded = new Set(store('expandedLines') || []);
+    this.readSettings();
+    this.on = this.plays && !!store('engine');
     if (this.engine) {
       // A desktop engine coming or going changes where the next search runs.
       this.off = this.engine.on((m) => { if (m.type === 'switch' || m.type === 'status') { this.renderEngine(); if (this.on) this.restart(); } });
     }
     this.renderEngine();
   }
+
+  /** The depth and lines of the engine settings (the standard board's, store 'engineSettings'). */
+  readSettings() {
+    const s = store('engineSettings') || {};
+    this.depth = Math.max(1, Math.min(MAX_DEPTH, +s.depth || 15));
+    this.lines = Math.max(1, Math.min(MAX_LINES, +s.lines || 1));
+  }
+
+  /** The card's controls, from analysis.js: the settings changed, the switch (E), "+". */
+  settingsChanged() { this.readSettings(); this.restart(); }
+  setOn(on) { this.on = on && this.plays; store('engine', on); this.restart(); }
+  goDeeper() { this.deeperKey = this.posKey(); this.restart(); }
 
   /** The position analysed: the one shown (stepping back), or the last. */
   shownPos() { const t = this.t; return t.viewAt != null ? t.positions[t.viewAt] : t.committed; }
@@ -296,7 +200,7 @@ export class TableEngine {
 
   renderEngine() {
     const d = this.dom;
-    if (!d) return;
+    if (!d || this.stopped) return;
     const t = this.t, st = this.shownPos(), info = this.info;
     // As the standard card: "Kairos [NATIVE]" when the desktop app searches this variant.
     const ext = this.engine && this.engine.external && this.engine.external.playsVariant && this.engine.external.playsVariant(t.v.id) ? this.engine.external : null;
@@ -322,7 +226,6 @@ export class TableEngine {
     }
     d.progress.style.width = this.on && info ? `${Math.min(100, (info.depth / this.targetDepth()) * 100)}%` : '0%';
     d.deeper.classList.toggle('hidden', !this.on || !this.plays || this.targetDepth() >= MAX_DEPTH);
-    d.gear.classList.toggle('hidden', !this.plays);
     // Lines (MultiPV): each with its score and its turns, clickable.
     const base = this.runSt || st;
     if (this.on && lines.length) {
