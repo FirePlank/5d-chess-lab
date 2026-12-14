@@ -598,7 +598,24 @@ class Table {
     this.clockBase = this.rec.clocks ? this.rec.clocks.slice() : null;
     if (this.rec.follow && this.seat != null) this.board && this.board.setRotation(seatRot(this.n, this.seat));
     else if (this.board && !this.rotTouched) this.board.setRotation(0);
-    if (sound) sounds.play(this.over ? 'end' : 'move');
+    if (sound) sounds.play(this.over ? 'end' : this.lastTurnCaptured() ? 'capture' : 'move');
+  }
+
+  /** Whether the turn just committed captured (its sound, as the standard game's: Kairos's and online turns too). */
+  lastTurnCaptured() {
+    const t = this.rec.turns[this.rec.turns.length - 1], before = this.positions[this.positions.length - 2];
+    if (!t || !t.moves || !before) return false;
+    try {
+      let st = before;
+      for (const r of t.moves) {
+        if (r.length === 4) { st = R.place(st, r) || st; continue; } // a placement (the duck)
+        const m = R.findMove(st, t.seat, r.slice(0, 4), r.slice(4, 8));
+        if (!m) continue; // a drop or a spell: no capture to hear
+        if (m.cap) return true;
+        st = R.applyMove(st, m);
+      }
+    } catch { /* no sound to choose */ }
+    return false;
   }
 
   // ---- the page
