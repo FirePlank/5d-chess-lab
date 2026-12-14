@@ -5,20 +5,19 @@ import * as R from './core/rules.js';
 import { VariantBoard } from './board.js';
 import { VARIANTS, loadAll, loadVariant } from './registry.js';
 import { OnlineVariants } from './online.js';
-import { kairosButton, TableEngine } from './kairos-play.js';
+import { kairosButton, openVsKairos, TableEngine } from './kairos-play.js';
+import { gameRecord, migrateSaved } from './records.js';
+import { getGame, saveGame, putGame } from '../history.js';
 import { variantPreview } from './previews.js';
 import { enginePlays } from './engine.js';
 import { withPosition } from './core/positions.js';
 import { Rules } from '../kairos.js';
-import { VariantPicker } from '../variant-picker.js';
 import { sounds } from '../sound.js';
 import { prefs, togglePerspective, boardViewTitle } from '../prefs.js';
 import { $, el, toast, store, confirmDialog, fmtClock, svg } from '../util.js';
 
-const CURRENT = 'variantCurrent';
+const CURRENT = 'variantCurrent'; // the game played on this page (#/variants/local)
 const ANALYSIS = 'variantAnalysis'; // the analysis board of each variant, {id: record}
-const SAVED = 'variantGames';
-const MAX_SAVED = 60;
 
 const seatRot = (n, s) => Math.round((s * 4) / n) % 4;
 const RULES_SEEN = 'variantRulesSeen';
@@ -127,7 +126,7 @@ export class VariantsPage {
     this.game = null;
     this.keys = (e) => this.key(e);
     // Online play (rooms, the lobby, games against other players): online.js.
-    this.onlinePlay = new OnlineVariants(this, { Table, toast, resultText, fmtClock, seatRot, SAVED, MAX_SAVED, VariantPicker, startPositions: startsFor });
+    this.onlinePlay = new OnlineVariants(this, { Table, toast, resultText, fmtClock, seatRot });
   }
 
   async activate(params) {
@@ -136,7 +135,9 @@ export class VariantsPage {
     const saved = params.get('saved');
     const online = params.get('online');
     if (online) return this.onlinePlay.openOnline(online);
-    if (saved != null) return this.openSaved(Number(saved));
+    // The games kept here before they joined Your games: there now.
+    if (saved != null) { await migrateSaved(); location.replace('#/games'); return; }
+    if (id === 'local') return this.openLocal();
     if (id) return this.openGame(id);
     return this.showList();
   }
@@ -155,7 +156,6 @@ export class VariantsPage {
     const all = await loadAll();
     this.all = all;
     this.liveBadges = new Map();
-    const saved = store(SAVED) || [];
     this.filter = sessionStorage.getItem(FILTER) || 'All';
     this.search = '';
     // The filters: every tag that more than one variant has (2 players, 4 players, Teams, Kairos...).
@@ -183,18 +183,7 @@ export class VariantsPage {
       el('div', { class: 'vr-toolbar' }, this.chips, search),
       this.catalog,
       this.onlinePlay.lobbySection(all),
-      el('section', { class: 'vr-saved panel' },
-        el('h2', { text: 'Your variant games' }),
-        saved.length ? el('div', { class: 'vr-saved-rows' }, saved.slice().reverse().map((g, ri) => {
-          const i = saved.length - 1 - ri;
-          const v = all.find((x) => x.id === g.variant);
-          return el('a', { class: 'vr-saved-row', href: `#/variants/saved/${i}` },
-            el('span', { class: 'vr-saved-name', text: v ? v.meta.name : g.variant }),
-            el('span', { text: g.mode === 'teams' ? 'Teams' : '' }),
-            el('span', { class: 'vr-saved-res', text: g.result || 'Unfinished' }),
-            el('span', { class: 'muted', text: `${g.turns.length} turn${g.turns.length === 1 ? '' : 's'} · ${new Date(g.date).toLocaleDateString()}` }));
-        })) : el('p', { class: 'muted', text: 'Games you finish here are kept in this browser.' })),
-      el('p', { class: 'muted vr-more', html: null }, 'More ideas and how variants are classified: ', el('a', { href: 'https://github.com/FirePlank/5d-chess-lab/blob/main/docs/design/variant_catalog.md', target: '_blank', rel: 'noopener', text: 'the variant catalogue' }), '.')));
+      el('p', { class: 'muted vr-more' }, 'Your variant games are in ', el('a', { href: '#/games', text: 'Your games' }), ', with the others. More ideas and how variants are classified: ', el('a', { href: 'https://github.com/FirePlank/5d-chess-lab/blob/main/docs/design/variant_catalog.md', target: '_blank', rel: 'noopener', text: 'the variant catalogue' }), '.')));
     this.drawCatalog();
   }
 
@@ -328,15 +317,21 @@ export class VariantsPage {
 
   /**
    * The analysis board of rule variant `id` inside the Analysis page (analysis.js), which gives
-   * `host`: {area, side} for the board and the side panels. Resolves to the variant, or null.
+   * `host`: {area, side} for the board and the side panels, and `sync(table)`, called after each
+   * render (the page's own controls: Continue from here, Save...). `game`: a game of Your games
+   * to open (history.js id). Resolves to the variant, or null.
    */
-  async hostAnalysis(id, host) {
+  async hostAnalysis(id, host, { game = null, record = null } = {}) {
     const v = await loadVariant(id);
     if (!v || v.meta.format) return null;
+    const saved = game != null ? await getGame(game).catch(() => null) : null;
+    if (game != null && !(saved && saved.rules === id && saved.record)) toast('That game is no longer in Your games', { error: true });
     if (this.game) this.game.stop();
     this.hosting = host;
     if (!this.hostKeys) document.addEventListener('keydown', (this.hostKeys = this.keys), true);
-    let rec = (store(ANALYSIS) || {})[id];
+    let linked = null;
+    if (record) try { linked = recordAnalysis(v, await withStart(v, recordFromText(record))); } catch (e) { toast(e.message, { error: true }); }
+    let rec = linked || (saved && saved.rules === id && saved.record ? analysisFrom(v, saved.record, saved.id) : (store(ANALYSIS) || {})[id]);
     // A new board (or an empty one left from before Turn Zero was the default) starts at Turn Zero.
     if (!rec || (!rec.turns.length && !rec.start && !(rec.tree && rec.tree.length > 1))) rec = analysisRecord(v, { start: await defaultStart(v) });
     // The analysis board plays by today's rules: a board left from before a rule changed moves
@@ -376,12 +371,12 @@ export class VariantsPage {
     if (this.hosting && this.game) this.game.resetAnalysis({ start });
   }
 
-  async openSaved(i) {
-    const g = (store(SAVED) || [])[i];
-    if (!g) { location.hash = '#/variants'; return; }
-    const v = await loadVariant(g.variant);
-    if (!v) { location.hash = '#/variants'; return; }
-    this.mount(v, g, { live: false });
+  /** #/variants/local: the game being played on this page (Continue from here against Kairos). */
+  async openLocal() {
+    const rec = store(CURRENT);
+    const v = rec && await loadVariant(rec.variant);
+    if (!v) { location.replace('#/variants'); return; }
+    this.mount(v, rec, { live: true });
   }
 
   mount(v, rec, { live }) {
@@ -402,6 +397,43 @@ export class VariantsPage {
 function analysisRecord(v, { start = null, mode = null } = {}) {
   return { variant: v.id, analysis: true, mode: mode || (v.meta.modes ? v.meta.modes[0].id : 'ffa'), start,
     names: v.ruleset.seats.map((s) => s.name), tc: null, turns: [], clocks: null, date: Date.now() };
+}
+
+/** A record pasted or linked (Export's JSON, or a line of Your games' export): {variant, turns, ...}. */
+export function recordFromText(text) {
+  let o;
+  try { o = JSON.parse(String(text).trim()); } catch { throw new Error('Paste a rule variant record (JSON), as Export gives it'); }
+  const r = o && typeof o === 'object' ? o.record || o : null;
+  const variant = r && (r.variant || o.rules);
+  if (typeof variant !== 'string' || !Array.isArray(r.turns)) throw new Error('That is not a rule variant record');
+  return { ...r, variant };
+}
+
+/** Record `r` with its start position whole (a link names it only: one of the variant's start positions). */
+async function withStart(v, r) {
+  if (typeof r.start !== 'string') return r;
+  const p = (await startsFor(v)).find((x) => x.name === r.start);
+  if (!p && r.start !== 'Standard') throw new Error(`${v.meta.name} has no start position "${r.start}"`);
+  return { ...r, start: p && p.name !== 'Standard' ? { name: p.name, text: p.position } : null };
+}
+
+/** The analysis record of a record read by recordFromText (its lines too, if it has them). */
+function recordAnalysis(v, r) {
+  const base = analysisRecord(v, { start: r.start || null, mode: r.mode || null });
+  return analysisFrom(v, { ...base, ...r, variant: v.id, names: Array.isArray(r.names) && r.names.length === base.names.length ? r.names : base.names, analysis: Array.isArray(r.tree) });
+}
+
+/**
+ * The analysis record of game record `rec` (a game played, or an analysis saved: its tree too),
+ * by its own rules; `saved`: its id in Your games, to save it there again.
+ */
+function analysisFrom(v, rec, saved = null) {
+  if (rec.analysis) return { ...rec, fromGame: true, saved };
+  const turns = rec.turns.map((t) => (t.event ? { seat: t.seat, event: t.event } : { seat: t.seat, moves: t.moves }));
+  // A resignation or a flag at the end is not a position: play on from the last move.
+  while (turns.length && turns[turns.length - 1].event) turns.pop();
+  return { ...analysisRecord(v, { start: rec.start, mode: rec.mode }), names: rec.names.slice(), turns,
+    date: rec.date || Date.now(), fromGame: true, saved, result: rec.result || null };
 }
 
 /** One game on the page: the analysis board, a saved game, or (online.js) an online game. */
@@ -575,6 +607,7 @@ class Table {
   stop() {
     if (this.stopped) return; // once: a second stop would save the record again over a new one
     this.stopped = true;
+    this.stopAutoplay();
     if (this.engine) this.engine.stop();
     clearInterval(this.timer);
     if (this.offPersp) this.offPersp();
@@ -658,22 +691,27 @@ class Table {
     d.note = el('div', { class: 'vr-note hidden' });
     d.moves = el('div', { class: 'moves play-moves vr-moves' });
     const ctrl = (icon, title, fn) => el('button', { class: 'ctrl', type: 'button', title, 'aria-label': title, onclick: fn }, svg(icon));
-    d.nav = el('div', { class: 'controls og-nav', role: 'toolbar' },
-      ctrl('i-first', 'First (Home)', () => this.go(0)), ctrl('i-prev', 'Previous (←)', () => this.step(-1)),
+    // The analysis board's has auto-play between them, as the standard analysis board's.
+    d.play = this.analysis ? el('button', { class: 'ctrl', type: 'button', title: 'Auto-play (Space)', 'aria-label': 'Auto-play', onclick: () => this.toggleAutoplay() },
+      svg('i-play', 'when-paused'), svg('i-pause', 'when-playing')) : null;
+    d.nav = el('div', { class: 'controls og-nav', role: 'toolbar', 'aria-label': 'Navigate' },
+      ctrl('i-first', 'First (Home)', () => this.go(0)), ctrl('i-prev', 'Previous (←)', () => this.step(-1)), d.play,
       ctrl('i-next', 'Next (→)', () => this.step(1)), ctrl('i-last', 'Last (End)', () => this.go(null)));
     d.result = el('div', { class: 'game-result hidden' });
     const act = (icon, text, fn) => el('button', { class: 'ctrl-text', type: 'button', onclick: fn }, svg(icon), el('span', { text }));
     d.resign = act('i-flag', 'Resign', () => this.resign());
     d.claim = act('i-trophy', 'Claim win', () => this.claim());
     d.drawBtn = act('i-half', 'Draw', () => this.draw());
-    d.newGame = this.analysis ? act('i-plus', 'Clear board', () => this.resetAnalysis())
-      : act('i-search', 'Analysis', () => this.analyse());
-    d.online = act('i-globe', 'Play online', () => this.page.playOnline(this.v));
+    // The standard game's actions (index.html #side-game): Resign and Draw while it is played;
+    // Analysis and New game at the end; Spectating for those watching.
+    d.newGame = act('i-search', 'Analysis', () => this.analyse());
+    d.newGame.title = 'Open in the analysis board';
+    d.newLink = el('a', { class: 'ctrl-text', href: '#/', title: 'Back to the lobby' }, svg('i-plus'), el('span', { text: 'New game' }));
+    d.spectating = el('span', { class: 'og-spectating hidden' }, svg('i-eye'), 'Spectating');
     d.tools = el('div', { class: 'vr-tools' });
-    d.back = el('a', { class: 'ctrl-text', href: '#/variants' }, svg('i-chevron-left'), el('span', { text: 'Variants' }));
-    d.actions = el('div', { class: 'og-actions vr-actions' }, d.resign, d.claim, d.drawBtn, d.newGame, d.online, d.back);
-    const side = this.analysis ? this.buildAnalysisSide() : el('aside', { class: 'vr-side' },
-      el('div', { class: 'panel play-live vr-live' }, d.title, d.tools, d.bars, d.status, d.tl, d.note, d.moves, d.nav, d.result, d.actions));
+    d.actions = el('div', { class: 'og-actions vr-actions' }, d.resign, d.claim, d.drawBtn, d.newGame, d.newLink, d.spectating);
+    d.live = el('div', { class: 'panel play-live vr-live' }, d.title, d.tools, d.bars, d.status, d.tl, d.note, d.moves, d.nav, d.result, d.actions);
+    const side = this.analysis ? this.buildAnalysisSide() : el('aside', { class: 'vr-side' }, d.live);
     if (this.analysis) this.buildTools();
     if (this.host) {
       this.host.area.append(area);
@@ -684,9 +722,9 @@ class Table {
 
   /**
    * The analysis board's side panel: the standard analysis board's (index.html #side-analysis),
-   * the same panels and classes: the variant picker (the rule variants, each with its start
-   * positions), the players and status, the engine card (kairos-play.js), the moves and their
-   * controls, and the links under them.
+   * the same panels and classes: the players and status, the engine card (kairos-play.js), the
+   * moves and their controls. The pickers above and the links under them (Continue from here,
+   * Save, More) are the Analysis page's own, acting on this board (analysis.js).
    */
   buildAnalysisSide() {
     const d = this.dom;
@@ -704,34 +742,19 @@ class Table {
     d.engineSlot = el('div', { class: 'hidden' });
     d.moves.className = 'moves';
     d.moves.setAttribute('tabindex', '0');
+    d.moves.setAttribute('aria-label', 'Actions');
     d.nav.className = 'controls';
-    for (const b of [d.newGame, d.online, d.back]) b.className = 'link-btn';
-    d.back.classList.add('hidden');
-    d.actions.className = 'side-links';
-    // The Analysis page's own panels, in its order (index.html #side-analysis): the variant and
-    // position pickers are the page's.
     return [
       el('div', { class: 'panel game-info' }, d.players, d.meta, d.bars, d.status, d.tl, d.note, d.tools),
       d.engineSlot,
       el('div', { class: 'panel moves-panel' }, d.moves, d.nav),
-      d.title, d.result, d.actions,
     ];
   }
 
-  /** Analysis: the start position (2 players), the mode (4 players), whose view (hidden information). */
+  /** Analysis: the mode (4 players), whose view (hidden information); the start position is the page's picker. */
   buildTools() {
     const d = this.dom, v = this.v, rec = this.rec;
     const rows = [];
-    if (this.rs.seats.length === 2 && !this.analysis) {
-      const root = el('div', { class: 'variant-selector vr-start' });
-      startsFor(v).then((starts) => {
-        if (starts.length > 1) new VariantPicker(root, { variants: starts, value: rec.start ? rec.start.name : 'Standard', onChange: (name) => {
-          const p = starts.find((x) => x.name === name);
-          this.resetAnalysis({ start: p && p.name !== 'Standard' ? { name: p.name, text: p.position } : null });
-        } });
-      });
-      rows.push(el('div', { class: 'vr-field' }, el('span', { class: 'vr-label', text: 'Start position' }), root));
-    }
     if (v.meta.modes) {
       rows.push(el('div', { class: 'vr-field' }, el('span', { class: 'vr-label', text: 'Mode' }),
         el('div', { class: 'seg' }, v.meta.modes.map((m) => el('button', { type: 'button', class: m.id === rec.mode ? 'on' : '', text: m.name, onclick: () => { if (m.id !== rec.mode) this.resetAnalysis({ mode: m.id }); } })))));
@@ -938,13 +961,8 @@ class Table {
       } catch (e) { toast('This game could not be opened on the analysis board', { error: true }); console.warn(e); }
       return;
     }
-    const turns = this.rec.turns.map((t) => (t.event ? { seat: t.seat, event: t.event } : { seat: t.seat, moves: t.moves }));
-    // A resignation or a flag at the end is not a position: play on from the last move.
-    while (turns.length && turns[turns.length - 1].event) turns.pop();
-    const rec = { ...analysisRecord(this.v, { start: this.rec.start, mode: this.rec.mode }),
-      names: this.rec.names.slice(), turns, date: this.rec.date || Date.now(), fromGame: true };
-    store(ANALYSIS, { ...(store(ANALYSIS) || {}), [this.v.id]: rec });
-    location.hash = `#/variants/${this.v.id}`;
+    store(ANALYSIS, { ...(store(ANALYSIS) || {}), [this.v.id]: analysisFrom(this.v, this.rec) });
+    location.hash = `#/analysis?rules=${encodeURIComponent(this.v.id)}`;
   }
 
   /** Pick a piece from the hand (Crazyhouse): its drops show on every board it can go to. */
@@ -1040,25 +1058,29 @@ class Table {
     }
   }
 
+  /** A game played on this page ended: it joins Your games, with the standard games. */
   finish() {
     if (this.analysis) return;
     const st = this.committed;
     this.rec.over = true;
     this.rec.result = resultText(st, this.rec.names);
-    const saved = store(SAVED) || [];
-    saved.push({ ...this.rec, clocks: undefined, date: this.rec.date || Date.now() });
-    store(SAVED, saved.slice(-MAX_SAVED));
-    this.savedIndex = Math.min(saved.length, MAX_SAVED) - 1;
+    const human = this.rec.engine ? 1 - this.rec.engine.seat : null;
+    saveGame(gameRecord(this.v, { ...this.rec, clocks: undefined, date: this.rec.date || Date.now() }, { result: { over: st.over, text: this.rec.result }, human }))
+      .catch((e) => toast('Could not keep this game in Your games: ' + e.message, { error: true }));
+  }
+
+  /** Analysis: the record with every line: its turns are the line shown and its first continuation. */
+  snapshot() {
+    let c = this.node;
+    const turns = this.rec.turns.slice();
+    while (this.tree[c].children.length) turns.push(this.tree[(c = this.tree[c].children[0])].turn);
+    return { ...this.rec, turns, redoFrom: this.rec.turns.length, ...this.treeRecord() };
   }
 
   saveCurrent() {
     if (!this.live) return;
     if (this.analysis) {
-      // The turns are the line on the board and its first continuation; the tree has every line.
-      let c = this.node;
-      const turns = this.rec.turns.slice();
-      while (this.tree[c].children.length) turns.push(this.tree[(c = this.tree[c].children[0])].turn);
-      store(ANALYSIS, { ...(store(ANALYSIS) || {}), [this.v.id]: { ...this.rec, turns, redoFrom: this.rec.turns.length, ...this.treeRecord() } });
+      store(ANALYSIS, { ...(store(ANALYSIS) || {}), [this.v.id]: this.snapshot() });
       return;
     }
     if (this.over) { store(CURRENT, null); return; }
@@ -1173,8 +1195,139 @@ class Table {
     else if (k === '-' || k === '_') this.board.zoomAt(0.8);
     else if (k === 'u' || k === 'U') this.rotate();
     else if (k === 'v' || k === 'V') togglePerspective();
+    else if (k === ' ' && this.analysis) this.toggleAutoplay();
+    else if ((k === 'l' || k === 'L') && this.host && this.host.load) this.host.load();
     else return false;
     return true;
+  }
+
+  // ---- the analysis board's controls (the Analysis page's nav, Continue from here, Save, More)
+  toggleAutoplay() {
+    if (this.autoplay) { this.stopAutoplay(); return; }
+    if (!this.tree[this.node].children.length) this.go(0);
+    this.autoplay = setInterval(() => {
+      if (this.tree[this.node].children.length) this.step(1);
+      else this.stopAutoplay();
+    }, 1000);
+    if (this.dom.play) this.dom.play.classList.add('playing');
+  }
+
+  stopAutoplay() {
+    clearInterval(this.autoplay);
+    this.autoplay = null;
+    if (this.dom && this.dom.play) this.dom.play.classList.remove('playing');
+  }
+
+  /** Whether "Continue from here" can play on from the position shown (and why not). */
+  continueState() {
+    if (this.committed.over) return { ok: false, why: 'The game is already over here' };
+    if (this.rec.turns.length && !this.kairosPlays()) return { ok: false, why: `Kairos does not play ${this.v.meta.name}: a game from here can only start at the start position` };
+    return { ok: true, why: 'Play on from the position shown: against the computer, a friend or online' };
+  }
+
+  kairosPlays() { return this.n === 2 && !this.v.meta.format && enginePlays(this.v.id, this.rs); }
+
+  /**
+   * "Continue from here", as the standard board's dialog: against Kairos from the position
+   * shown (on this page, the line so far as its record); a friend or online from the start.
+   */
+  continueHere() {
+    this.stopAutoplay();
+    if (!this.continueState().ok) return;
+    const dlg = $('#dlg-continue');
+    const atStart = !this.rec.turns.length;
+    for (const a of dlg.querySelectorAll('a[data-mode]')) {
+      const mode = a.dataset.mode;
+      a.classList.toggle('hidden', mode === 'computer' ? !this.kairosPlays() : !atStart);
+      a.href = location.hash;
+      a.onclick = (e) => { e.preventDefault(); dlg.close(); this.continueWith(mode); };
+    }
+    dlg.showModal();
+  }
+
+  continueWith(mode) {
+    if (mode !== 'computer') { this.page.playOnline(this.v, mode); return; }
+    if (!this.rec.turns.length) { openVsKairos(this.page, this.v, startsFor); return; }
+    const seat = R.toMove(this.committed);
+    const level = Number(localStorage.getItem('variantKairosLevel')) || 4;
+    const names = this.rs.seats.map((s, i) => (i === seat ? 'You' : `Kairos · Level ${level}`));
+    store(CURRENT, { variant: this.v.id, mode: this.rec.mode, start: this.rec.start, names, tc: null,
+      turns: this.rec.turns.slice(), clocks: null, date: this.rec.date || Date.now(), engine: { seat: 1 - seat, level }, follow: false });
+    location.hash = '#/variants/local';
+  }
+
+  /** The Save dialog (the standard one): a name and, two players, their names. */
+  async openSave() {
+    const existing = this.rec.saved != null ? await getGame(this.rec.saved).catch(() => null) : null;
+    this.saveTarget = existing;
+    const date = new Date().toLocaleDateString(undefined, { dateStyle: 'medium' });
+    const names = this.rec.names, seats = this.rs.seats, two = this.n === 2;
+    const named = (i) => (names[i] && names[i] !== seats[i].name ? names[i] : '');
+    $('#save-name').value = (existing && existing.name) || (two && named(0) && named(1) ? `${names[0]} vs ${names[1]}` : this.v.meta.name) + ` · ${date}`;
+    $('#save-white').value = two ? named(0) : '';
+    $('#save-black').value = two ? named(1) : '';
+    $('#dlg-save .field-row').classList.toggle('hidden', !two);
+    $('#save-copy').classList.toggle('hidden', !existing);
+    $('#save-go').textContent = existing ? 'Update' : 'Save';
+    $('#dlg-save').showModal();
+    $('#save-name').select();
+  }
+
+  /** Save this board, every line of it, to Your games (`copy`: as a new game). */
+  async saveToGames(copy) {
+    const name = $('#save-name').value.trim();
+    if (!name) { $('#save-name').focus(); return; }
+    if (this.n === 2) {
+      this.rec.names = this.rec.names.slice();
+      this.rec.names[0] = $('#save-white').value.trim() || this.rs.seats[0].name;
+      this.rec.names[1] = $('#save-black').value.trim() || this.rs.seats[1].name;
+    }
+    const existing = copy ? null : this.saveTarget;
+    const snap = this.snapshot();
+    const over = this.committed.over;
+    const g = gameRecord(this.v, { ...snap, saved: undefined, fromGame: undefined }, { kind: 'analysis', name, saved: Date.now(),
+      result: over ? { over, text: resultText(this.committed, this.rec.names) } : null });
+    try {
+      let id;
+      if (existing) {
+        id = existing.id;
+        // A game played keeps its record of how it ended; the analysis goes on top.
+        const keep = existing.kind === 'played' ? { kind: 'played', result: existing.result, reason: existing.reason, human: existing.human, actions: existing.actions } : {};
+        await putGame({ ...existing, ...g, ...keep, started: existing.started, ended: existing.ended, id });
+      } else id = await saveGame({ ...g, started: Date.now(), ended: Date.now() });
+      this.rec.saved = id;
+      this.saveCurrent();
+      history.replaceState(null, '', `#/analysis?rules=${encodeURIComponent(this.v.id)}&game=${id}`);
+      $('#dlg-save').close();
+      this.render();
+      toast(existing ? 'Updated in Your games' : 'Saved to Your games');
+    } catch (e) {
+      toast('Could not save: ' + e.message, { error: true });
+    }
+  }
+
+  /** Export: the board's record (JSON, every line), or a link that opens it. */
+  exportText(kind) {
+    const snap = this.snapshot();
+    const rec = { variant: this.v.id, mode: snap.mode, start: snap.start, names: snap.names, date: snap.date, turns: snap.turns, tree: snap.tree, at: snap.at, forced: snap.forced.length ? snap.forced : undefined };
+    if (kind === 'link') {
+      // The start position by its name (the link opens it from the variant's start positions).
+      const line = { variant: this.v.id, mode: snap.mode, start: snap.start ? snap.start.name : undefined, date: snap.date, turns: this.rec.turns };
+      return `${location.origin}${location.pathname}#/analysis?rules=${encodeURIComponent(this.v.id)}&record=${encodeURIComponent(JSON.stringify(line))}`;
+    }
+    return JSON.stringify(rec);
+  }
+
+  /** Load a record (exported here, or a line of Your games' export) on its variant's board. */
+  async loadText(text) {
+    const r = recordFromText(text);
+    const v = await loadVariant(r.variant);
+    if (!v || v.meta.format) throw new Error('That variant has no analysis board');
+    store(ANALYSIS, { ...(store(ANALYSIS) || {}), [v.id]: recordAnalysis(v, await withStart(v, r)) });
+    if (v.id !== this.v.id) { location.hash = `#/analysis?rules=${encodeURIComponent(v.id)}`; return; }
+    this.stop();
+    history.replaceState(null, '', `#/analysis?rules=${encodeURIComponent(v.id)}`);
+    this.page.hostAnalysis(v.id, this.host);
   }
 
   // ---- drawing the panel and the overlay
@@ -1237,6 +1390,7 @@ class Table {
       }
       return bar;
     }));
+    this.placeBars();
     if (this.analysis) {
       // As the standard analysis board: White · Black, the variant and start position, who moves.
       const two = this.n === 2 && !(this.rs.hooks && (this.rs.hooks.hand || this.rs.hooks.spellbook));
@@ -1260,14 +1414,13 @@ class Table {
     d.note.textContent = note;
     d.note.classList.toggle('hidden', !note);
     this.renderMoves();
-    d.result.classList.toggle('hidden', !this.over);
-    d.result.textContent = this.over ? resultText(this.committed, names) : '';
+    this.showResult(this.over ? resultText(this.committed, names) : '', this.committed.over);
     d.resign.classList.toggle('hidden', !playing || this.analysis);
     d.drawBtn.classList.toggle('hidden', !playing || this.analysis || !!this.rec.engine); // no draw offers to Kairos
     d.claim.classList.toggle('hidden', !(playing && !this.analysis && R.canClaim(this.committed, this.seat)));
     // Variants without an analysis board (Bughouse) have nowhere to open a game.
     d.newGame.classList.toggle('hidden', (!this.analysis && this.live && !this.over) || (!this.analysis && !!this.v.meta.format && this.v.meta.format !== true));
-    d.online.classList.toggle('hidden', !!this.online);
+    d.newLink.classList.toggle('hidden', this.analysis || !this.over);
     d.tools.classList.toggle('hidden', !this.analysis);
     // The action bar.
     // As the standard game's: only once the turn has a move (or, blindfolded, for the peek).
@@ -1352,6 +1505,31 @@ class Table {
     if (this.engine && this.engine.pvArrows) overlay.pv = this.engine.pvArrows();
     this.board.setOverlay(overlay);
     if (this.engine) this.engine.update();
+    if (this.host && this.host.sync) this.host.sync(this);
+  }
+
+  /** The result under the moves, as the standard game's: the score (two players) and the words. */
+  showResult(text, over = null) {
+    const d = this.dom;
+    d.result.classList.toggle('hidden', !text);
+    const score = text && over && this.n === 2 && over.reason !== 'aborted'
+      ? (over.draw || !(over.winners || []).length ? '½-½' : over.winners.includes(0) ? '1-0' : '0-1') : '';
+    d.result.replaceChildren(...(score ? [el('span', { class: 'result-score', text: score })] : []), el('span', { class: 'result-text', text }));
+  }
+
+  /**
+   * The players' bars as the standard game's (two players): the opponent's above the moves, yours
+   * under them (White's when it is no one's), the panel's order (CSS) and not their seats'.
+   */
+  placeBars() {
+    const d = this.dom;
+    const split = this.n === 2 && !this.analysis && !this.v.meta.format;
+    d.bars.classList.toggle('vr-split', split);
+    d.live.classList.toggle('vr-split', split);
+    if (!split) return;
+    const mine = this.online ? this.online.seat : this.rec.engine ? 1 - this.rec.engine.seat : -1;
+    const bottom = mine >= 0 ? mine : 0;
+    [...d.bars.children].forEach((b, i) => { b.classList.toggle('vr-bar-top', i !== bottom); b.classList.toggle('vr-bar-bottom', i === bottom); });
   }
 
   /**

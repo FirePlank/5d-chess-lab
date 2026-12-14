@@ -1,14 +1,16 @@
 // Your games: your online games (played from this browser, or with your account from any
-// browser once you are signed in; stored on the server), the games you finished against Kairos on the old Play page and the
-// analyses you saved on the analysis board (kept in this browser, history.js). An online game
-// opens on its game page, the others on the analysis board; a local one's name and players can
-// be edited, and the local ones exported as JSONL records.
+// browser once you are signed in; stored on the server), standard 5D's and the rule variants',
+// the games you finished on this site's pages and the analyses you saved on the analysis board
+// (kept in this browser, history.js). An online game opens on its game page, the others on the
+// analysis board; a local one's name and players can be edited, and the local ones exported as
+// JSONL records.
 import { $, el, toast, confirmDialog } from './util.js';
 import { listGames, deleteGame, clearGames, recordLine, updateGame } from './history.js';
 import { sb, pid } from './net.js';
 import { resultText } from './online.js';
 import { account } from './account.js';
 import { tcLabel } from './tc.js';
+import { finishedRows, variantsById, seatOf, seatScore, opponentsOf, endingText, rowTc, migrateSaved } from './variants/records.js';
 
 /** Your online games from the server (finished, with at least one action), newest first. */
 async function onlineGames() {
@@ -33,6 +35,28 @@ async function onlineGames() {
   });
 }
 
+/** Your online games of the rule variants (variant_games), as Your games' rows. */
+async function onlineVariantGames() {
+  const me = await pid;
+  const user = account.profile && account.profile.user_id;
+  const [rows, byId] = await Promise.all([finishedRows({ player: me, user, limit: 500 }), variantsById()]);
+  return rows.map((r) => {
+    const v = byId[r.variant];
+    const seat = seatOf(r, { player: me, user });
+    const score = seatScore(v, r, seat);
+    const others = opponentsOf(v, r, seat).map((o) => o.name);
+    const level = r.engines ? r.engines.find((x) => x != null) : null;
+    const two = r.names.length === 2;
+    return {
+      id: `v:${r.id}`, href: `#/variants/online/${r.id}`, kind: 'online', started: Date.parse(r.created_at), ended: Date.parse(r.ended_at),
+      variant: v ? v.meta.name : r.variant, white: two && seat === 1 ? others[0] : 'You', black: two && seat === 1 ? 'You' : others.join(', '),
+      outcome: score == null ? { key: '', text: 'Aborted' } : score === 1 ? { key: 'win', text: 'Won' } : score === 0 ? { key: 'loss', text: 'Lost' } : { key: 'draw', text: 'Drawn' },
+      reason: endingText(r.result), actions: r.boards ? '' : r.ply, timeControl: tcLabel(rowTc(r)),
+      engine: level != null ? { version: 'Kairos' } : null, skillLevel: level != null ? level : undefined,
+    };
+  });
+}
+
 export class Games {
   constructor(app) {
     this.app = app;
@@ -45,11 +69,10 @@ export class Games {
       const act = e.target.closest('button[data-act]');
       const tr = e.target.closest('tr[data-id]');
       if (!tr) return;
-      if (tr.dataset.online) return void (location.hash = `#/game/${tr.dataset.online}`);
       const id = +tr.dataset.id;
       if (act && act.dataset.act === 'delete') return this.remove(id);
       if (act && act.dataset.act === 'edit') return this.edit(id);
-      location.hash = `#/analysis?game=${id}`;
+      location.hash = tr.dataset.href || `#/analysis?game=${id}`;
     });
     $('#games-export').onclick = () => this.exportAll();
     $('#games-clear').onclick = async () => {
@@ -70,11 +93,13 @@ export class Games {
   async load() {
     let local = [];
     try {
+      await migrateSaved();
       local = await listGames();
     } catch (e) {
       toast('Could not read the saved games: ' + e.message, { error: true });
     }
-    const online = await onlineGames().catch(() => []);
+    const [standard, ruled] = await Promise.all([onlineGames().catch(() => []), onlineVariantGames().catch(() => [])]);
+    const online = [...standard, ...ruled];
     this.games = [...online, ...local].sort((a, b) => (b.ended || b.started || 0) - (a.ended || a.started || 0));
     const variants = [...new Set(this.games.map((g) => g.variant).filter(Boolean))].sort();
     const sel = $('#f-variant'), cur = sel.value;
@@ -85,6 +110,7 @@ export class Games {
 
   /** The outcome for you: won/lost/drawn in your games, else the result. */
   static outcome(g) {
+    if (g.outcome) return g.outcome;
     if (g.result === '*' && g.kind === 'online') return { key: '', text: 'Aborted' };
     if (g.kind !== 'analysis' && g.human && g.result) {
       const mine = g.human === 'white' ? '1-0' : '0-1';
@@ -110,7 +136,10 @@ export class Games {
       const o = Games.outcome(g);
       const saved = g.kind === 'analysis';
       const online = g.kind === 'online';
-      return el('tr', { dataset: online ? { id: g.id, online: g.online } : { id: g.id }, title: online ? 'Open the game' : 'Open on the analysis board' },
+      const actions = g.moves ? g.moves.length : g.actions;
+      // A rule variant's game opens on its own board (the analysis board of its variant).
+      const href = online ? g.href || `#/game/${g.online}` : g.rules ? `#/analysis?rules=${encodeURIComponent(g.rules)}&game=${g.id}` : null;
+      return el('tr', { dataset: href ? { id: g.id, href } : { id: g.id }, title: online ? 'Open the game' : 'Open on the analysis board' },
         el('td', { class: 'date-cell', text: fmtDate(g.ended || g.started), title: saved ? (g.saved ? `Last saved ${fmtDate(g.saved)}` : '')
           : [g.started && g.ended ? `Started ${fmtDate(g.started)} · ended ${fmtDate(g.ended)}` : '', g.saved ? `analysis saved ${fmtDate(g.saved)}` : ''].filter(Boolean).join(' · ') }),
         el('td', { class: 'name-cell' }, el('span', { class: 'kind ' + (saved ? 'saved' : online ? 'online' : 'played'), text: saved ? 'Analysis' : online ? 'Online' : 'Played' }), Games.title(g),
@@ -119,7 +148,7 @@ export class Games {
           g.opening ? el('span', { class: 'opening-name', text: g.opening, title: g.opening }) : null),
         el('td', { class: 'res ' + o.key, text: o.text, title: g.result || '' }),
         el('td', { class: 'reason', text: g.reason || '', title: g.reason || '' }),
-        el('td', { class: 'num', text: g.moves ? g.moves.length : '', dataset: { unit: g.moves && g.moves.length === 1 ? ' action' : ' actions' } }),
+        el('td', { class: 'num', text: String(actions ?? ''), dataset: { unit: actions === 1 ? ' action' : ' actions' } }),
         el('td', { class: 'tc-cell', text: g.timeControl || '' }),
         el('td', { class: 'engine-cell', text: [g.engine && g.engine.version, g.skillLevel != null ? `Level ${g.skillLevel}` : ''].filter(Boolean).join(' · '), title: g.engine ? engineTitle(g.engine) : '' }),
         el('td', { class: 'del' }, online ? null : el('button', { type: 'button', dataset: { act: 'edit' }, title: 'Edit name and players', 'aria-label': 'Edit', text: '✎' }),

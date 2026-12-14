@@ -167,8 +167,6 @@ export function makeBughouseTable(OnlineTable, { toast, fmtClock, seatRot, resul
       return r.names[seat] || (ROOM[seat] ? ROOM[seat].name : 'Player');
     }
 
-    saveFinished() {} // a board's record replays only with the other's: not kept in this browser
-
     // ---- the clocks: both boards'
     otherClock(s) {
       const r = this.bh.other;
@@ -278,10 +276,9 @@ export function makeBughouseTable(OnlineTable, { toast, fmtClock, seatRot, resul
       const r = bh.room;
       if (r.status === 'over' && r.result) {
         const w = r.result.winners || [];
-        d.result.textContent = r.result.reason === 'aborted' ? 'Aborted'
+        this.showResult(r.result.reason === 'aborted' ? 'Aborted'
           : w.length ? `Team ${ROOM[w[0]].team === 0 ? 'A' : 'B'} wins (${w.map((s) => r.names[s] || ROOM[s].name).join(' & ')}) · ${this.resultText()}`
-            : `Draw · ${this.resultText()}`;
-        d.result.classList.remove('hidden');
+            : `Draw · ${this.resultText()}`);
       }
     }
   };

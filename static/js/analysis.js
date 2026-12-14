@@ -117,7 +117,7 @@ export class Analysis {
     this.castFromLink(params);
     this.engineFromLink(params);
     if (params.get('rules')) {
-      this.enterRules(params.get('rules'));
+      this.enterRules(params.get('rules'), { game: params.get('game'), record: params.get('record') });
       return;
     }
     if (this.rulesId) {
@@ -345,26 +345,66 @@ export class Analysis {
     return r ? r.name : 'Standard 5D';
   }
 
-  /** Show rule variant `id`'s analysis board here (variants/page.js draws it in the hosts). */
-  async enterRules(id) {
+  /**
+   * Show rule variant `id`'s analysis board here (variants/page.js draws it in the hosts): its
+   * board, or `game` of Your games, or the `record` of a link. The page's own controls (the
+   * pickers, Continue from here, Save, More) act on it.
+   */
+  async enterRules(id, { game = null, record = null } = {}) {
     const variants = this.app.pages.variants;
-    if (this.rulesId !== id) {
-      this.leaveRules();
-      this.rulesId = id;
-      // The standard board's engine and arrows rest while the variant's runs.
-      this.engine.stop();
-      this.searching = null;
-      this.board.setOverlay({ best: [], pv: [] });
-      $('#workspace').classList.add('ruled');
-      $('#variant-selector').classList.add('hidden');
-      $('#rules-position-selector').classList.remove('hidden');
-      const v = await variants.hostAnalysis(id, { area: $('#vr-host-area'), side: $('#vr-host-side') });
-      if (this.rulesId !== id) return;
+    const key = `${id}|${game || ''}|${record || ''}`;
+    if (this.rulesKey !== key) {
+      if (this.rulesId !== id) {
+        this.leaveRules();
+        this.rulesId = id;
+        this.stopAutoplay();
+        // The standard board's engine and arrows rest while the variant's runs.
+        this.engine.stop();
+        this.searching = null;
+        this.board.setOverlay({ best: [], pv: [] });
+        $('#workspace').classList.add('ruled');
+        $('#variant-selector').classList.add('hidden');
+        $('#rules-position-selector').classList.remove('hidden');
+        this.ruledControls(true);
+      }
+      this.rulesKey = key;
+      const host = { area: $('#vr-host-area'), side: $('#vr-host-side'), sync: (t) => this.syncRuled(t), load: () => this.openLoad() };
+      const v = await variants.hostAnalysis(id, host, { game: game != null ? +game : null, record });
+      if (this.rulesKey !== key) return;
       if (!v) { toast('That variant has no analysis board', { error: true }); location.replace('#/analysis'); return; }
       this.rulesVariant = v;
       this.renderRulesPositions();
     }
     if (this.rulesPicker) this.rulesPicker.setValue(this.rulesName());
+  }
+
+  /** The rule variant board shown here (variants/page.js's table), if any. */
+  hosted() {
+    const t = this.rulesId && this.app.pages.variants.game;
+    return t && t.host ? t : null;
+  }
+
+  /**
+   * The page's controls for a rule variant board (`on`) or standard 5D: the same links, those
+   * that cannot apply hidden (the board editor is standard 5D's), Clear board shown (a variant's
+   * board has no Load of a 5D game to start again from), and Export and Load take its record.
+   */
+  ruledControls(on) {
+    $('#btn-edit').classList.toggle('hidden', on);
+    $('#btn-clear').classList.toggle('hidden', !on);
+    $$('#export-kind button').forEach((b) => b.classList.toggle('hidden', on ? !['record', 'link'].includes(b.dataset.v) : b.dataset.v === 'record'));
+    $('#load-position').closest('label').classList.toggle('hidden', on);
+    const help = $('#load-help');
+    help.dataset.standard ||= help.innerHTML;
+    if (on) help.textContent = 'Paste a rule variant record (Export gives it, as JSON), or a line of Your games\' export. Ctrl+V on the board loads straight from the clipboard.';
+    else help.innerHTML = help.dataset.standard;
+  }
+
+  /** After each render of the rule variant board: the controls that depend on its position. */
+  syncRuled(t) {
+    const c = t.continueState();
+    $('#btn-play-position').disabled = !c.ok;
+    $('#btn-play-position').title = c.why;
   }
 
   /** The position picker of a rule variant: its start positions. */
@@ -389,8 +429,10 @@ export class Analysis {
   leaveRules() {
     if (!this.rulesId) return;
     this.rulesId = null;
+    this.rulesKey = null;
     this.rulesVariant = null;
     this.app.pages.variants.unhost();
+    this.ruledControls(false);
     $('#workspace').classList.remove('ruled');
     $('#variant-selector').classList.remove('hidden');
     $('#rules-position-selector').classList.add('hidden');
@@ -1747,10 +1789,12 @@ export class Analysis {
       if (f) { $('#load-text').value = await f.text(); this.updatePick(); }
     };
     $('#load-text').addEventListener('input', () => this.updatePick());
-    $('#load-go').onclick = (e) => {
+    $('#load-go').onclick = async (e) => {
       e.preventDefault();
       const text = this.pickedText();
+      const t = this.hosted();
       try {
+        if (t) { await t.loadText(text); dlg.close(); return; }
         this.loadedKey = null;
         this.load(text, $('#load-position').value.trim());
         dlg.close();
@@ -1766,7 +1810,10 @@ export class Analysis {
     // Export dialog.
     $('#btn-export').onclick = () => this.openExport();
     $('#btn-save').onclick = () => this.openSave();
+    $('#btn-clear').onclick = () => { const t = this.hosted(); if (t) t.resetAnalysis(); };
     $('#btn-play-position').onclick = () => {
+      const t = this.hosted();
+      if (t) { t.continueHere(); return; }
       this.stopAutoplay();
       // Use the selected node, including its complete move history and timelines.
       const position = positionFromView(this.rules.call({ cmd: 'view', node: this.cur, draft: [] }).view);
@@ -1790,9 +1837,16 @@ export class Analysis {
     // Ctrl+C (with no text selected) copies the position and moves as a 5DUCI line.
     const typing = (e) => e.target.closest && e.target.closest('input, textarea, select, dialog');
     document.addEventListener('paste', (e) => {
-      if (this.app.route !== 'analysis' || this.rulesId || typing(e) || document.querySelector('dialog[open]')) return;
+      if (this.app.route !== 'analysis' || typing(e) || document.querySelector('dialog[open]')) return;
       const text = (e.clipboardData && e.clipboardData.getData('text')) || '';
       if (!text.trim()) return;
+      if (this.rulesId) {
+        const t = this.hosted();
+        if (!t) return;
+        e.preventDefault();
+        t.loadText(text).catch((err) => toast(err.message, { error: true, ms: 4000 }));
+        return;
+      }
       e.preventDefault();
       try {
         this.loadedKey = null;
@@ -1855,6 +1909,9 @@ export class Analysis {
 
   /** The Save dialog: a name and the players (a game opened from Your games can be updated). */
   async openSave() {
+    const t = this.hosted();
+    if (t) { t.openSave(); return; }
+    $('#dlg-save .field-row').classList.remove('hidden');
     const m = this.meta || {};
     const existing = m.source && m.source.game != null ? await getGame(m.source.game).catch(() => null) : null;
     this.saveTarget = existing;
@@ -1871,6 +1928,8 @@ export class Analysis {
 
   /** Save this game and its analysis to Your games (`copy`: as a new one even if opened from there). */
   async saveAnalysis(copy) {
+    const t = this.hosted();
+    if (t) { t.saveToGames(copy); return; }
     const name = $('#save-name').value.trim();
     if (!name) { $('#save-name').focus(); return; }
     const m = this.meta || {};
@@ -1931,6 +1990,8 @@ export class Analysis {
       toast('That game is no longer in Your games', { error: true });
       return this.newGame('Standard - Turn Zero', { quiet: true });
     }
+    // A rule variant's game: on its own board, here.
+    if (g.rules) { location.replace(`#/analysis?rules=${encodeURIComponent(g.rules)}&game=${id}`); return; }
     const prepare = (r) => {
       if (g.tree) this.applyTree(0, g.tree);
       Object.assign(this.meta, { name: g.name || null, white: g.white || this.meta.white, black: g.black || this.meta.black });
@@ -2074,13 +2135,16 @@ export class Analysis {
   }
 
   openExport() {
-    this.fillExport(this.exportKind || 'pgn');
+    const ruled = !!this.hosted(), kind = this.exportKind;
+    this.fillExport(ruled ? (['record', 'link'].includes(kind) ? kind : 'record') : kind && kind !== 'record' ? kind : 'pgn');
     $('#dlg-export').showModal();
   }
   fillExport(kind) {
     this.exportKind = kind;
     $$('#export-kind button').forEach((b) => b.classList.toggle('on', b.dataset.v === kind));
     let text = '';
+    const t = this.hosted();
+    if (t) { $('#export-text').value = t.exportText(kind); return; }
     try {
       const headers = [];
       if (this.meta.white && this.meta.white !== 'White') headers.push(['White', this.meta.white]);
