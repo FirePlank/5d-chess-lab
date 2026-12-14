@@ -58,6 +58,24 @@ assert.equal(crazyhouse.check, 'next');
   assert.deepEqual(extraMovesOn(s0, 0, 0, 0), [], 'nothing to drop with an empty hand');
 }
 
+// --- only captures on active timelines fill a hand (games from before the rule count them all)
+{
+  const pos = (rs) => {
+    const b = { Ra1: 0, Na8: 1, ...kings };
+    const st = custom({ 0: [b], 1: [b], 2: [b] });
+    st.rs = rs;
+    return beginTurn(st);
+  };
+  const c = pos(crazyhouse);
+  assert.ok(R.isActive(c, 1) && !R.isActive(c, 2), 'timeline 2 is inactive (three timelines, all on one side)');
+  assert.equal(handStr(play(c, 0, at(1, 0, 'a1'), at(1, 0, 'a8')), 0), 'n1', 'a capture on an active timeline counts');
+  assert.equal(handStr(play(c, 0, at(2, 0, 'a1'), at(2, 0, 'a8')), 0), '', 'a capture on an inactive timeline adds nothing');
+  const old = R.rulesAt(crazyhouse, Date.parse(crazyhouse.activeHandsFrom) - 1);
+  assert.equal(old.activeHands, false);
+  assert.equal(handStr(play(pos(old), 0, at(2, 0, 'a1'), at(2, 0, 'a8')), 0), 'n1', 'an older game counts every capture');
+  assert.equal(R.rulesAt(crazyhouse, Date.parse(crazyhouse.activeHandsFrom)).activeHands, true);
+}
+
 // --- captures fill the capturer's hand; a promoted piece goes in as a pawn
 {
   let c = beginTurn(custom({ 0: [{ Ra1: 0, Na8: 1, Qd1: 0, 'Qd8=': 1, ...kings }] }));
