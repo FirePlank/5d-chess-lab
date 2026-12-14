@@ -305,7 +305,7 @@ export class Home {
     for (const r of this.rooms) {
       const v = this.ruleVariants[r.variant];
       if (!v) continue;
-      const seats = v.meta.roles || v.ruleset.seats;
+      const seats = v.meta.roles || v.meta.room || v.ruleset.seats;
       const mode = v.meta.modes ? v.meta.modes.find((m) => m.id === r.mode) : null;
       const mine = r.id === myRoom;
       const who = r.names.find(Boolean) || 'Anonymous';
@@ -438,7 +438,7 @@ export class Home {
    */
   variantCard(r) {
     const v = (this.ruleVariants || {})[r.variant];
-    const seats = v ? v.meta.roles || v.ruleset.seats : [];
+    const seats = v ? v.meta.roles || v.meta.room || v.ruleset.seats : [];
     const names = (r.names || []).map((n, i) => n || (r.engines && r.engines[i] ? `Kairos · Level ${r.engines[i]}` : null));
     const bar = (i) => el('div', { class: 'fg-bar' }, el('i', { class: 'vr-dot', style: `background:${seats[i] ? seats[i].color : '#888'}` }),
       el('span', { class: 'fg-name', text: names[i] || 'Anonymous' }));

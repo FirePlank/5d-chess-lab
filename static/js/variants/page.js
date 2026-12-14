@@ -79,8 +79,13 @@ export function resultText(st, names) {
   const o = st.over;
   if (!o) return '';
   const nm = (s) => names[s] || st.rs.seats[s].name;
-  const why = { hill: 'king of the hill', explosion: 'king blown up', last: 'last player standing', claim: 'claimed win', royal: 'king captured', checkmate: 'checkmate', stalemate: 'stalemate', exiled: 'stalemate, the other side exiled', resign: 'resignation', flag: 'time out', agreement: 'agreement', abandoned: 'abandoned' }[o.reason] || o.reason;
+  const WHY = { hill: 'king of the hill', explosion: 'king blown up', last: 'last player standing', claim: 'claimed win', royal: 'king captured', checkmate: 'checkmate', stalemate: 'stalemate', exiled: 'stalemate, the other side exiled', resign: 'resignation', flag: 'time out', agreement: 'agreement', abandoned: 'abandoned' };
+  const why = WHY[o.reason] || o.reason;
   if (o.reason === 'aborted') return 'Aborted';
+  if (o.reason === 'partner') {
+    const on = `${WHY[o.why] || o.why || 'the end'} on the other board`;
+    return o.draw ? `Draw (${on})` : `${o.winners.map(nm).join(' & ')} wins (${on})`;
+  }
   if (o.draw) return `Draw (${why})`;
   if (o.ranking && st.scoring) return `${nm(o.winners[0])} wins on points (${why})`;
   return `${o.winners.map(nm).join(' & ')} ${o.winners.length > 1 ? 'win' : 'wins'} (${why})`;

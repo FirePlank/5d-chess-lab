@@ -128,13 +128,13 @@ export class GameSetup {
     }
     // Sides: more than two seats pick a seat by its colour.
     // (Hand and Brain: the four roles, a brain and a hand per side.)
-    const seats = rv && (rv.meta.roles || (rv.ruleset.seats.length > 2 ? rv.ruleset.seats : null));
+    const seats = rv && (rv.meta.roles || rv.meta.room || (rv.ruleset.seats.length > 2 ? rv.ruleset.seats : null));
     $('#setup-seat').classList.toggle('hidden', !seats);
     $('#setup-side').classList.toggle('hidden', !!seats);
     if (seats) {
       if (this.o.seat >= seats.length) this.o.seat = -1;
       const btn = (i, title, html) => { const b = el('button', { type: 'button', class: this.o.seat === i ? 'on' : '', title, 'aria-label': title, onclick: () => { this.o.seat = i; this.save(); } }); b.innerHTML = html; return b; };
-      $('#setup-seat').replaceChildren(...seats.map((s, i) => btn(i, s.name, SEAT_ICON(s.color) + (s.role ? `<span class="seat-role">${s.role === 'brain' ? 'Brain' : 'Hand'}</span>` : ''))),
+      $('#setup-seat').replaceChildren(...seats.map((s, i) => btn(i, s.name, SEAT_ICON(s.color) + (s.role ? `<span class="seat-role">${s.role === 'brain' ? 'Brain' : 'Hand'}</span>` : s.label ? `<span class="seat-role">${s.label}</span>` : ''))),
         btn(-1, 'Random seat', `<svg viewBox="0 0 24 24" width="30" height="30">${seats.map((s, i) => `<path d="M12 12 L${12 + 9 * Math.cos((i - 1) * Math.PI / 2)} ${12 + 9 * Math.sin((i - 1) * Math.PI / 2)} A9 9 0 0 1 ${12 + 9 * Math.cos(i * Math.PI / 2)} ${12 + 9 * Math.sin(i * Math.PI / 2)} Z" fill="${s.color}"/>`).join('')}</svg>`));
     }
     // The variants' clocks have standard 5D's delay per active timeline too.
@@ -242,10 +242,10 @@ export class GameSetup {
         // A rule variant: a room (variants/online.js). Two players: a lobby row like a seek (a click
         // cancels it; the game opens when someone accepts). A friend, or four players: the room's
         // page (the link to share, the seats filling up).
-        const n = rv.meta.roles ? rv.meta.roles.length : rv.ruleset.seats.length;
+        const n = (rv.meta.roles || rv.meta.room || rv.ruleset.seats).length;
         const seat = n > 2 ? (this.o.seat >= 0 ? this.o.seat : Math.floor(Math.random() * n))
           : color === 1 ? 0 : color === 2 ? 1 : Math.floor(Math.random() * 2);
-        const sp = (n === 2 || rv.meta.roles) && this.variants.find((p) => p.name === this.variant());
+        const sp = (n === 2 || rv.meta.roles || rv.meta.room) && this.variants.find((p) => p.name === this.variant());
         const start = sp && sp.name !== 'Standard' ? { name: sp.name, text: sp.position } : undefined;
         const tc = this.timeControl();
         r = await edge('variant_create', { variant: rv.id, mode: rv.meta.modes ? this.o.vmode : undefined, base_ms: tc.base_ms, inc_ms: tc.base_ms ? tc.inc_ms : 0, delay_ms: tc.base_ms ? tc.delay_ms : 0, private: this.mode === 'friend', seat, start });

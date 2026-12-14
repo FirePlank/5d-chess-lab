@@ -244,3 +244,17 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
   .vr-bar { min-height: 36px; }
   .vr-tools { padding: var(--s2); }
 }
+
+/* Bughouse 5D: the other board, in the panel */
+.vr-other { margin: var(--s3) 0; padding: var(--s2); border: 1px solid var(--line, rgba(255,255,255,.08)); border-radius: 8px; background: rgba(0,0,0,.12); }
+.vr-other-title { font-size: 13px; margin-bottom: 6px; }
+.vr-other-area { position: relative; height: 220px; border-radius: 6px; overflow: hidden; background: rgba(0,0,0,.18); }
+.vr-other-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.vr-other-bars { margin-top: 6px; }
+.vr-other-bars .vr-bar { min-height: 32px; }
+.vr-other-hand { display: inline-flex; gap: 2px; margin-left: auto; margin-right: 8px; font-size: 18px; line-height: 1; text-shadow: 0 0 2px rgba(0,0,0,.6), 0 0 1px rgba(255,255,255,.4); }
+.vr-other-pc { white-space: nowrap; }
+.vr-other-result { margin-top: 6px; font-size: 13px; }
+@media (max-width: 800px) and (orientation: portrait), (max-width: 560px) {
+  .vr-other-area { height: 200px; }
+}

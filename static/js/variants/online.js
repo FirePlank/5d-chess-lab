@@ -49,7 +49,7 @@ export class OnlineVariants {
       const v = this.lobbyNames[r.variant];
       const name = v ? v.meta.name : r.variant;
       const mode = v && v.meta.modes ? v.meta.modes.find((m) => m.id === r.mode) : null;
-      const seats = v ? v.meta.roles || v.ruleset.seats : [];
+      const seats = v ? v.meta.roles || v.meta.room || v.ruleset.seats : [];
       const taken = r.taken.filter(Boolean).length;
       const open = r.status === 'open';
       return el('div', { class: 'vr-room-row' + (open ? '' : ' playing') },
@@ -88,6 +88,17 @@ export class OnlineVariants {
     if (location.hash !== `#/variants/online/${id}`) return; // left while loading
     this.page.root.replaceChildren();
     const OnlineTable = onlineTable(this.deps);
+    // Bughouse: a board's link opens its match; a match under way shows the player's board.
+    if (row.match) { location.hash = `#/variants/online/${row.match}`; return; }
+    if (row.boards) {
+      const { data: rows } = await c.from('variant_games').select('*').in('id', row.boards);
+      if (!rows || rows.length !== 2) { this.deps.toast('That game is gone', { error: true }); location.hash = '#/variants'; return; }
+      rows.sort((a, b) => a.board - b.board);
+      const Bug = await bughouseTable(OnlineTable, this.deps);
+      if (location.hash !== `#/variants/online/${id}`) return;
+      this.page.game = new Bug(this.page, v, row, me, rows);
+      return;
+    }
     const Table = v.meta.roles ? await handBrainTable(OnlineTable, this.deps) : OnlineTable;
     if (location.hash !== `#/variants/online/${id}`) return;
     this.page.game = new Table(this.page, v, row, me, view);
@@ -96,6 +107,12 @@ export class OnlineVariants {
 
 let OnlineTableClass = null;
 let HandBrainClass = null;
+let BughouseClass = null;
+/** Bughouse's table (bughouse.js), a subclass of the online table, loaded on first use. */
+async function bughouseTable(OnlineTable, deps) {
+  if (!BughouseClass) BughouseClass = (await import('./bughouse.js')).makeBughouseTable(OnlineTable, deps);
+  return BughouseClass;
+}
 /** Hand and Brain's table (handbrain.js), a subclass of the online table, loaded on first use. */
 async function handBrainTable(OnlineTable, deps) {
   if (!HandBrainClass) HandBrainClass = (await import('./handbrain.js')).makeHandBrainTable(OnlineTable, deps);
@@ -227,6 +244,8 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       const prev = o.row;
       // Realtime may deliver an older row after a fresher read.
       if (!force && Date.parse(row.updated_at) < Date.parse(prev.updated_at)) return;
+      // Bughouse: the room filled and started its boards: open the player's board.
+      if (row.boards && !prev.boards && !this.bh) { this.page.onlinePlay.openOnline(row.id); return; }
       o.row = row;
       o.seat = row.players.indexOf(o.me);
       this.syncTeam();
@@ -274,9 +293,9 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       if (this.chatLoading || this.stopped || !this.dom.chat) return;
       this.chatLoading = true;
       try {
-        const lines = await rpc('variant_chat', { p_id: this.online.id, p_since: 0 });
+        const lines = await rpc('variant_chat', { p_id: this.chatId || this.online.id, p_since: 0 });
         this.chatLines = lines || [];
-        this.chatSince = this.chatLines.reduce((m, c) => Math.max(m, c.idx + 1), this.online.row.chat_count || 0);
+        this.chatSince = this.chatLines.reduce((m, c) => Math.max(m, c.idx + 1), (this.chatRow || this.online.row).chat_count || 0);
       } catch (e) { /* the chat stays as it was */ }
       this.chatLoading = false;
       this.renderChat();
@@ -287,7 +306,7 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       const o = this.online, r = o.row;
       if (o.seat < 0) return ['spec'];
       const rooms = ['all'];
-      if (r.mode === 'teams' && r.variant === 'four') rooms.push('team');
+      if ((r.mode === 'teams' && r.variant === 'four') || (r.variant === 'bughouse' && r.seats === 4)) rooms.push('team');
       if (r.status === 'over' && this.chatLines.some((c) => c.room === 'spec')) rooms.push('spec');
       return rooms;
     }
@@ -297,7 +316,8 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       const r = this.online.row;
       if (r.private) return true;
       const seats = r.players.map((p, i) => i).filter((i) => r.players[i] != null);
-      const inRoom = room === 'team' ? seats.filter((i) => i % 2 === this.online.seat % 2) : seats;
+      const team = (i) => (r.variant === 'bughouse' ? (i === 0 || i === 3 ? 0 : 1) : i % 2);
+      const inRoom = room === 'team' ? seats.filter((i) => team(i) === team(this.online.seat)) : seats;
       return inRoom.every((i) => r.users[i] != null);
     }
 
@@ -306,7 +326,7 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       const text = preset || d.chatInput.value.trim();
       if (!text) return;
       try {
-        await rpc('variant_say', { p_id: this.online.id, p_room: this.shownRoom, p_text: text });
+        await rpc('variant_say', { p_id: this.chatId || this.online.id, p_room: this.shownRoom, p_text: text });
         if (!preset) d.chatInput.value = '';
         this.loadChat();
       } catch (e) {
@@ -321,7 +341,7 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       const ok = await confirmDialog('Report this message?', { text: `“${c.message}” An admin will read it with the rest of this game's chat.`, ok: 'Report', danger: true });
       if (!ok) return;
       try {
-        await rpc('variant_chat_report', { p_id: this.online.id, p_idx: c.idx });
+        await rpc('variant_chat_report', { p_id: this.chatId || this.online.id, p_idx: c.idx });
         toast('Reported. Thank you.');
       } catch (e) { toast(e.message, { error: true }); }
     }
@@ -329,14 +349,14 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
     /** A seat's name in the chat: the player's name, or the seat's (Black, Red, White brain...). */
     seatLabel(seat) {
       const r = this.online.row;
-      const roles = this.v.meta.roles || this.rs.seats;
+      const roles = this.v.meta.roles || this.v.meta.room || this.rs.seats;
       return r.names[seat] || (roles[seat] ? roles[seat].name : 'Player');
     }
 
     renderChat() {
       const d = this.dom;
       if (!d.chat || this.stopped) return;
-      const r = this.online.row;
+      const r = this.chatRow || this.online.row;
       const rooms = this.chatRooms(); // the waiting room too: who sits where
       d.chat.classList.toggle('hidden', !rooms.length);
       if (!rooms.length) return;
@@ -366,7 +386,7 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       const box = d.chatLog;
       const atBottom = switched || box.scrollHeight - box.scrollTop - box.clientHeight < 8;
       if (!on) return;
-      const roles = this.v.meta.roles || this.rs.seats;
+      const roles = this.v.meta.roles || this.v.meta.room || this.rs.seats;
       const lines = this.chatLines.filter((c) => (room === 'team' ? c.room.startsWith('team') : c.room === room)).map((c) => {
         const who = c.mine ? 'You' : c.seat != null ? this.seatLabel(c.seat) : c.name || 'Someone';
         const dot = c.seat != null && roles[c.seat] ? el('i', { class: 'vr-dot', style: `background:${roles[c.seat].color}` }) : null;
@@ -553,6 +573,7 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
       const open = r.status === 'open';
       const mine = o.seat >= 0;
       d.room.classList.toggle('hidden', !open);
+      d.bars.classList.toggle('hidden', open && !!this.v.meta.room); // Bughouse: the room lists the four seats
       // Phones: a small board while the room fills, so its seats come first.
       const game = this.page.root.querySelector('.vr-game');
       if (game) game.classList.toggle('vr-waiting', open);
@@ -587,7 +608,7 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
     }
 
     renderRoom() {
-      const o = this.online, r = o.row, seats = this.rs.seats;
+      const o = this.online, r = o.row, seats = this.v.meta.room || this.rs.seats;
       const rows = seats.map((s, i) => {
         const taken = r.players[i] != null, me = r.players[i] === o.me;
         return el('div', { class: 'vr-room-seat' + (me ? ' me' : '') },
