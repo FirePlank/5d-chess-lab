@@ -19,8 +19,12 @@ const on = (st, l, v, name) => {
   return p ? 'wb'[p.s] + (p.k === 'p' ? 'p' : p.k.toUpperCase()) : '';
 };
 
+/** The 3x3 blast's rules (games created before the plus): most tests below are written for them. */
+const blast3 = R.rulesAt(atomic, Date.parse('2026-12-14T16:00:00Z'));
+assert.equal(blast3.plusBlast, false);
+
 /** A custom position: `lines` maps a timeline to its boards from v = 0, each {'Kh1': 0, ...}. */
-function custom(lines, rs = atomic) {
+function custom(lines, rs = blast3) {
   const st = R.initialState(rs);
   st.lines = new Map();
   for (const [l, boards] of Object.entries(lines)) {
@@ -65,11 +69,21 @@ assert.equal(R.rulesAt(atomic, Date.now()).branchSparesKings, true);
   const before = R.rulesAt(atomic, Date.parse('2026-12-14T16:00:00Z'));
   assert.equal(before.youngSparesKings, false);
   assert.deepEqual(play(before).over.winners, [0], 'the old rule: Qxf7 blows up the king');
-  const now = R.rulesAt(atomic, Date.parse('2026-12-15T00:00:00Z'));
-  assert.equal(now.youngSparesKings, true);
-  const s = play(now);
+  const shield = R.rulesAt(atomic, Date.parse('2026-12-14T17:30:00Z'));
+  assert.equal(shield.youngSparesKings, true);
+  assert.equal(shield.plusBlast, false);
+  const s = play(shield);
   assert.ok(!s.over, 'the shield: the king on the young timeline survives');
   assert.ok(R.pieceAt(s, -1, 5, 4, 7), 'the black king is still on e8 of L-1');
+  // Today's rules: no shield, the plus-shaped blast: Qxf7 doesn't reach e8 (diagonal).
+  const now = R.rulesAt(atomic, Date.parse('2026-12-15T00:00:00Z'));
+  assert.equal(now.youngSparesKings, false);
+  assert.equal(now.plusBlast, true);
+  const s2 = play(now);
+  assert.ok(!s2.over, 'the plus blast: the king on e8 survives Qxf7');
+  assert.ok(R.pieceAt(s2, -1, 5, 4, 7), 'the black king is still on e8 of L-1');
+  assert.equal(R.pieceAt(s2, -1, 5, 5, 7), null, 'f8 (orthogonal) is blown up');
+  assert.equal((R.pieceAt(s2, -1, 5, 6, 7) || {}).k, 'n', 'g8 (diagonal) survives');
 }
 
 // --- meta
@@ -110,6 +124,26 @@ assert.equal(atomic.stalemate, 'draw');
   assert.equal(on(p, 0, 1, 'e5'), '', 'the capturing pawn and the knight are gone');
   assert.equal(on(p, 0, 1, 'f6'), 'bp');
   assert.equal(on(p, 0, 1, 'f4'), '');
+}
+
+// --- today's blast is a plus: the 4 orthogonal neighbours, not the diagonals
+{
+  let c = custom({ 0: [{ ...kings, Qd1: 0, Rd5: 1, Pc6: 1, Ne6: 1, Nd6: 1, Bc4: 0, Bc5: 0, Pe4: 1, Nf5: 1 }] }, atomic);
+  c = play(c, 0, at(0, 0, 'd1'), at(0, 0, 'd5'));
+  assert.equal(on(c, 0, 1, 'd5'), '', 'the captured rook and the capturing queen are both gone');
+  assert.equal(on(c, 0, 1, 'd6'), '', 'an orthogonal neighbour dies');
+  assert.equal(on(c, 0, 1, 'c5'), '', 'an own orthogonal neighbour dies too');
+  assert.equal(on(c, 0, 1, 'e6'), 'bN', 'a diagonal neighbour survives');
+  assert.equal(on(c, 0, 1, 'c4'), 'wB', 'an own diagonal neighbour survives');
+  assert.equal(on(c, 0, 1, 'c6'), 'bp');
+  // A king diagonally next to the capture survives, and a capture diagonally next to your own king is legal.
+  let k = custom({ 0: [{ Kd6: 1, Ka1: 0, Pe5: 1, Qe1: 0 }] }, atomic);
+  k = play(k, 0, at(0, 0, 'e1'), at(0, 0, 'e5'));
+  assert.ok(!k.over, 'the king diagonally next to the blast survives');
+  assert.equal(on(k, 0, 1, 'd6'), 'bK');
+  let o = custom({ 0: [{ Kd4: 0, Kh8: 1, Pe5: 1, Qe1: 0 }] }, atomic);
+  assert.ok(findMove(o, 0, at(0, 0, 'e1'), at(0, 0, 'e5')), 'a capture diagonally next to your own king is allowed');
+  assert.ok(!findMove(custom({ 0: [{ Kd5: 0, Kh8: 1, Pe5: 1, Qe1: 0 }] }, atomic), 0, at(0, 0, 'e1'), at(0, 0, 'e5')), 'orthogonally next to it is not');
 }
 
 // --- a time-travel capture explodes only on the board it arrives on (the new timeline's first)
