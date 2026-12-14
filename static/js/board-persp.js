@@ -10,32 +10,37 @@
 // dots, fog) is drawn once for both views. The floor and the arcs are projected point by point.
 
 /**
- * The two views, as the 5D Chess app's: Parallel looks across the timelines, which stand one
- * behind another (for moves between timelines: the boards of one turn are stacked); History turns
- * the camera down the timelines, time coming towards you, so each board stands in front of the one
- * before it (for travels back on one timeline). phi: the camera's angle above the floor; yaw: turned to the side; lean: how far a
- * board leans back from upright (degrees).
+ * The two views, as the 5D Chess app's (measured from its screenshots): Parallel looks across the
+ * timelines, which stand one behind another (for moves between timelines: the boards of one turn
+ * are stacked); History turns the camera down the timelines, time coming towards you, so each
+ * board stands in front of the one before it (for travels back on one timeline). As the app's,
+ * there is no perspective (a far camera: boards are one size at any depth), and boards face the
+ * camera from above, square on the screen.
+ * Degrees: phi, the camera's angle above the floor; yaw, how far it is turned from looking across
+ * the time axis; board, the floor direction of a board's files (0: along the time axis, -90:
+ * along the timelines); lean, how far a board leans back from upright. fov: the camera's distance
+ * in view widths.
  */
 export const VIEWS = {
-  parallel: { phi: 46, yaw: -14, lean: 30, fov: 1.5 },
-  history: { phi: 40, yaw: -66, lean: 24, fov: 1.5 },
+  parallel: { phi: 38, yaw: -21, board: 0, lean: 38, fov: 60 },
+  history: { phi: 38, yaw: -63, board: -90, lean: 38, fov: 60 },
 };
 /**
  * The flat view as the same camera: straight down, boards lying on the floor, so far away that
  * nothing shrinks with distance. A change of view glides between two of these (board.js), and
  * the flat renderer takes over once at FLAT. fov: the camera's distance in view widths.
  */
-export const FLAT = { phi: 90, yaw: 0, lean: 90, fov: 60 };
+export const FLAT = { phi: 90, yaw: 0, board: 0, lean: 90, fov: 60 };
 
 /** The geometry a fraction p (0..1, eased) of the way from a to b. */
 export function blendViews(a, b, p) {
   const m = (k) => a[k] + (b[k] - a[k]) * p;
-  return { phi: m('phi'), yaw: m('yaw'), lean: m('lean'), fov: Math.exp(Math.log(a.fov) + (Math.log(b.fov) - Math.log(a.fov)) * p) };
+  return { phi: m('phi'), yaw: m('yaw'), board: m('board'), lean: m('lean'), fov: Math.exp(Math.log(a.fov) + (Math.log(b.fov) - Math.log(a.fov)) * p) };
 }
 let FOV = 1.5;
 const BAND = 0.9; // half the width of a timeline's band on the floor
 const rad = (d) => (d * Math.PI) / 180;
-let SIN_P, COS_P, SIN_L, COS_L, SIN_Y, COS_Y, shown = null;
+let SIN_P, COS_P, SIN_L, COS_L, SIN_Y, COS_Y, SIN_B, COS_B, shown = null;
 
 /** Take the angles of `mv`'s view now (every entry point calls this, through perspCamera). */
 function use(mv) {
@@ -46,6 +51,7 @@ function use(mv) {
   SIN_P = Math.sin(rad(g.phi)); COS_P = Math.cos(rad(g.phi));
   SIN_L = Math.sin(rad(g.lean)); COS_L = Math.cos(rad(g.lean));
   SIN_Y = Math.sin(rad(g.yaw)); COS_Y = Math.cos(rad(g.yaw));
+  SIN_B = Math.sin(rad(g.board)); COS_B = Math.cos(rad(g.board));
 }
 
 /**
@@ -79,16 +85,21 @@ export function project(cam, p) {
  */
 function onBoard(mv, wx, wy, top) {
   const left = Math.floor((wx + 1e-6) / mv.px) * mv.px;
-  const cx = left + mv.bw / 2, foot = top + mv.bh;
-  const lx = wx - cx, up = foot - wy; // across the board from its middle; up it from its front edge
-  const back = up * SIN_L;
-  return [cx + lx * COS_Y + back * SIN_Y, up * COS_L, foot + lx * SIN_Y - back * COS_Y];
+  const lx = wx - (left + mv.bw / 2), up = top + mv.bh - wy; // across from its middle; up from its front edge
+  const [x, z] = behind(mv, left, top, lx, up * SIN_L);
+  return [x, up * COS_L, z];
 }
 
-/** The floor point [x, z] `back` behind and `across` to the right of the middle of a board's front edge (l, x0: its row's top, its left). */
+/**
+ * The floor point [x, z] `across` along a board's files and `back` behind its front edge, from
+ * the middle of that edge. A board stands on the middle of its flat rectangle, its files along
+ * the view's board direction (x0, top: its flat rectangle's left and top), `back` away from the camera.
+ */
 function behind(mv, x0, top, across, back) {
-  const cx = x0 + mv.bw / 2, foot = top + mv.bh;
-  return [cx + across * COS_Y + back * SIN_Y, foot + across * SIN_Y - back * COS_Y];
+  const cx = x0 + mv.bw / 2, cz = top + mv.bh / 2;
+  // Files along the board direction; leaning straight away from the camera (so a board's sides
+  // stay upright on the screen, as the app's).
+  return [cx + across * COS_B + back * SIN_Y, cz + across * SIN_B - back * COS_Y];
 }
 
 /** The 3D point of any world point: on its row's board, or on the floor between rows. */
@@ -185,14 +196,14 @@ function floorBand(ctx, cam, pts, hw, head) {
 }
 
 /** The floor's z under timeline l's boards (the middle of their footprint). */
-function lineZ(mv, l) { return mv.boardY(l) + mv.bh - (COS_Y * mv.bh * SIN_L) / 2; }
+function lineZ(mv, l) { return mv.boardY(l) + mv.bh / 2 - (COS_B * mv.bh * SIN_L) / 2; }
 
 /** The floor: the present, the timelines and their branches, the boards' shadows. */
 function drawFloor(mv, cam, visible) {
   const { ctx, colors: C, view: v } = mv;
   const n = mv.n;
   const rows = v.timelines.map((tl) => mv.boardY(tl.l));
-  const zTop = Math.min(...rows) + mv.bh - COS_Y * mv.bh * SIN_L - 0.8, zBottom = Math.max(...rows) + mv.bh + 0.8;
+  const zTop = Math.min(...rows) - mv.bh / 2 - 0.8, zBottom = Math.max(...rows) + mv.bh * 1.5 + 0.8;
   // The present: a band across the floor through the present's boards, in the mover's colour.
   if (!v.noPresent) {
     const x = mv.boardX(n * v.present + v.player);
