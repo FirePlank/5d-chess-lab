@@ -9,7 +9,7 @@ import { withPosition } from './core/positions.js';
 import { Rules } from '../kairos.js';
 import { VariantPicker } from '../variant-picker.js';
 import { sounds } from '../sound.js';
-import { prefs, togglePerspective } from '../prefs.js';
+import { prefs, togglePerspective, boardViewTitle } from '../prefs.js';
 import { $, el, toast, store, confirmDialog, fmtClock, svg } from '../util.js';
 
 const CURRENT = 'variantCurrent';
@@ -212,7 +212,13 @@ class Table {
     this.build();
     this.board = new VariantBoard(this.dom.canvas);
     // The 3D button shows whether the perspective view is on (a preference of every board page).
-    const showPersp = () => { if (this.dom.persp) this.dom.persp.classList.toggle('on', !!prefs.perspective); };
+    const showPersp = () => {
+      const b = this.dom.persp;
+      if (!b) return;
+      b.classList.toggle('on', !!prefs.perspective);
+      b.title = boardViewTitle();
+      b.setAttribute('aria-label', boardViewTitle());
+    };
     showPersp();
     this.offPersp = () => window.removeEventListener('prefs-change', showPersp);
     window.addEventListener('prefs-change', showPersp);
@@ -294,7 +300,7 @@ class Table {
         tool('i-plus', 'Zoom in (+)', () => this.board.zoomAt(1.25)),
         tool('i-minus', 'Zoom out (−)', () => this.board.zoomAt(0.8)),
         tool('i-flip', 'Turn the boards (U)', () => this.rotate()),
-        d.persp = tool('i-cube', 'Perspective view (V)', () => togglePerspective())),
+        d.persp = tool('i-cube', 'View (V)', () => togglePerspective())),
       d.draft, d.coord, d.curtain, el('div', { class: 'toast-host', id: 'vr-toasts' }));
     d.canvas.addEventListener('pointermove', (e) => {
       const p = this.board && this.board.hit(e.clientX, e.clientY);

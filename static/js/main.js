@@ -26,7 +26,7 @@ import { reportCrash } from './crash.js';
 import { Puzzles, PuzzleThemes } from './puzzles.js';
 import { setRules } from './static-api.js';
 import { moveText, notationSettings, setNotation } from './notation.js';
-import { prefs, setPref, togglePerspective } from './prefs.js';
+import { prefs, setPref, togglePerspective, boardViewTitle } from './prefs.js';
 import { $, $$, toast, store, bindDialogDismiss } from './util.js';
 
 /** Saved analysis-engine settings over the defaults. */
@@ -221,8 +221,11 @@ async function main() {
   };
   $('#tool-persp').onclick = () => togglePerspective();
   const showPersp = () => {
-    $('#tool-persp').setAttribute('aria-pressed', String(!!prefs.perspective));
-    $('#tool-persp').classList.toggle('on', !!prefs.perspective);
+    const b = $('#tool-persp');
+    b.setAttribute('aria-pressed', String(!!prefs.perspective));
+    b.classList.toggle('on', !!prefs.perspective);
+    b.title = boardViewTitle();
+    b.setAttribute('aria-label', boardViewTitle());
   };
   window.addEventListener('prefs-change', showPersp);
   showPersp();
