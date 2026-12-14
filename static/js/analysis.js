@@ -3,6 +3,7 @@
 import { Rules, parseInfo, threadsSupported } from './kairos.js';
 import { VariantPicker } from './variant-picker.js';
 import { openMoveMenu, closeMoveMenu } from './move-menu.js';
+import { textVariant } from './variants/page.js';
 import { loadAll } from './variants/registry.js';
 import { sounds } from './sound.js';
 import { moveText } from './notation.js';
@@ -154,6 +155,9 @@ export class Analysis {
         this.loadSaved(+params.get('game'));
         return;
       }
+    } else if (params.get('uci') && textVariant(params.get('uci'))) {
+      this.openRuled(params.get('uci'));
+      return;
     } else if (params.get('uci')) {
       const key = 'uci:' + params.get('uci');
       if (this.loadedKey !== key) {
@@ -381,18 +385,26 @@ export class Analysis {
 
   /**
    * The page's controls for a rule variant board (`on`) or standard 5D: the same links, those
-   * that cannot apply hidden (the board editor is standard 5D's), Clear board shown (a variant's
-   * board has no Load of a 5D game to start again from), and Export and Load take its record.
+   * that cannot apply hidden (the board editor is standard 5D's), Clear board shown; Export and
+   * Load read and write its games as 5dpgn and 5DUCI (variants/notation.js).
    */
   ruledControls(on) {
     $('#btn-edit').classList.toggle('hidden', on);
     $('#btn-clear').classList.toggle('hidden', !on);
-    $$('#export-kind button').forEach((b) => b.classList.toggle('hidden', on ? !['record', 'link'].includes(b.dataset.v) : b.dataset.v === 'record'));
     $('#load-position').closest('label').classList.toggle('hidden', on);
     const help = $('#load-help');
     help.dataset.standard ||= help.innerHTML;
-    if (on) help.textContent = 'Paste a rule variant record (Export gives it, as JSON), or a line of Your games\' export. Ctrl+V on the board loads straight from the clipboard.';
+    if (on) help.textContent = 'Paste a 5dpgn or 5DUCI game of a rule variant (Export gives them), or a standard 5D game to play its moves by these rules, or drop a file. Ctrl+V on the board loads straight from the clipboard.';
     else help.innerHTML = help.dataset.standard;
+  }
+
+  /** A rule variant's game read on the standard board: its variant's board, with the game. */
+  openRuled(text) {
+    const id = textVariant(text);
+    if (!id) return false;
+    history.replaceState(null, '', `#/analysis?rules=${encodeURIComponent(id)}`);
+    this.enterRules(id, { record: text });
+    return true;
   }
 
   /** After each render of the rule variant board: the controls that depend on its position. */
@@ -1790,6 +1802,7 @@ export class Analysis {
       const t = this.hosted();
       try {
         if (t) { await t.loadText(text); dlg.close(); return; }
+        if (this.openRuled(text)) { dlg.close(); return; }
         this.loadedKey = null;
         this.load(text, $('#load-position').value.trim());
         dlg.close();
@@ -1843,6 +1856,7 @@ export class Analysis {
         return;
       }
       e.preventDefault();
+      if (this.openRuled(text)) return;
       try {
         this.loadedKey = null;
         this.load(text);
@@ -2123,8 +2137,7 @@ export class Analysis {
   }
 
   openExport() {
-    const ruled = !!this.hosted(), kind = this.exportKind;
-    this.fillExport(ruled ? (['record', 'link'].includes(kind) ? kind : 'record') : kind && kind !== 'record' ? kind : 'pgn');
+    this.fillExport(this.exportKind || 'pgn');
     $('#dlg-export').showModal();
   }
   fillExport(kind) {
