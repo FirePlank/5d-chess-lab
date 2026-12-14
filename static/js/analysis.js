@@ -378,7 +378,7 @@ export class Analysis {
     if (this.rulesPicker) this.rulesPicker.setValue(this.rulesName());
   }
 
-  /** The rule variant board shown here (variants/page.js's table), if any. */
+  /** The rule variant board shown here (variants/table.js), if any. */
   hosted() {
     const t = this.rulesId && this.app.pages.variants.game;
     return t && t.host ? t : null;
