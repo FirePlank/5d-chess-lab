@@ -312,4 +312,58 @@ await q('update public.variant_games set tl_delay = false where id = $1', [dl]);
 await apply(1, dl, 3, { seat: 1, moves: mv }, 0, { p_active: 4 });
 assert.equal((await game(dl)).turn_delay_ms, 3000);
 
+// ---- Bughouse: the full room starts two boards; a board's end ends the other and the room
+await noFlood();
+const bh = (await create(0, { p_variant: 'bughouse', p_mode: 'ffa', p_seats: 4, p_inc_ms: 0 })).id;
+await join(1, bh); await join(2, bh);
+let jr = await join(3, bh);
+assert.equal(jr.status, 'playing');
+const room = await game(bh);
+assert.equal(room.boards.length, 2);
+const [b1, b2] = room.boards;
+let g1 = await game(b1), g2 = await game(b2);
+assert.equal(g1.match, bh); assert.equal(g1.partner, b2); assert.equal(g1.board, 0);
+assert.equal(g2.partner, b1); assert.equal(g2.board, 1);
+assert.deepEqual(g1.players, room.players.slice(0, 2));
+assert.deepEqual(g2.players, room.players.slice(2, 4));
+assert.equal(g1.status, 'playing'); assert.equal(g1.to_move, 0); assert.equal(g1.seats, 2);
+rooms = await call('variant_rooms', {});
+assert.ok(!rooms.some((x) => x.id === b1 || x.id === b2), 'the boards are not in the lobby');
+assert.equal((await apply(0, bh, 0, { seat: 0, moves: mv }, 1)).error, 'not started', 'the room takes no turns');
+// Turns keep what they sent and received.
+assert.ok((await apply(0, b1, 0, { seat: 0, moves: mv, sync: 0, give: 'n' }, 1)).ok);
+assert.ok((await apply(2, b2, 0, { seat: 0, moves: mv, sync: 1, give: 'x' }, 1)).ok);
+let rec1 = await record(b1), rec2 = await record(b2);
+assert.equal(rec1[0].give, 'n'); assert.equal(rec1[0].sync, 0);
+assert.equal(rec2[0].sync, 1); assert.equal(rec2[0].give, undefined, 'only piece letters');
+// The room's chat: everyone's and each team's (seats 0 and 3, 1 and 2).
+await call('variant_say', { p_token: T[0], p_id: bh, p_room: 'team', p_text: 'Hello' });
+await call('variant_say', { p_token: T[1], p_id: bh, p_room: 'all', p_text: 'Good luck' });
+const lines = await call('variant_chat', { p_token: T[3], p_id: bh });
+assert.deepEqual(lines.map((c) => c.room), ['team0', 'all'], 'the partner reads the team chat');
+assert.deepEqual((await call('variant_chat', { p_token: T[2], p_id: bh })).map((c) => c.room), ['all']);
+// Board 2's Black (seat 1 there, room seat 3: team 0) resigns: team 1 wins; board 1 ends with it.
+assert.ok((await apply(3, b2, 1, { seat: 1, event: 'resign' }, null, { p_result: { winners: [0], draw: false, reason: 'resign' } })).ok);
+g1 = await game(b1); g2 = await game(b2);
+assert.equal(g2.status, 'over');
+assert.equal(g1.status, 'over', 'the other board ends too');
+assert.deepEqual(g1.result.winners, [1], 'board 1: Black (team 1) wins');
+assert.equal(g1.result.reason, 'partner'); assert.equal(g1.result.why, 'resign');
+rec1 = await record(b1);
+assert.deepEqual(rec1.at(-1), { seat: 0, event: 'partner', why: 'resign' });
+assert.equal(g1.ply, rec1.length);
+const done = await game(bh);
+assert.equal(done.status, 'over');
+assert.deepEqual(done.result.winners, [1, 2], 'team 1 (seats 1 and 2) wins the match');
+// A board that is never started aborts the match.
+await noFlood();
+const bh2 = (await create(0, { p_variant: 'bughouse', p_mode: 'ffa', p_seats: 4, p_inc_ms: 0 })).id;
+await join(1, bh2); await join(2, bh2); await join(3, bh2);
+const [c1, c2] = (await game(bh2)).boards;
+await age(c1, 70);
+await q('select private.variant_sweep()');
+assert.equal((await game(c1)).result.reason, 'aborted');
+assert.equal((await game(c2)).result.reason, 'aborted');
+assert.equal((await game(bh2)).result.reason, 'aborted');
+
 console.log('variants-sql: rooms, seats, turns, clocks, lag, events, flags, hidden records, aborts and the lobby passed');

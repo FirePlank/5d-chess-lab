@@ -20,6 +20,7 @@ import { koth, meta as kothMeta } from '../_shared/variants/koth/ruleset.js';
 import { atomic, meta as atomicMeta } from '../_shared/variants/atomic/ruleset.js';
 import { crazyhouse, meta as crazyhouseMeta } from '../_shared/variants/crazyhouse/ruleset.js';
 import { handbrain, meta as handbrainMeta, step as hbStep } from '../_shared/variants/handbrain/ruleset.js';
+import { bughouse, meta as bughouseMeta, replayBoard, giveOf } from '../_shared/variants/bughouse/ruleset.js';
 
 type Json = Record<string, any>;
 
@@ -32,10 +33,11 @@ export const VARIANTS: Record<string, { rs: any; meta: any }> = {
   atomic: { rs: atomic, meta: atomicMeta },
   crazyhouse: { rs: crazyhouse, meta: crazyhouseMeta },
   handbrain: { rs: handbrain, meta: handbrainMeta },
+  bughouse: { rs: bughouse, meta: bughouseMeta },
 };
 
-/** A variant's room seats: its players' (Hand and Brain: two per side, a brain and a hand). */
-const roomSeats = (v: { rs: any; meta: any }) => (v.meta.roles ? v.meta.roles.length : v.rs.seats.length);
+/** A variant's room seats: its players' (Hand and Brain: two per side, a brain and a hand; Bughouse: two per board). */
+const roomSeats = (v: { rs: any; meta: any }) => (v.meta.roles || v.meta.room || v.rs.seats).length;
 
 export interface VariantDb {
   rpc(fn: string, args: Json): Promise<Json>;
@@ -160,19 +162,27 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
       if (g.status === 'over') return { error: 'over' };
       if (g.status !== 'playing') return { error: 'not started' };
       if (VARIANTS[g.variant].meta.roles) return { error: 'illegal', message: 'This game is played one step at a time.' };
+      if (g.boards) return { error: 'illegal', message: 'Play on your board.' };
       const seat = (g.players as (string | null)[]).indexOf(await playerId(token));
       if (seat < 0) return { error: 'not a player' };
       if (body.ply !== g.ply) return { error: 'resync' };
       const t = turnShape(body.turn, seat);
       if (!t) return { error: 'illegal', message: 'That turn cannot be read.' };
       if (!t.event && seat !== g.to_move) return { error: 'resync' };
-      const st = positionOf(g);
+      // Bughouse: this board's record with the other board's (what it sent), no cache.
+      const other = g.match ? await db.rpc('variant_get', { p_id: g.partner }) : null;
+      const st = other ? replayBoard(rulesetOf(g), g.turns, other.turns).at(-1) : positionOf(g);
       let next;
       try {
         if (t.event && !st.alive[seat]) throw new Error('You are out of the game');
         next = R.playTurn(st, t);
       } catch (e) {
         return { error: 'illegal', message: (e as Error).message };
+      }
+      if (other && !t.event) {
+        t.sync = other.turns.length;
+        const give = giveOf(st, next, seat);
+        if (give) t.give = give;
       }
       const think = Number(body.think_ms);
       const r = await db.rpc('variant_apply', {
@@ -181,7 +191,7 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
         ...(Number.isFinite(think) && think >= 0 && think < 86_400_000 ? { p_think_ms: Math.round(think) } : {}),
         p_received_at: receivedAt, p_active: activeCount(next),
       });
-      if (r && r.ok) remember(g.id, r.ply, next);
+      if (r && r.ok && !other) remember(g.id, r.ply, next);
       return r;
     }
     case 'variant_hb_step': {

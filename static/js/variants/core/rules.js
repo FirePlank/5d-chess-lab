@@ -1209,6 +1209,14 @@ export function playTurn(st, t, opts = {}) {
     return claim(st, t.seat);
   }
   if (t.event === 'draw') return agreeDraw(st);
+  // Bughouse: the other board ended the match (`seat` lost there with its partner, or a draw).
+  if (t.event === 'partner') {
+    const s1 = cloneState(st);
+    s1.pending = [];
+    s1.over = t.draw ? { reason: 'partner', why: t.why || null, winners: [], draw: true }
+      : { reason: 'partner', why: t.why || null, winners: [...s1.alive.keys()].filter((x) => x !== t.seat), draw: false };
+    return s1;
+  }
   const seat = toMove(st);
   if (t.seat !== seat) throw new Error(`${st.rs.seats[t.seat].name} is not to move`);
   let s = st;
