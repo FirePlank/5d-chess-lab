@@ -201,11 +201,11 @@ export class VariantsPage {
   }
 
   /** The site's game dialog (setup.js) with this variant's rules chosen; the rules first, the first time. */
-  playOnline(v, mode = 'online') {
-    if (!(store(RULES_SEEN) || {})[v.id]) { showRules(v, { then: () => this.playOnline(v, mode), action: 'Continue' }); return; }
+  playOnline(v, mode = 'online', opening = null) {
+    if (!(store(RULES_SEEN) || {})[v.id]) { showRules(v, { then: () => this.playOnline(v, mode, opening), action: 'Continue' }); return; }
     const setup = this.app.pages.home && this.app.pages.home.setup;
     if (!setup) { toast('Online play is still loading'); return; }
-    setup.open(mode, { rules: v.id });
+    setup.open(mode, { rules: v.id, opening });
   }
 
   // ------------------------------------------------------------------ a game

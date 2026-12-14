@@ -3,7 +3,9 @@
 // checks the copies match) replays a game's record and checks each new turn before the database
 // takes it (public.variant_apply). See docs/design/rule_variants.md, section 4.
 //
-// POST {action: 'variant_create', token, tab, variant, mode, base_ms, inc_ms, delay_ms, private, seat, kairos?}
+// POST {action: 'variant_create', token, tab, variant, mode, base_ms, inc_ms, delay_ms, private, seat, kairos?, turns?}
+//   (turns: [{seat, moves}]: a game from a position, "Continue from here" on the analysis board:
+//   the turns so far, replayed here, then the game goes on from them)
 //   (kairos: {level}: a game against Kairos, playing at once, Kairos in the other seat; its
 //   creator's page runs the engine and sends Kairos's turns as {seat: Kairos's seat, moves})
 // POST {action: 'variant_turn', token, tab, id, ply, turn: {seat, moves} | {seat, event}, think_ms}
@@ -80,6 +82,26 @@ export function startOf(rs: any, s: unknown): Json | null {
   return withPosition(rs, name, text) ? { name, text } : null;
 }
 
+/**
+ * The turns a game from a position starts with ("Continue from here"): played by today's rules
+ * from `start`, none of them an event, the game not over after them. {turns, toMove}, or a refusal.
+ */
+export function openingOf(id: string, seats: number, mode: string, start: Json | null, turns: unknown, refuse: (m: string) => never) {
+  const v = VARIANTS[id];
+  if (v.meta.roles || v.meta.room || seats !== v.rs.seats.length) refuse('This variant starts at its start position.');
+  if (!Array.isArray(turns) || turns.length === 0 || turns.length > 600) refuse('That position cannot be played.');
+  const clean = (turns as Json[]).map((t) => ({ seat: t && t.seat, moves: t && t.moves }));
+  if (clean.some((t) => !Number.isInteger(t.seat) || !Array.isArray(t.moves))) refuse('That position cannot be played.');
+  let st: any;
+  try {
+    st = R.replay(rulesetOf({ variant: id, start }), { mode, turns: clean }).at(-1);
+  } catch {
+    refuse('Those turns cannot be played in this variant.');
+  }
+  if (st.over) refuse('The game is already over there.');
+  return { turns: clean, toMove: R.toMove(st) };
+}
+
 /** The position of game g (its whole record), from the cache or by replaying the record. */
 export function positionOf(g: Json) {
   const c = CACHE.get(g.id);
@@ -154,7 +176,9 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
       const tc = timeControl({ base_ms: body.base_ms, inc_ms: body.inc_ms, delay_ms: body.delay_ms });
       const start = body.start == null ? null : startOf(v.rs, body.start);
       if (body.start != null && !start) refuse('That start position cannot be played in this variant.');
+      const opening = body.turns == null ? null : openingOf(body.variant, seats, mode, start, body.turns, refuse);
       if (body.kairos != null) {
+        if (opening) refuse('A game against Kairos from a position is played on your page.');
         const level = body.kairos && body.kairos.level;
         if (seats !== 2 || v.rs.seats.length !== 2 || v.meta.roles || v.meta.room) refuse('Kairos plays two-player variants only.');
         if (!Number.isInteger(level) || level < 1 || level > 8) refuse('Kairos plays at levels 1 to 8.');
@@ -172,6 +196,7 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
         p_base_ms: tc.base_ms, p_inc_ms: tc.inc_ms, p_seat: seat,
         ...(tc.delay_ms ? { p_delay_ms: tc.delay_ms } : {}),
         ...(start ? { p_start: start } : {}),
+        ...(opening ? { p_turns: opening.turns, p_to_move: opening.toMove } : {}),
       });
     }
     case 'variant_turn': {
