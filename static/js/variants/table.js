@@ -881,9 +881,12 @@ export class Table {
   /** Whether "Continue from here" can play on from the position shown (and why not). */
   continueState() {
     if (this.committed.over) return { ok: false, why: 'The game is already over here' };
-    if (this.rec.turns.length && !this.kairosPlays()) return { ok: false, why: `Kairos does not play ${this.v.meta.name}: a game from here can only start at the start position` };
+    if (this.rec.turns.length && !this.kairosPlays() && !this.onlineFromHere()) return { ok: false, why: `${this.v.meta.name} games start at the start position` };
     return { ok: true, why: 'Play on from the position shown: against the computer, a friend or online' };
   }
+
+  /** Whether a game against people can start from this position (the server replays the turns so far). */
+  onlineFromHere() { return (this.v.tags || []).includes('Online') && !this.v.meta.roles && !this.v.meta.room; }
 
   kairosPlays() { return this.n === 2 && !this.v.meta.format && enginePlays(this.v.id, this.rs); }
 
@@ -898,7 +901,7 @@ export class Table {
     const atStart = !this.rec.turns.length;
     for (const a of dlg.querySelectorAll('a[data-mode]')) {
       const mode = a.dataset.mode;
-      a.classList.toggle('hidden', mode === 'computer' ? !this.kairosPlays() : !atStart);
+      a.classList.toggle('hidden', mode === 'computer' ? !this.kairosPlays() : !atStart && !this.onlineFromHere());
       a.href = location.hash;
       a.onclick = (e) => { e.preventDefault(); dlg.close(); this.continueWith(mode); };
     }
@@ -906,7 +909,12 @@ export class Table {
   }
 
   continueWith(mode) {
-    if (mode !== 'computer') { this.page.playOnline(this.v, mode); return; }
+    if (mode !== 'computer') {
+      // From a position: the game dialog sends the turns so far, the start and the mode.
+      const turns = this.rec.turns.filter((t) => t.moves).map((t) => ({ seat: t.seat, moves: t.moves }));
+      this.page.playOnline(this.v, mode, turns.length ? { rules: this.v.id, start: this.rec.start, mode: this.rec.mode, turns } : null);
+      return;
+    }
     if (!this.rec.turns.length) { this.page.playOnline(this.v, 'computer'); return; }
     const seat = R.toMove(this.committed);
     const level = (store('gameSetup') || {}).level || 4; // the game dialog's level against Kairos

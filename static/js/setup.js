@@ -110,7 +110,7 @@ export class GameSetup {
   /** The Rules choice: standard 5D or a rule variant (against Kairos, one it plays), as chips. */
   renderRules() {
     const offered = this.rulesOffered();
-    const show = offered.length > 0;
+    const show = offered.length > 0 && !this.opening;
     $('#setup-rules-row').classList.toggle('hidden', !show);
     const rv = this.ruleVariant();
     const chip = (id, name, title) => el('button', {
@@ -124,11 +124,11 @@ export class GameSetup {
     // (Hand and Brain: Kairos plays it too, from the positions whose timelines it numbers alike: odd ones.)
     const list = !rv ? this.variants : rv.ruleset.seats.length === 2 ? this.variants.filter((p) => p.name === 'Standard'
       || (withPosition(rv.ruleset, p.name, p.position) && (!rv.meta.roles || / odd /.test(p.position)))) : null;
-    $('#setup-variant-row').classList.toggle('hidden', !list);
+    $('#setup-variant-row').classList.toggle('hidden', !list || !!this.opening);
     if (list && (list.length !== this.pickerList.length || list[0] !== this.pickerList[0])) this.makePicker(list);
     // Modes (4-player: free-for-all or teams).
     const modes = rv && rv.meta.modes;
-    $('#setup-mode-row').classList.toggle('hidden', !modes);
+    $('#setup-mode-row').classList.toggle('hidden', !modes || !!this.opening);
     if (modes) {
       if (!modes.some((m) => m.id === this.o.vmode)) this.o.vmode = modes[0].id;
       $('#setup-mode').replaceChildren(...modes.map((m) => el('button', { type: 'button', class: m.id === this.o.vmode ? 'on' : '', title: m.note || '', text: m.name, onclick: () => { this.o.vmode = m.id; this.save(); } })));
@@ -196,15 +196,19 @@ export class GameSetup {
     $('#setup-submit').textContent = this.mode === 'challenge' ? `Challenge ${this.target.name}` : SUBMIT[this.mode] || SUBMIT.online;
     $('#setup-title').textContent = this.mode === 'challenge' ? `Challenge ${this.target.name}` : 'Game options';
     $('#setup-submit').title = timed ? tcLabel(this.timeControl()) : 'Unlimited time';
-    if (this.ruleVariant()) $('#setup-title').textContent = this.ruleVariant().meta.name;
+    if (this.ruleVariant()) $('#setup-title').textContent = this.ruleVariant().meta.name + (this.opening ? ' · from the position on your board' : '');
   }
 
   /**
    * Open in `mode` (online | friend | computer | challenge, to `target` {user_id, name}), with
    * `position` (5DUCI) offered as a custom start.
    */
-  open(mode, { position = null, onCreated = null, target = null, rules = null } = {}) {
+  open(mode, { position = null, onCreated = null, target = null, rules = null, opening = null } = {}) {
     this.mode = mode;
+    // A rule variant's game from a position (its analysis board's Continue from here): {rules,
+    // start, mode, turns}, the variant, start and mode fixed by it.
+    this.opening = opening;
+    if (opening) rules = opening.rules;
     if (rules) { this.o.rules = rules; store('gameSetup', this.o); }
     this.target = target;
     this.onCreated = onCreated;
@@ -245,6 +249,7 @@ export class GameSetup {
     const color = this.o.side === 'w' ? 1 : this.o.side === 'b' ? 2 : null;
     const body = { variant: this.variant(), color, ...this.timeControl() };
     const rv = this.ruleVariant();
+    if (this.opening && !rv) { toast('The variants are still loading: try again in a moment'); return; }
     try {
       let r;
       if (rv) {
@@ -255,13 +260,16 @@ export class GameSetup {
         const seat = n > 2 ? (this.o.seat >= 0 ? this.o.seat : Math.floor(Math.random() * n))
           : color === 1 ? 0 : color === 2 ? 1 : Math.floor(Math.random() * 2);
         const sp = (n === 2 || rv.meta.roles || rv.meta.room) && this.variants.find((p) => p.name === this.variant());
-        const start = sp && sp.name !== 'Standard' ? { name: sp.name, text: sp.position } : undefined;
+        let start = sp && sp.name !== 'Standard' ? { name: sp.name, text: sp.position } : undefined;
+        // From a position: its start and mode, and the turns so far (the server replays them).
+        const opening = this.opening && this.opening.rules === rv.id ? this.opening : null;
+        if (opening) start = opening.start || undefined;
         const tc = this.timeControl();
         // Against Kairos: a public game on the server, Kairos's seat played from this page
         // (variants/online.js); where the server can't be reached, a game on this page only.
         const kairos = this.mode === 'computer' ? { level: this.o.level } : undefined;
         try {
-          r = await edge('variant_create', { variant: rv.id, mode: rv.meta.modes ? this.o.vmode : undefined, base_ms: tc.base_ms, inc_ms: tc.base_ms ? tc.inc_ms : 0, delay_ms: tc.base_ms ? tc.delay_ms : 0, private: this.mode === 'friend', seat, start, kairos });
+          r = await edge('variant_create', { variant: rv.id, mode: opening ? opening.mode : rv.meta.modes ? this.o.vmode : undefined, base_ms: tc.base_ms, inc_ms: tc.base_ms ? tc.inc_ms : 0, delay_ms: tc.base_ms ? tc.delay_ms : 0, private: this.mode === 'friend', seat, start, kairos, turns: opening ? opening.turns : undefined });
         } catch (e) {
           if (!kairos || !e.network) throw e;
           toast('Online play is not reachable: playing on this page only');
