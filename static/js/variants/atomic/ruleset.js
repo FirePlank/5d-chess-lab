@@ -111,7 +111,7 @@ export const atomic = {
   branchSparesKings: true,
   branchSparesFrom: '2026-12-13T20:45:00Z',
   youngSparesKings: true,
-  youngSparesFrom: '2026-12-14T17:30:00Z',
+  youngSparesFrom: '2026-12-14T17:00:00Z',
   hooks,
 };
 export const ruleset = atomic;
