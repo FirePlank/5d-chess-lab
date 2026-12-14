@@ -4,6 +4,7 @@
 // Kairos's seats played by its teammate, stale steps, the turn appended, resignation.
 // Run: node --experimental-strip-types tests/variants-handbrain.mjs
 import assert from 'node:assert/strict';
+import { migratedDb } from './pg.mjs';
 import * as R from '../static/js/variants/core/rules.js';
 import * as H from '../static/js/variants/handbrain/ruleset.js';
 
@@ -72,23 +73,10 @@ assert.equal(R.exiled(st0, 0), false);
 console.log(`random games: ${turns} turns, slowest server step ${slowest} ms`);
 
 // ---- the edge function's steps on the database (PGlite), if installed
-let PGlite = null, pgcrypto;
-try {
-  const { createRequire } = await import('node:module');
-  const { pathToFileURL } = await import('node:url');
-  const require = createRequire(new URL('../.tools/package.json', import.meta.url));
-  const esm = (m) => pathToFileURL(require.resolve(m).replace(/\.cjs$/, '.js')).href;
-  ({ PGlite } = await import(esm('@electric-sql/pglite')));
-  ({ pgcrypto } = await import(esm('@electric-sql/pglite/contrib/pgcrypto')));
-} catch (e) { PGlite = null; }
-if (PGlite && process.features.typescript) {
-  const { readFileSync, readdirSync } = await import('node:fs');
+const db = process.features.typescript ? await migratedDb() : null;
+if (db) {
   globalThis.Deno = { env: { get: () => 'secret' } };
   const { handleVariant } = await import('../supabase/functions/game/variants.ts');
-  const db = new PGlite({ extensions: { pgcrypto } });
-  await db.exec(readFileSync(new URL('supabase-stub.sql', import.meta.url), 'utf8'));
-  const dir = new URL('../supabase/migrations/', import.meta.url);
-  for (const f of readdirSync(dir).sort()) await db.exec(readFileSync(new URL(f, dir), 'utf8'));
   const rpc = async (fn, args) => {
     const names = Object.keys(args);
     const vals = Object.values(args).map((v) => (v != null && typeof v === 'object' ? JSON.stringify(v) : v));
@@ -132,6 +120,7 @@ if (PGlite && process.features.typescript) {
   assert.equal(g.status, 'over');
   assert.deepEqual(g.result.winners, [0]);
   console.log(`handbrain: steps, ${turns} random turns (${multi} of several moves, ${ends} ended by the brain, ${over} games over) and the edge function on the database passed`);
+  await db.close();
 } else {
   console.log(`handbrain: steps and ${turns} random turns passed (the edge function's part needs PGlite in .tools and --experimental-strip-types)`);
 }

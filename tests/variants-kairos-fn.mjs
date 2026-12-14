@@ -3,28 +3,13 @@
 // `kairos` plays at once, its creator's page sends Kairos's turns (checked by the rules core like
 // any), nobody else can, and it is listed with the games being played.
 // Needs @electric-sql/pglite (npm i in .tools): node --experimental-strip-types tests/variants-kairos-fn.mjs
-import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
+import { migratedDb } from './pg.mjs';
 
-const here = new URL('.', import.meta.url);
-const require = createRequire(new URL('../.tools/package.json', import.meta.url));
-let PGlite, pgcrypto;
-try {
-  const esm = (m) => pathToFileURL(require.resolve(m).replace(/\.cjs$/, '.js')).href;
-  ({ PGlite } = await import(esm('@electric-sql/pglite')));
-  ({ pgcrypto } = await import(esm('@electric-sql/pglite/contrib/pgcrypto')));
-} catch (e) {
-  console.log('skipped: @electric-sql/pglite is not installed (npm i in .tools)');
-  process.exit(0);
-}
 const { handleVariant } = await import('../supabase/functions/game/variants.ts');
 
-const db = new PGlite({ extensions: { pgcrypto } });
-await db.exec(readFileSync(new URL('supabase-stub.sql', here), 'utf8'));
-const dir = new URL('../supabase/migrations/', here);
-for (const f of readdirSync(dir).sort()) await db.exec(readFileSync(new URL(f, dir), 'utf8'));
+const db = await migratedDb();
+if (!db) process.exit(0);
 const Db = {
   async rpc(fn, args) {
     const names = Object.keys(args);
@@ -65,3 +50,4 @@ r = await row(g.id);
 assert.equal(r.status, 'over');
 assert.deepEqual(r.result.winners, [1]);
 console.log('variants-kairos-fn: games against Kairos created, played from the creator\'s page and listed');
+await db.close();

@@ -3,27 +3,13 @@
 // on their own (the sweep), aborts, hidden records, and the lobby. The rules are the edge
 // function's (tests/online-fn.ts checks that part); here its answers are written by hand.
 // Needs @electric-sql/pglite (npm i in .tools): node tests/variants-sql.mjs
-import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
+import { migratedDb } from './pg.mjs';
 
 const here = new URL('.', import.meta.url);
-const require = createRequire(new URL('../.tools/package.json', import.meta.url));
-let PGlite, pgcrypto;
-try {
-  const esm = (m) => pathToFileURL(require.resolve(m).replace(/\.cjs$/, '.js')).href;
-  ({ PGlite } = await import(esm('@electric-sql/pglite')));
-  ({ pgcrypto } = await import(esm('@electric-sql/pglite/contrib/pgcrypto')));
-} catch (e) {
-  console.log('skipped: @electric-sql/pglite is not installed (npm i in .tools)');
-  process.exit(0);
-}
 
-const db = new PGlite({ extensions: { pgcrypto } });
-await db.exec(readFileSync(new URL('supabase-stub.sql', here), 'utf8'));
-const dir = new URL('../supabase/migrations/', here);
-for (const f of readdirSync(dir).sort()) await db.exec(readFileSync(new URL(f, dir), 'utf8'));
+const db = await migratedDb();
+if (!db) process.exit(0);
 
 const q = async (sql, params = []) => (await db.query(sql, params)).rows;
 const one = async (sql, params) => (await q(sql, params))[0];
@@ -397,3 +383,4 @@ lobby = await call('variant_rooms', {});
 assert.ok(!lobby.some((x) => x.id === kg2 || x.id === kg), 'private and finished games are not listed');
 
 console.log('variants-sql: rooms, seats, turns, clocks, lag, events, flags, hidden records, aborts, Kairos games and the lobby passed');
+await db.close();

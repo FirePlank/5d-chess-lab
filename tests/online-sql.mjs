@@ -1,28 +1,11 @@
 // The online-play database (supabase/migrations) in PGlite: seeks, challenges, games, clocks,
 // disconnects, draws, rematches, chat and the sweep, with time moved by rewriting timestamps.
 // Needs @electric-sql/pglite (npm i -D in tests/ or .tools/): node tests/online-sql.mjs
-import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
+import { migratedDb } from './pg.mjs';
 
-const here = new URL('.', import.meta.url);
-const require = createRequire(new URL('../.tools/package.json', import.meta.url));
-let PGlite, pgcrypto;
-try {
-  const esm = (m) => pathToFileURL(require.resolve(m).replace(/\.cjs$/, '.js')).href;
-  ({ PGlite } = await import(esm('@electric-sql/pglite')));
-  ({ pgcrypto } = await import(esm('@electric-sql/pglite/contrib/pgcrypto')));
-} catch (e) {
-  console.log(e.message);
-  console.log('skipped: @electric-sql/pglite is not installed (npm i in .tools)');
-  process.exit(0);
-}
-
-const db = new PGlite({ extensions: { pgcrypto } });
-await db.exec(readFileSync(new URL('supabase-stub.sql', here), 'utf8'));
-const dir = new URL('../supabase/migrations/', here);
-for (const f of readdirSync(dir).sort()) await db.exec(readFileSync(new URL(f, dir), 'utf8'));
+const db = await migratedDb();
+if (!db) process.exit(0);
 
 const q = async (sql, params = []) => (await db.query(sql, params)).rows;
 const one = async (sql, params) => (await q(sql, params))[0];
@@ -401,3 +384,4 @@ chat = await call('game_chat', { p_token: A, p_id: un.id, p_since: 0 });
 assert.deepEqual(chat.map((c) => c.notice).filter(Boolean), [], 'nothing in the chat');
 
 console.log('online-sql: seeks, challenges, clocks, draws, claims, abandonment, time, Kairos games, rematch, chat, one write per action, lag compensation, keys and untimed games passed');
+await db.close();
