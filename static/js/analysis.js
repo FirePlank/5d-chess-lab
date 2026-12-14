@@ -367,7 +367,7 @@ export class Analysis {
         this.ruledControls(true);
       }
       this.rulesKey = key;
-      const host = { area: $('#vr-host-area'), side: $('#vr-host-side'), sync: (t) => this.syncRuled(t), load: () => this.openLoad() };
+      const host = { area: $('#vr-host-area'), side: $('#vr-host-side'), engineCard: (this.engineCard ||= $('#engine-card')), sync: (t) => this.syncRuled(t), load: () => this.openLoad() };
       const v = await variants.hostAnalysis(id, host, { game: game != null ? +game : null, record });
       if (this.rulesKey !== key) return;
       if (!v) { toast('That variant has no analysis board', { error: true }); location.replace('#/analysis'); return; }
@@ -389,6 +389,13 @@ export class Analysis {
    * Load read and write its games as 5dpgn and 5DUCI (variants/notation.js).
    */
   ruledControls(on) {
+    // The engine card: the variant board takes it into its panel; standard 5D's again after.
+    this.engineCard ||= $('#engine-card'); // held: the variant board's rebuilds take it out of the page
+    this.engineCard.querySelector('#set-review-level').closest('.setting').classList.toggle('hidden', on);
+    if (!on) {
+      $('#side-analysis > .game-info').after(this.engineCard);
+      this.engineCard.querySelector('#engine-toggle').disabled = false;
+    }
     $('#btn-edit').classList.toggle('hidden', on);
     $('#btn-clear').classList.toggle('hidden', !on);
     $('#load-position').closest('label').classList.toggle('hidden', on);
@@ -439,8 +446,9 @@ export class Analysis {
     this.rulesKey = null;
     this.rulesVariant = null;
     this.app.pages.variants.unhost();
-    this.ruledControls(false);
     $('#workspace').classList.remove('ruled');
+    this.ruledControls(false);
+    this.renderEngine();
     $('#variant-selector').classList.remove('hidden');
     $('#rules-position-selector').classList.add('hidden');
     if (this.rulesPicker) this.rulesPicker.setValue('Standard 5D');
@@ -973,6 +981,8 @@ export class Analysis {
   }
 
   setEngine(on) {
+    const t = this.hosted();
+    if (t) { if (t.engine) t.engine.setOn(on); return; }
     this.suppressed = false;
     this.engineOn = on;
     store('engine', on);
@@ -986,6 +996,7 @@ export class Analysis {
   }
 
   renderEngine() {
+    if (this.rulesId) return; // the engine card is the rule variant board's (kairos-play.js)
     this.castSoon();
     const card = $('#engine-card');
     $('#engine-toggle').checked = this.engineOn && !this.suppressed;
@@ -1671,6 +1682,8 @@ export class Analysis {
       this.lines = s.lines;
       this.pvKey = null;
       this.engine.configure(s);
+      const t = this.hosted();
+      if (t) { if (t.engine) t.engine.settingsChanged(); return; }
       // Show the new line count at once (fewer lines when lowered), before the engine re-runs.
       this.renderEngine();
       if (this.engineOn) this.restartEngine({ restart: linesChanged });
@@ -1755,7 +1768,12 @@ export class Analysis {
     $('#nav-last').onclick = () => this.last();
     $('#nav-play').onclick = () => this.toggleAutoplay();
     $('#engine-toggle').onchange = (e) => this.setEngine(e.target.checked);
-    $('#engine-deeper').onclick = () => { this.deeperNode = this.cur; this.restartEngine(); };
+    $('#engine-deeper').onclick = () => {
+      const t = this.hosted();
+      if (t) { if (t.engine) t.engine.goDeeper(); return; }
+      this.deeperNode = this.cur;
+      this.restartEngine();
+    };
     const graph = $('#graph');
     graph.addEventListener('click', (e) => {
       const g = this.graphGeom;

@@ -9,7 +9,7 @@ import { VARIANTS, loadAll, loadVariant } from './registry.js';
 import { openMoveMenu } from '../move-menu.js';
 import { toPgn, toUci, pgnParts, readPgnMoves, uciParts, readUciMoves, textVariant } from './notation.js';
 import { OnlineVariants } from './online.js';
-import { kairosButton, openVsKairos, TableEngine } from './kairos-play.js';
+import { kairosButton, TableEngine } from './kairos-play.js';
 import { gameRecord, migrateSaved } from './records.js';
 import { getGame, saveGame, putGame } from '../history.js';
 import { variantPreview } from './previews.js';
@@ -236,7 +236,7 @@ export class VariantsPage {
   actions(v, big = false) {
     return el('div', { class: 'vr-card-actions' + (big ? ' big' : '') },
       el('button', { class: 'btn primary', type: 'button', text: 'Play online', title: 'The game options, as for any game: start position, clock, side, open or for a friend', onclick: () => this.playOnline(v) }),
-      kairosButton(this, v, startsFor));
+      kairosButton(this, v));
   }
 
   /** The small actions: its analysis board (if it has one) and the rules. */
@@ -1264,7 +1264,7 @@ class Table {
 
   /**
    * "Continue from here", as the standard board's dialog: against Kairos from the position
-   * shown (on this page, the line so far as its record); a friend or online from the start.
+   * shown (on this page, the line so far as its record); from the start, the game dialog.
    */
   continueHere() {
     this.stopAutoplay();
@@ -1282,9 +1282,9 @@ class Table {
 
   continueWith(mode) {
     if (mode !== 'computer') { this.page.playOnline(this.v, mode); return; }
-    if (!this.rec.turns.length) { openVsKairos(this.page, this.v, startsFor); return; }
+    if (!this.rec.turns.length) { this.page.playOnline(this.v, 'computer'); return; }
     const seat = R.toMove(this.committed);
-    const level = Number(localStorage.getItem('variantKairosLevel')) || 4;
+    const level = (store('gameSetup') || {}).level || 4; // the game dialog's level against Kairos
     const names = this.rs.seats.map((s, i) => (i === seat ? 'You' : `Kairos · Level ${level}`));
     store(CURRENT, { variant: this.v.id, mode: this.rec.mode, start: this.rec.start, names, tc: null,
       turns: this.rec.turns.slice(), clocks: null, date: this.rec.date || Date.now(), engine: { seat: 1 - seat, level }, follow: false });

@@ -67,6 +67,3 @@ export function stateKey(e) {
     pending: e.pending,
   });
 }
-
-/** Kairos's levels: the engine's limits for level 1 to 8 (8: full strength). */
-export const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8];
