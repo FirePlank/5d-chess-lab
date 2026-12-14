@@ -324,7 +324,7 @@ export class Analysis {
     });
     // The rules: standard 5D, or a rule variant (Atomic, Duck, Hex...), whose board the variants
     // page puts here (#/analysis?rules=<id>); its start positions then fill the position picker.
-    this.rulesList = [{ id: 'standard', name: 'Standard 5D' }];
+    this.rulesList = [{ id: 'standard', name: 'Standard 5D', label: 'Standard' }];
     this.rulesPicker = new VariantPicker($('#rules-selector'), {
       variants: this.rulesList, flat: true, value: 'Standard 5D',
       onChange: (name) => {
@@ -334,7 +334,7 @@ export class Analysis {
       },
     });
     loadAll().then((all) => {
-      for (const v of all) if (!v.meta.format) this.rulesList.push({ id: v.id, name: v.meta.name });
+      for (const v of all) if (!v.meta.format) this.rulesList.push({ id: v.id, name: v.meta.name, label: v.meta.name.replace(/ 5D$/, '') });
       this.rulesPicker.variants = this.rulesList;
       this.rulesPicker.setValue(this.rulesName());
     }).catch((e) => console.warn('rule variants:', e));
