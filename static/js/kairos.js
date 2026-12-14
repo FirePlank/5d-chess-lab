@@ -208,7 +208,7 @@ export class Engine {
 
   onMessage(m) {
     if (m.id !== undefined && m.id !== this.reqId) return; // a stale search
-    if (m.type === 'done' || m.type === 'error') this.busy = false;
+    if (m.type === 'done' || m.type === 'vdone' || m.type === 'error') this.busy = false;
     if (m.type === 'error' && m.fatal) this.restart();
     if (m.type === 'error' && m.fatal) this.crashed(m.message, 'search');
     this.emit(m);
@@ -248,6 +248,41 @@ export class Engine {
     this.lastPosition = position;
     this.worker.postMessage({ type: 'search', id, position, movetime, depth, nodes, newGame, resume, timeLeft, increment, delay, delayPerTimeline, book, multiPV, skillLevel, draft, require });
     return id;
+  }
+
+  /**
+   * A rule variant's search (Atomic, Duck, Hex: variants/engine.js): `req` is the core's vsearch
+   * request ({variant, state, movetime, nodes?, skillLevel?}). Resolves to its result
+   * ({turn, score, mate, depth, pv, seat...}), or null if it failed or another search took the
+   * engine. Progress comes as 'info' events ("vinfo depth ...") with this search's id.
+   */
+  async vsearch(req) {
+    const id = ++this.reqId;
+    await this.start();
+    if (id !== this.reqId) return null;
+    if (gameElsewhere()) {
+      enginePaused();
+      return null;
+    }
+    if (this.busy) {
+      this.interruptRunning();
+      await this.start();
+      if (id !== this.reqId) return null;
+    }
+    this.busy = true;
+    this.runningId = id;
+    return new Promise((resolve) => {
+      let off = null, watch = null;
+      const finish = (r) => { if (off) off(); clearInterval(watch); resolve(r); };
+      off = this.on((m) => {
+        if (m.id !== id) return;
+        if (m.type === 'vdone') finish(m.result);
+        else if (m.type === 'error') finish(null);
+      });
+      // Another search came after this one: its answer will never be heard.
+      watch = setInterval(() => { if (this.reqId !== id) finish(null); }, 250);
+      this.worker.postMessage({ type: 'vsearch', id, req });
+    });
   }
 
   /** Stop the running search (its output is dropped from now on) and any waiting to start. */

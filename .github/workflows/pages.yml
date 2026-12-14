@@ -154,6 +154,7 @@ jobs:
           node tests/variants-bughouse.mjs
           node tests/variants-handbrain.mjs
           node tests/variants-classic.mjs
+          node tests/variants-engine.mjs 20
           node tests/blindfold.mjs
 
       - name: Commit the new engine pin
@@ -246,6 +247,7 @@ jobs:
           node tests/variants-bughouse.mjs
           node tests/variants-handbrain.mjs
           node tests/variants-classic.mjs
+          node tests/variants-engine.mjs 20
           node tests/blindfold.mjs
 
   deploy:

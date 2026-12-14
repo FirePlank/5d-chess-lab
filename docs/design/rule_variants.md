@@ -105,7 +105,8 @@ offered yet. A record keeps `start: {name, text}`, so it replays without the Kai
   and threat (orange) glows, rotation per seat. It knows nothing about any particular variant.
 - **`page.js`** has the list (cards with Play online, Analysis board and the rules "?"), the rules
   modal (shown the first time a variant is played, and from the "?" in the game header), the
-  analysis board (#/variants/<id>: both sides move, no clocks and no engine; the start position,
+  analysis board (#/variants/<id>: both sides move, no clocks; Kairos's engine card for the
+  variants it plays, see §5; the start position,
   the mode and, with hidden information, whose view to show are in the side panel; stepping back
   and moving plays on from there, and → brings back the turns that followed) and the game table
   shared with online play: the action bar (Undo, Clear, Submit, the reason Submit is not allowed
@@ -159,11 +160,22 @@ One path for every rule variant, built on the shared record format and rules cor
 Not yet: draw offers between more than two players, disconnect claims (a player who leaves runs
 out of time, or an untimed game ends as abandoned after a day without a turn), and ratings.
 
-## 5. Engine support (later)
+## 5. Engine support
 
-A rule variant can get Kairos support when it is popular enough: the Rust core would need the
-same switches (N seats, check off, hooks for placements). Until then the
-analysis board has no engine for them.
+Kairos plays **Atomic 5D, Duck 5D and Hex 5D** (the engine's `variants` feature, `src/variant/`
+in the engine repository): its own search for these rules, generic over each variant's rules so
+the standard engine is the same code with or without it. The page sends the core's position as
+JSON (`variants/engine.js` `engineState`) to the engine's `vsearch` command and plays the turn it
+answers (step records) with the core, which stays the source of truth: a turn the core refuses is
+never played. `tests/variants-engine.mjs` checks the engine's rules against the core on random
+games (every step, the positions after steps and submits, perft counts, the engine's own turns).
+
+- The cards of these variants have **Play Kairos** (level 1 to 8, side, start position) and their
+  tag **Kairos**; a game against Kairos is a game on the table like any other (`rec.engine`).
+- Their analysis board has the standard analysis board's engine card (on/off, depth, lines,
+  threads, memory, deeper; the same stored settings), the line arrows on the board, and the rule
+  variants in the variant dropdown above it. Other rule variants show the card off.
+- `variants/kairos-play.js` holds both. The desktop engine app does not run variant searches yet.
 
 ## Notation and the move list
 

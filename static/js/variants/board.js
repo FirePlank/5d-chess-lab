@@ -132,7 +132,8 @@ export function viewOf(st, o = {}) {
  * The site's board, for the rule variants' pages: `setState(st)` shows a core position,
  * `setOverlay(o)` what the page marks on it (in the core's points): `must`, `may`, `selected`,
  * `targets`, `draft` (the turn's steps), `last` (the last turn), `checks` (shown now) and
- * `badgeChecks` (behind the "!" badges, each with its timelines `lines`), `visible` (Fog of war:
+ * `badgeChecks` (behind the "!" badges, each with its timelines `lines`), `pv` (engine arrows
+ * [{from, to, alpha}]), `visible` (Fog of war:
  * (l, v, x, y) => seen), `blind`, `marks` (squares marked on every board: the hill), `hl` (named
  * squares). Input comes back in the core's points through onSquare, onDragStart and onDrop.
  */
@@ -197,6 +198,8 @@ export class VariantBoard extends MultiverseView {
       targetColor: o.targets && o.targets.length ? tc(n, o.targets[0][1])[1] : null,
       squareMarks: o.marks || [], named: (o.hl || []).map((q) => [q[0], q[1] + n, q[2], q[3]]),
       aim: o.aim || null, aimBoards: (o.aimBoards || []).map(([l, v]) => [l, v + n]),
+      // Engine lines' arrows (Kairos on the analysis board): core points as the site's.
+      pv: (o.pv || []).map((m) => { const [t, c] = tc(n, m.from[1]); const [t2] = tc(n, m.to[1]); return { from: [m.from[0], t, m.from[2], m.from[3]], to: [m.to[0], t2, m.to[2], m.to[3]], c, alpha: m.alpha }; }),
     });
   }
 
