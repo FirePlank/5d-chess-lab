@@ -1700,11 +1700,15 @@ export class MultiverseView {
       return;
     }
     const shown = (m, c = m.c) => this.seesMove(m.from, m.to, c);
-    // The 3D views: the moves as the 5D Chess app's broad white arrows (they read across boards).
-    const p3 = this.perspOn;
-    const mw = p3 ? 0.3 : width;
-    for (const m of v.last || []) if (shown(m)) this.arrow(m.from, m.to, m.c, p3 ? 'rgba(255, 255, 255, 0.72)' : C.arMove, mw);
-    for (const m of v.draft || []) if (shown(m, v.player)) this.arrow(m.from, m.to, v.player, p3 ? 'rgba(255, 255, 255, 0.95)' : C.arDraft, mw);
+    // The 3D views: travels as the 5D Chess app's broad white arrows (they read across boards);
+    // a move on one board as in the flat view.
+    const travel = (m) => this.perspOn && (m.from[0] !== m.to[0] || m.from[1] !== m.to[1]);
+    for (const m of v.last || []) {
+      if (shown(m)) this.arrow(m.from, m.to, m.c, travel(m) ? 'rgba(255, 255, 255, 0.72)' : C.arMove, travel(m) ? 0.3 : width);
+    }
+    for (const m of v.draft || []) {
+      if (shown(m, v.player)) this.arrow(m.from, m.to, v.player, travel(m) ? 'rgba(255, 255, 255, 0.95)' : C.arDraft, travel(m) ? 0.3 : width);
+    }
     // Engine lines: the best one on top, weaker ones fainter beneath it.
     for (const m of [...(o.pv || [])].reverse()) {
       if (!shown(m)) continue;
