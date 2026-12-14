@@ -7,6 +7,7 @@ import * as R from './core/rules.js';
 import { VariantBoard } from './board.js';
 import { VARIANTS, loadAll, loadVariant } from './registry.js';
 import { openMoveMenu } from '../move-menu.js';
+import { toPgn, toUci, pgnParts, readPgnMoves, uciParts, readUciMoves } from './notation.js';
 import { OnlineVariants } from './online.js';
 import { kairosButton, openVsKairos, TableEngine } from './kairos-play.js';
 import { gameRecord, migrateSaved } from './records.js';
@@ -333,7 +334,7 @@ export class VariantsPage {
     this.hosting = host;
     if (!this.hostKeys) document.addEventListener('keydown', (this.hostKeys = this.keys), true);
     let linked = null;
-    if (record) try { linked = recordAnalysis(v, await withStart(v, recordFromText(record))); } catch (e) { toast(e.message, { error: true }); }
+    if (record) try { linked = (await readRecord(record, id)).rec; } catch (e) { toast(e.message, { error: true }); }
     let rec = linked || (saved && saved.rules === id && saved.record ? analysisFrom(v, saved.record, saved.id) : (store(ANALYSIS) || {})[id]);
     // A new board (or an empty one left from before Turn Zero was the default) starts at Turn Zero.
     if (!rec || (!rec.turns.length && !rec.start && !(rec.tree && rec.tree.length > 1))) rec = analysisRecord(v, { start: await defaultStart(v) });
@@ -402,28 +403,65 @@ function analysisRecord(v, { start = null, mode = null } = {}) {
     names: v.ruleset.seats.map((s) => s.name), tc: null, turns: [], clocks: null, date: Date.now() };
 }
 
-/** A record pasted or linked (Export's JSON, or a line of Your games' export): {variant, turns, ...}. */
-export function recordFromText(text) {
-  let o;
-  try { o = JSON.parse(String(text).trim()); } catch { throw new Error('Paste a rule variant record (JSON), as Export gives it'); }
-  const r = o && typeof o === 'object' ? o.record || o : null;
-  const variant = r && (r.variant || o.rules);
-  if (typeof variant !== 'string' || !Array.isArray(r.turns)) throw new Error('That is not a rule variant record');
-  return { ...r, variant };
+/** The variant a text names (5dpgn's [Rules] or [Variant], 5DUCI's `variant`, a JSON record's), or null. */
+export function textVariant(text) {
+  const t = String(text).trim();
+  if (t.startsWith('{')) {
+    try { const o = JSON.parse(t.split('\n')[0]); const r = o.record || o; return o.rules || (Array.isArray(r.turns) && typeof r.variant === 'string' ? r.variant : null); } catch { return null; }
+  }
+  const { head } = pgnParts(t);
+  if (head.Rules) return head.Rules;
+  if (head.Variant) { const v = VARIANTS.find((x) => x.id === head.Variant.toLowerCase()); if (v) return v.id; }
+  const u = !Object.keys(head).length && uciParts(t);
+  return u && u.variant ? u.variant : null;
 }
 
-/** Record `r` with its start position whole (a link names it only: one of the variant's start positions). */
-async function withStart(v, r) {
-  if (typeof r.start !== 'string') return r;
-  const p = (await startsFor(v)).find((x) => x.name === r.start);
-  if (!p && r.start !== 'Standard') throw new Error(`${v.meta.name} has no start position "${r.start}"`);
-  return { ...r, start: p && p.name !== 'Standard' ? { name: p.name, text: p.position } : null };
+/** A start position by its name (one of the variant's), or a position's text ('Custom'). */
+async function startNamed(v, name) {
+  if (!name || name === 'Standard') return null;
+  if (/^size\s/.test(name)) return { name: 'Custom', text: name };
+  const p = (await startsFor(v)).find((x) => x.name === name);
+  if (!p) throw new Error(`${v.meta.name} has no start position "${name}"`);
+  return { name: p.name, text: p.position };
 }
 
-/** The analysis record of a record read by recordFromText (its lines too, if it has them). */
-function recordAnalysis(v, r) {
-  const base = analysisRecord(v, { start: r.start || null, mode: r.mode || null });
-  return analysisFrom(v, { ...base, ...r, variant: v.id, names: Array.isArray(r.names) && r.names.length === base.names.length ? r.names : base.names, analysis: Array.isArray(r.tree) });
+/**
+ * A record pasted, loaded or linked, as the analysis record of its variant's board: 5dpgn (every
+ * line), 5DUCI (the line), or a JSON record (Your games' export). Its variant is the text's, else
+ * `fallback` (a standard 5D game read on a variant's board). Resolves to {v, rec}.
+ */
+export async function readRecord(text, fallback = null) {
+  const t = String(text).trim();
+  const id = textVariant(t) || fallback;
+  const v = id && await loadVariant(id);
+  if (!v) throw new Error(id ? `Unknown variant "${id}"` : 'Paste a 5dpgn or 5DUCI of a rule variant game, as Export gives it');
+  if (v.meta.format) throw new Error(`${v.meta.name} has no analysis board`);
+  const fresh = (start, mode, date) => ({ ...analysisRecord(v, { start, mode }), date: date || Date.now(), fromGame: true });
+  const startOf = (rec) => R.replay(rulesetOf(v, rec), { ...rec, turns: [] })[0];
+  if (t.startsWith('{')) {
+    const o = JSON.parse(t.split('\n')[0]);
+    const r = o.record || o;
+    if (!Array.isArray(r.turns)) throw new Error('That is not a rule variant record');
+    const base = analysisRecord(v, { start: null, mode: r.mode || null });
+    const start = typeof r.start === 'string' ? await startNamed(v, r.start) : r.start || null;
+    return { v, rec: analysisFrom(v, { ...base, ...r, start, variant: v.id, names: Array.isArray(r.names) && r.names.length === base.names.length ? r.names : base.names, analysis: Array.isArray(r.tree) }) };
+  }
+  const { head, body } = pgnParts(t);
+  const u = !Object.keys(head).length ? uciParts(t) : null;
+  if (u) {
+    const rec = fresh(await startNamed(v, u.position), u.mode, u.date);
+    rec.turns = readUciMoves(startOf(rec), u.moves);
+    return { v, rec };
+  }
+  const when = head.UTCDate ? Date.parse(`${head.UTCDate.replace(/\./g, '-')}T${head.UTCTime || '00:00:00'}Z`) : null;
+  const rec = fresh(await startNamed(v, head.Position || head.Board), head.VariantMode, Number.isFinite(when) ? when : null);
+  const seats = v.ruleset.seats;
+  rec.names = seats.map((s, i) => head[seats.length === 2 ? (i ? 'Black' : 'White') : s.name.replace(/\s+/g, '')] || s.name);
+  const { tree, at } = readPgnMoves(startOf(rec), body);
+  if (tree.length < 2 && /\S/.test(body.replace(/(1-0|0-1|1\/2-1\/2|\*)/g, ''))) throw new Error('No turns could be read');
+  const path = [];
+  for (let c = at; c; c = tree[c][0]) path.unshift(tree[c][1]);
+  return { v, rec: { ...rec, turns: path, tree, at } };
 }
 
 /**
@@ -1299,24 +1337,23 @@ class Table {
     }
   }
 
-  /** Export: the board's record (JSON, every line), or a link that opens it. */
+  /**
+   * Export, as the standard board's (notation.js): 5dpgn (every line), 5DUCI (the line to the
+   * position shown), or a link that opens that line.
+   */
   exportText(kind) {
-    const snap = this.snapshot();
-    const rec = { variant: this.v.id, mode: snap.mode, start: snap.start, names: snap.names, date: snap.date, turns: snap.turns, tree: snap.tree, at: snap.at, forced: snap.forced.length ? snap.forced : undefined };
-    if (kind === 'link') {
-      // The start position by its name (the link opens it from the variant's start positions).
-      const line = { variant: this.v.id, mode: snap.mode, start: snap.start ? snap.start.name : undefined, date: snap.date, turns: this.rec.turns };
-      return `${location.origin}${location.pathname}#/analysis?rules=${encodeURIComponent(this.v.id)}&record=${encodeURIComponent(JSON.stringify(line))}`;
-    }
-    return JSON.stringify(rec);
+    try {
+      if (kind === 'pgn') return toPgn(this.v, this.rs, this.snapshot());
+      const uci = toUci(this.v, this.rec, this.rs);
+      if (kind === 'uci') return uci;
+      return `${location.origin}${location.pathname}#/analysis?rules=${encodeURIComponent(this.v.id)}&record=${encodeURIComponent(uci)}`;
+    } catch (e) { return e.message; }
   }
 
-  /** Load a record (exported here, or a line of Your games' export) on its variant's board. */
+  /** Load a game (5dpgn, 5DUCI, a JSON record; a standard 5D game plays by this variant's rules) on its variant's board. */
   async loadText(text) {
-    const r = recordFromText(text);
-    const v = await loadVariant(r.variant);
-    if (!v || v.meta.format) throw new Error('That variant has no analysis board');
-    store(ANALYSIS, { ...(store(ANALYSIS) || {}), [v.id]: recordAnalysis(v, await withStart(v, r)) });
+    const { v, rec } = await readRecord(text, this.v.id);
+    store(ANALYSIS, { ...(store(ANALYSIS) || {}), [v.id]: rec });
     if (v.id !== this.v.id) { location.hash = `#/analysis?rules=${encodeURIComponent(v.id)}`; return; }
     this.stop();
     history.replaceState(null, '', `#/analysis?rules=${encodeURIComponent(v.id)}`);
