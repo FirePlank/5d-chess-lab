@@ -241,7 +241,8 @@ async function main() {
     e.preventDefault();
     app.pages.analysis.fresh();
     toast('New board');
-    history.replaceState(null, '', '#/analysis');
+    const rules = app.pages.analysis.rulesId;
+    history.replaceState(null, '', rules ? `#/analysis?rules=${encodeURIComponent(rules)}` : '#/analysis');
   });
 
   // The account first: back from a sign-in, it puts the address back (at once) before the

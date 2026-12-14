@@ -180,6 +180,12 @@ export class Analysis {
 
   /** A new standard board from White's side, as the Analysis tab opens. */
   fresh() {
+    // A rule variant's board: a new board of that variant, from its usual start.
+    if (this.rulesId) {
+      this.rulesKey = null;
+      this.enterRules(this.rulesId, { fresh: true });
+      return;
+    }
     this.stopAutoplay();
     this.loadedKey = null;
     this.input.reset();
@@ -330,6 +336,8 @@ export class Analysis {
       onChange: (name) => {
         const r = this.rulesList.find((x) => x.name === name);
         if (!r) return;
+        // Another variant starts a new board, as another position does in standard 5D.
+        this.app.pages.variants.keepAnalysis(null);
         location.hash = r.id === 'standard' ? '#/analysis' : `#/analysis?rules=${r.id}`;
       },
     });
@@ -350,7 +358,7 @@ export class Analysis {
    * board, or `game` of Your games, or the `record` of a link. The page's own controls (the
    * pickers, Continue from here, Save, More) act on it.
    */
-  async enterRules(id, { game = null, record = null } = {}) {
+  async enterRules(id, { game = null, record = null, fresh = false } = {}) {
     const variants = this.app.pages.variants;
     const key = `${id}|${game || ''}|${record || ''}`;
     if (this.rulesKey !== key) {
@@ -369,7 +377,7 @@ export class Analysis {
       }
       this.rulesKey = key;
       const host = { area: $('#vr-host-area'), side: $('#vr-host-side'), engineCard: (this.engineCard ||= $('#engine-card')), sync: (t) => this.syncRuled(t), load: () => this.openLoad() };
-      const v = await variants.hostAnalysis(id, host, { game: game != null ? +game : null, record });
+      const v = await variants.hostAnalysis(id, host, { game: game != null ? +game : null, record, fresh });
       if (this.rulesKey !== key) return;
       if (!v) { toast('That variant has no analysis board', { error: true }); location.replace('#/analysis'); return; }
       this.rulesVariant = v;

@@ -16,7 +16,6 @@ import { prefs, togglePerspective, boardViewTitle } from '../prefs.js';
 import { $, el, toast, store, confirmDialog, fmtClock, svg } from '../util.js';
 
 export const CURRENT = 'variantCurrent'; // the game played on this page (#/variants/local)
-export const ANALYSIS = 'variantAnalysis'; // the analysis board of each variant, {id: record}
 export const RULES_SEEN = 'variantRulesSeen';
 
 export const seatRot = (n, s) => Math.round((s * 4) / n) % 4;
@@ -585,9 +584,7 @@ export class Table {
   resetAnalysis({ start = this.rec.start, mode = this.rec.mode } = {}) {
     const go = () => {
       this.stop();
-      const rec = analysisRecord(this.v, { start, mode });
-      const all = store(ANALYSIS) || {};
-      store(ANALYSIS, { ...all, [this.v.id]: rec });
+      this.page.keepAnalysis(this.v.id, analysisRecord(this.v, { start, mode }));
       if (this.host) this.page.hostAnalysis(this.v.id, this.host);
       else this.page.mount(this.v, rec, { live: true });
     };
@@ -620,7 +617,7 @@ export class Table {
       } catch (e) { toast('This game could not be opened on the analysis board', { error: true }); console.warn(e); }
       return;
     }
-    store(ANALYSIS, { ...(store(ANALYSIS) || {}), [this.v.id]: analysisFrom(this.v, this.rec) });
+    this.page.keepAnalysis(this.v.id, analysisFrom(this.v, this.rec));
     location.hash = `#/analysis?rules=${encodeURIComponent(this.v.id)}`;
   }
 
@@ -739,7 +736,7 @@ export class Table {
   saveCurrent() {
     if (!this.live) return;
     if (this.analysis) {
-      store(ANALYSIS, { ...(store(ANALYSIS) || {}), [this.v.id]: this.snapshot() });
+      this.page.keepAnalysis(this.v.id, this.snapshot());
       return;
     }
     if (this.over) { store(CURRENT, null); return; }
@@ -985,7 +982,7 @@ export class Table {
   /** Load a game (5dpgn, 5DUCI, a JSON record; a standard 5D game plays by this variant's rules) on its variant's board. */
   async loadText(text) {
     const { v, rec } = await readRecord(text, this.v.id);
-    store(ANALYSIS, { ...(store(ANALYSIS) || {}), [v.id]: rec });
+    this.page.keepAnalysis(v.id, rec);
     if (v.id !== this.v.id) { location.hash = `#/analysis?rules=${encodeURIComponent(v.id)}`; return; }
     this.stop();
     history.replaceState(null, '', `#/analysis?rules=${encodeURIComponent(v.id)}`);
