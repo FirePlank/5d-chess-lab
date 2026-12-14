@@ -1144,6 +1144,8 @@ export function rulesAt(rs, created) {
   if (rs.seatLines && rs.seatLinesFrom && created < Date.parse(rs.seatLinesFrom)) out = { ...out, seatLines: false };
   // Atomic games created before branching captures spared kings keep the old rule.
   if (rs.branchSparesKings && rs.branchSparesFrom && created < Date.parse(rs.branchSparesFrom)) out = { ...out, branchSparesKings: false };
+  // Crazyhouse games created before only active timelines' captures filled hands count them all.
+  if (rs.activeHands && rs.activeHandsFrom && created < Date.parse(rs.activeHandsFrom)) out = { ...out, activeHands: false };
   return out;
 }
 
