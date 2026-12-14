@@ -199,6 +199,7 @@ export function makeBughouseTable(OnlineTable, { toast, fmtClock, seatRot, resul
       this.dom.bars.after(d.box);
       this.otherBoard = new VariantBoard(d.canvas);
       this.otherBoard.onSquare = null;
+      this.otherBoard.flatOnly = true; // the partner's small board stays flat
       this.otherBoard.onDragStart = () => false;
       // The partner sits at the other colour: the board turned their way.
       const seat = this.online.seat;

@@ -9,6 +9,7 @@ import { withPosition } from './core/positions.js';
 import { Rules } from '../kairos.js';
 import { VariantPicker } from '../variant-picker.js';
 import { sounds } from '../sound.js';
+import { prefs, togglePerspective } from '../prefs.js';
 import { $, el, toast, store, confirmDialog, fmtClock, svg } from '../util.js';
 
 const CURRENT = 'variantCurrent';
@@ -210,6 +211,11 @@ class Table {
     this.hidden = !this.analysis && !!(this.rs.hooks && this.rs.hooks.visibility);
     this.build();
     this.board = new VariantBoard(this.dom.canvas);
+    // The 3D button shows whether the perspective view is on (a preference of every board page).
+    const showPersp = () => { if (this.dom.persp) this.dom.persp.classList.toggle('on', !!prefs.perspective); };
+    showPersp();
+    this.offPersp = () => window.removeEventListener('prefs-change', showPersp);
+    window.addEventListener('prefs-change', showPersp);
     this.board.onSquare = (p) => this.click(p);
     this.board.onDragStart = (p) => this.canDrag(p);
     this.board.onDrop = (a, b) => this.drop(a, b);
@@ -239,6 +245,7 @@ class Table {
 
   stop() {
     clearInterval(this.timer);
+    if (this.offPersp) this.offPersp();
     window.removeEventListener('pagehide', this.onHide);
     this.onHide();
   }
@@ -286,7 +293,8 @@ class Table {
         tool('i-target', 'Go to the present (P)', () => this.board.goPresent()),
         tool('i-plus', 'Zoom in (+)', () => this.board.zoomAt(1.25)),
         tool('i-minus', 'Zoom out (−)', () => this.board.zoomAt(0.8)),
-        tool('i-flip', 'Turn the boards (U)', () => this.rotate())),
+        tool('i-flip', 'Turn the boards (U)', () => this.rotate()),
+        d.persp = tool('i-cube', 'Perspective view (V)', () => togglePerspective())),
       d.draft, d.coord, d.curtain, el('div', { class: 'toast-host', id: 'vr-toasts' }));
     d.canvas.addEventListener('pointermove', (e) => {
       const p = this.board && this.board.hit(e.clientX, e.clientY);
@@ -649,6 +657,7 @@ class Table {
     else if (k === '+' || k === '=') this.board.zoomAt(1.25);
     else if (k === '-' || k === '_') this.board.zoomAt(0.8);
     else if (k === 'u' || k === 'U') this.rotate();
+    else if (k === 'v' || k === 'V') togglePerspective();
     else return false;
     return true;
   }

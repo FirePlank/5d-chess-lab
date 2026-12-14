@@ -269,6 +269,7 @@
         <button class="tool" id="tool-zoom-in" title="Zoom in (+)" aria-label="Zoom in"><svg><use href="#i-plus"/></svg></button>
         <button class="tool" id="tool-zoom-out" title="Zoom out (−)" aria-label="Zoom out"><svg><use href="#i-minus"/></svg></button>
         <button class="tool" id="tool-flip" title="Flip board (U)" aria-label="Flip board"><svg><use href="#i-flip"/></svg></button>
+        <button class="tool" id="tool-persp" title="Perspective view (V)" aria-label="Perspective view" aria-pressed="false"><svg><use href="#i-cube"/></svg></button>
         <button class="tool" id="tool-autosubmit" title="Auto-submit" aria-label="Auto-submit actions"><svg><use href="#i-send"/></svg></button>
       </div>
       <div class="draft-bar hidden" id="draft-bar">
@@ -1156,6 +1157,7 @@
       <tr><td><kbd>F</kbd> or <kbd>Enter</kbd></td><td>Submit the action you are building</td></tr>
       <tr><td><kbd>Backspace</kbd> <kbd>Esc</kbd></td><td>Undo / clear the action you are building</td></tr>
       <tr><td><kbd>U</kbd> <kbd>P</kbd> <kbd>0</kbd></td><td>Flip, go to the present, fit all boards</td></tr>
+      <tr><td><kbd>V</kbd></td><td>Perspective view: the boards standing on a floor, travels arcing between them</td></tr>
       <tr><td><kbd>L</kbd></td><td>Load a game</td></tr>
       <tr><td><kbd>Ctrl</kbd>+<kbd>V</kbd> / <kbd>Ctrl</kbd>+<kbd>C</kbd></td><td>Load a game or position from the clipboard / copy the position</td></tr>
       <tr><td>Drag, wheel, pinch</td><td>Pan and zoom</td></tr>
@@ -1242,6 +1244,7 @@
     <symbol id="i-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></symbol>
     <symbol id="i-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></symbol>
+    <symbol id="i-cube" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5 21 7v10l-9 4.5L3 17V7z"/><path d="M3 7l9 4.5L21 7M12 11.5v10"/></symbol>
     <symbol id="i-flip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v18M7 21l-4-4M7 21l4-4M17 21V3M17 3l-4 4M17 3l4 4"/></symbol>
     <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></symbol>
     <symbol id="i-share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
