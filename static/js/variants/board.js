@@ -195,7 +195,7 @@ export class VariantBoard extends MultiverseView {
     const sel = o.selected ? (({ l, t, c, x, y }) => ({ l, t, c, x, y }))(this.pt(o.selected)) : null;
     super.setOverlay({
       selected: sel, targets: (o.targets || []).map((p) => lt(n, p)),
-      targetColor: o.targets && o.targets.length ? tc(n, o.targets[0][1])[1] : null,
+      targetColor: o.targets && o.targets.length ? tc(n, o.targets[0][1])[1] : null, peek: !!o.peek,
       squareMarks: o.marks || [], named: (o.hl || []).map((q) => [q[0], q[1] + n, q[2], q[3]]),
       aim: o.aim || null, aimBoards: (o.aimBoards || []).map(([l, v]) => [l, v + n]),
       // Engine lines' arrows (Kairos on the analysis board): core points as the site's.
