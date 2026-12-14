@@ -1353,9 +1353,11 @@ export class MultiverseView {
     const { ctx, colors: C, bw, bh } = this;
     const x0 = this.boardX(b.v), y0 = off == null ? this.boardTop(b.l, b.v) : this.boardY(b.l) + off;
     const px1 = 1 / s;
-    // A passed board (Four players: its seat is out) is faded further.
+    // A passed board (Four players: its seat is out) is faded further. A faded board is drawn
+    // solid and then veiled in the background colour: drawn translucent, its squares and the
+    // 4-player board's frame (a square each, overlapping) showed as a grid of darker seams.
     alpha *= b.dim ?? 1;
-    ctx.globalAlpha = alpha;
+    ctx.globalAlpha = 1;
     // Frame colour: whose move it is on that board (White light, Black dark).
     const fr = Math.max(0.12, Math.min(0.3, 4 * px1));
     ctx.fillStyle = b.dim != null && b.dim < 1 ? '#8d8d8d' : this.frameColor(b.c);
@@ -1379,6 +1381,17 @@ export class MultiverseView {
       }
     }
     this.drawBoardMarks(b, x0, y0, s);
+    if (alpha < 1) {
+      ctx.globalAlpha = 1 - alpha;
+      ctx.fillStyle = C.bg;
+      // One path (overlapping squares fill once): the board and its frame.
+      const o = fr + px1;
+      ctx.beginPath();
+      if (masked) this.eachSquare((col, r) => ctx.rect(x0 + col - o, y0 + r - o, 1 + 2 * o, 1 + 2 * o));
+      else ctx.rect(x0 - o, y0 - o, bw + 2 * o, bh + 2 * o);
+      ctx.fill();
+    }
+    ctx.globalAlpha = alpha;
     // Boards the side to move can play: a thin accent outline (solid when it must be played).
     if (tl && !phantom && tl.status !== 'unplayable' && tl.end[0] === b.t && tl.end[1] === b.c && b.c === this.view.player) {
       const o = fr + 3 * px1;

@@ -17,8 +17,10 @@
 .vr-card-actions { display: flex; gap: var(--s2); margin-top: auto; padding-top: var(--s2); }
 .vr-card-actions .btn { flex: 1; height: 36px; }
 .vr-card-actions .vr-rules-btn { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; }
-.vr-q, .vr-help { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid currentColor; font-size: 11.5px; font-weight: 700; line-height: 1; }
-.vr-help { margin-left: 8px; background: none; color: var(--muted); cursor: pointer; vertical-align: -3px; padding: 0; }
+/* The ? in its circle: its line box is centred, but the glyph renders a little high in it. */
+.vr-q, .vr-help { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid currentColor; font-size: 11.5px; font-weight: 700; line-height: 1; padding: 1.5px 0 0; box-sizing: border-box; }
+/* Centred on the title's text (the circle is about as tall as its line). */
+.vr-help { margin-left: 8px; background: none; color: var(--muted); cursor: pointer; vertical-align: top; }
 .vr-help:hover { color: var(--accent-text); }
 
 /* The rules modal. */
