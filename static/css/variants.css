@@ -112,6 +112,9 @@
 
 /* Crazyhouse: the hand under each player's bar. */
 .vr-seat { display: flex; flex-direction: column; }
+.vr-tl { padding: 0 var(--s3) 4px; }
+.vr-tlc { font-size: 11.5px; font-weight: 600; color: var(--muted); padding: 1px 6px; border-radius: 9px; background: var(--inset); white-space: nowrap; }
+.vr-tlc.full { color: var(--strong); box-shadow: inset 0 0 0 1px var(--border-strong); }
 .vr-hand { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px var(--s3) 6px 30px; min-height: 30px; align-items: center; font-size: 12px; }
 .vr-hand-pc { position: relative; width: 34px; height: 34px; border-radius: 6px; border: 1px solid var(--border); background: var(--inset); display: grid; place-items: center; padding: 0; cursor: default; }
 .vr-hand-pc .g { font-size: 26px; line-height: 1; text-shadow: 0 0 1px #000, 0 0 1px #000, 0 1px 2px rgba(0, 0, 0, .5); }
