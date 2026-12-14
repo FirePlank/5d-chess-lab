@@ -5,7 +5,7 @@
 // team's: the partners talk across the boards). A piece the partner sends lands in the hand at
 // once, a turn under way included.
 import * as R from './core/rules.js';
-import { replayBoard, handsKey, ROOM, partnerSeat, teamOf } from './bughouse/ruleset.js';
+import { replayBoard, handsKey, ROOM, partnerSeat, teamOf, PRESETS } from './bughouse/ruleset.js';
 import { VariantBoard } from './board.js';
 import { el } from '../util.js';
 import { live, sb, serverNow } from '../net.js';
@@ -35,6 +35,8 @@ export function makeBughouseTable(OnlineTable, { toast, fmtClock, seatRot, resul
         onChange: (p) => { if (p.new && p.new.id) this.onOther(p.new); },
         onSync: () => this.refreshOther(),
       });
+      // The partners' quick messages first (a guest in a public room has only these).
+      this.dom.chatPresets.prepend(...PRESETS.map((t) => el('button', { type: 'button', class: 'bh-preset', text: t, onclick: () => this.say(t) })));
       this.loadChat();
       this.render();
     }
@@ -70,7 +72,8 @@ export function makeBughouseTable(OnlineTable, { toast, fmtClock, seatRot, resul
     syncTurns(turns) {
       const o = this.online;
       if (o.pending != null && turns.length <= o.pending) return;
-      const key = (ts) => JSON.stringify(ts.map((t) => [t.seat, t.moves || null, t.event || null]));
+      // With `sync` and `give`: the server's copy of this player's own turn replaces the page's.
+      const key = (ts) => JSON.stringify(ts.map((t) => [t.seat, t.moves || null, t.event || null, t.sync ?? null, t.give || null]));
       if (key(turns) === key(this.rec.turns)) return;
       const before = this.committed;
       this.rec.turns = turns.slice();
@@ -231,7 +234,9 @@ export function makeBughouseTable(OnlineTable, { toast, fmtClock, seatRot, resul
           hand.length ? el('span', { class: 'vr-other-hand', title: 'In hand' }, hand.map(({ k, n }) => el('span', { class: 'vr-other-pc', style: `color:${c === 0 ? '#f4f4f0' : '#1c1c1c'}`, text: GLYPH[k] + (n > 1 ? n : '') }))) : null,
           r.clocks ? el('span', { class: 'clock', text: fmtClock(this.otherClock(c)) }) : null);
       });
-      d.barsEl.replaceChildren(...d.bars.slice().reverse());
+      // The partner's bar last: their edge of the board (turned their way) is the bottom.
+      const pc = partner >= 0 ? ROOM[partner].colour : 0;
+      d.barsEl.replaceChildren(d.bars[1 - pc], d.bars[pc]);
       d.result.classList.toggle('hidden', r.status !== 'over');
       if (r.status === 'over' && r.result) d.result.textContent = `Board ${ob + 1}: ${resultText({ over: r.result, rs: this.rs }, [0, 1].map((c) => bh.room.names[ob * 2 + c] || (c === 0 ? 'White' : 'Black')))}`;
       const ob2 = this.otherBoard;
