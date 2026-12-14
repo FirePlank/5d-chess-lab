@@ -1,5 +1,5 @@
 // The move list's right-click menu on the analysis board, for standard 5D (analysis.js) and the
-// rule variants (variants/page.js): Promote variation, Make main line, Force variation and
+// rule variants (variants/table.js): Promote variation, Make main line, Force variation and
 // Delete from here, under the action's name.
 import { el } from './util.js';
 

@@ -1,7 +1,7 @@
 // The rule variants' games in the site's game lists: Your games (games.js) and a player's profile
 // (player.js) show them with the standard games. Online ones are variant_games rows (the server's);
 // the ones played or analysed in this browser are records of Your games (history.js), with
-// `rules` the variant's id and `record` the variant record (page.js's).
+// `rules` the variant's id and `record` the variant record (table.js's).
 import { loadAll } from './registry.js';
 import { saveGame } from '../history.js';
 import { sb } from '../net.js';

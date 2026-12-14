@@ -459,7 +459,7 @@ export class Home {
     try {
       const [{ data }, R, B, page] = await Promise.all([
         sb().from('variant_games').select('turns,start,mode,hidden,created_at').eq('id', r.id).maybeSingle(),
-        import('./variants/core/rules.js'), import('./variants/board.js'), import('./variants/page.js')]);
+        import('./variants/core/rules.js'), import('./variants/board.js'), import('./variants/record-io.js')]);
       if (!data || data.hidden) { box.append(el('div', { class: 'fg-fog', text: 'Fog of war' })); return; }
       const rec = { mode: data.mode, start: data.start, turns: data.turns || [], date: Date.parse(data.created_at) };
       const rs = page.rulesetOf(v, rec);

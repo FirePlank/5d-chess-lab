@@ -1,0 +1,100 @@
+// Rule variant records: the start positions a variant is played from, the ruleset of a record,
+// and the analysis board's records (fresh, from a game played or saved, or read from a pasted
+// 5dpgn, 5DUCI or JSON). No board code: the home page reads a game's ruleset from here.
+import * as R from './core/rules.js';
+import { loadVariant } from './registry.js';
+import { pgnParts, readPgnMoves, uciParts, readUciMoves, textVariant } from './notation.js';
+import { withPosition } from './core/positions.js';
+import { Rules } from '../kairos.js';
+
+/** The site's start positions (from the Kairos rules), loaded once: [{name, position}]. */
+let positionsP = null;
+function startPositions() {
+  positionsP ||= Rules.create().then((r) => r.call({ cmd: 'variants' }).variants).catch((e) => { console.warn('start positions:', e); return []; });
+  return positionsP;
+}
+
+/** The start positions variant `v` can be played from (Standard first). */
+export async function startsFor(v) {
+  return (await startPositions()).filter((p) => p.name === 'Standard' || withPosition(v.ruleset, p.name, p.position));
+}
+
+/** A new board's start position: Turn Zero, as standard 5D's, for 2-player variants on the standard board (else the variant's own). */
+export async function defaultStart(v) {
+  if (v.ruleset.seats.length !== 2) return null;
+  const p = (await startsFor(v)).find((x) => x.name === 'Standard - Turn Zero');
+  return p ? { name: p.name, text: p.position } : null;
+}
+
+/** The ruleset a record is played with: the variant's, from the record's start position if any. */
+export function rulesetOf(v, rec) {
+  const rs = rec && rec.start && rec.start.name !== 'Standard' ? withPosition(v.ruleset, rec.start.name, rec.start.text) || v.ruleset : v.ruleset;
+  return R.rulesAt(rs, rec ? rec.date : null);
+}
+
+/** A fresh analysis record of variant v (from start position `start`, in `mode`). */
+export function analysisRecord(v, { start = null, mode = null } = {}) {
+  return { variant: v.id, analysis: true, mode: mode || (v.meta.modes ? v.meta.modes[0].id : 'ffa'), start,
+    names: v.ruleset.seats.map((s) => s.name), tc: null, turns: [], clocks: null, date: Date.now() };
+}
+
+/** A start position by its name (one of the variant's), or a position's text ('Custom'). */
+async function startNamed(v, name) {
+  if (!name || name === 'Standard') return null;
+  if (/^size\s/.test(name)) return { name: 'Custom', text: name };
+  const p = (await startsFor(v)).find((x) => x.name === name);
+  if (!p) throw new Error(`${v.meta.name} has no start position "${name}"`);
+  return { name: p.name, text: p.position };
+}
+
+/**
+ * A record pasted, loaded or linked, as the analysis record of its variant's board: 5dpgn (every
+ * line), 5DUCI (the line), or a JSON record (Your games' export). Its variant is the text's, else
+ * `fallback` (a standard 5D game read on a variant's board). Resolves to {v, rec}.
+ */
+export async function readRecord(text, fallback = null) {
+  const t = String(text).trim();
+  const id = textVariant(t) || fallback;
+  const v = id && await loadVariant(id);
+  if (!v) throw new Error(id ? `Unknown variant "${id}"` : 'Paste a 5dpgn or 5DUCI of a rule variant game, as Export gives it');
+  if (v.meta.format) throw new Error(`${v.meta.name} has no analysis board`);
+  const fresh = (start, mode, date) => ({ ...analysisRecord(v, { start, mode }), date: date || Date.now(), fromGame: true });
+  const startOf = (rec) => R.replay(rulesetOf(v, rec), { ...rec, turns: [] })[0];
+  if (t.startsWith('{')) {
+    const o = JSON.parse(t.split('\n')[0]);
+    const r = o.record || o;
+    if (!Array.isArray(r.turns)) throw new Error('That is not a rule variant record');
+    const base = analysisRecord(v, { start: null, mode: r.mode || null });
+    const start = typeof r.start === 'string' ? await startNamed(v, r.start) : r.start || null;
+    return { v, rec: analysisFrom(v, { ...base, ...r, start, variant: v.id, names: Array.isArray(r.names) && r.names.length === base.names.length ? r.names : base.names, analysis: Array.isArray(r.tree) }) };
+  }
+  const { head, body } = pgnParts(t);
+  const u = !Object.keys(head).length ? uciParts(t) : null;
+  if (u) {
+    const rec = fresh(await startNamed(v, u.position), u.mode, u.date);
+    rec.turns = readUciMoves(startOf(rec), u.moves);
+    return { v, rec };
+  }
+  const when = head.UTCDate ? Date.parse(`${head.UTCDate.replace(/\./g, '-')}T${head.UTCTime || '00:00:00'}Z`) : null;
+  const rec = fresh(await startNamed(v, head.Position || head.Board), head.VariantMode, Number.isFinite(when) ? when : null);
+  const seats = v.ruleset.seats;
+  rec.names = seats.map((s, i) => head[seats.length === 2 ? (i ? 'Black' : 'White') : s.name.replace(/\s+/g, '')] || s.name);
+  const { tree, at } = readPgnMoves(startOf(rec), body);
+  if (tree.length < 2 && /\S/.test(body.replace(/(1-0|0-1|1\/2-1\/2|\*)/g, ''))) throw new Error('No turns could be read');
+  const path = [];
+  for (let c = at; c; c = tree[c][0]) path.unshift(tree[c][1]);
+  return { v, rec: { ...rec, turns: path, tree, at } };
+}
+
+/**
+ * The analysis record of game record `rec` (a game played, or an analysis saved: its tree too),
+ * by its own rules; `saved`: its id in Your games, to save it there again.
+ */
+export function analysisFrom(v, rec, saved = null) {
+  if (rec.analysis) return { ...rec, fromGame: true, saved };
+  const turns = rec.turns.map((t) => (t.event ? { seat: t.seat, event: t.event } : { seat: t.seat, moves: t.moves }));
+  // A resignation or a flag at the end is not a position: play on from the last move.
+  while (turns.length && turns[turns.length - 1].event) turns.pop();
+  return { ...analysisRecord(v, { start: rec.start, mode: rec.mode }), names: rec.names.slice(), turns,
+    date: rec.date || Date.now(), fromGame: true, saved, result: rec.result || null };
+}
