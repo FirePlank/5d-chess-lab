@@ -37,6 +37,13 @@ async function startsFor(v) {
   return (await startPositions()).filter((p) => p.name === 'Standard' || withPosition(v.ruleset, p.name, p.position));
 }
 
+/** A new board's start position: Turn Zero, as standard 5D's, for 2-player variants on the standard board (else the variant's own). */
+export async function defaultStart(v) {
+  if (v.ruleset.seats.length !== 2) return null;
+  const p = (await startsFor(v)).find((x) => x.name === 'Standard - Turn Zero');
+  return p ? { name: p.name, text: p.position } : null;
+}
+
 /** The ruleset a record is played with: the variant's, from the record's start position if any. */
 export function rulesetOf(v, rec) {
   const rs = rec && rec.start && rec.start.name !== 'Standard' ? withPosition(v.ruleset, rec.start.name, rec.start.text) || v.ruleset : v.ruleset;
@@ -329,7 +336,9 @@ export class VariantsPage {
     if (this.game) this.game.stop();
     this.hosting = host;
     if (!this.hostKeys) document.addEventListener('keydown', (this.hostKeys = this.keys), true);
-    let rec = (store(ANALYSIS) || {})[id] || analysisRecord(v);
+    let rec = (store(ANALYSIS) || {})[id];
+    // A new board (or an empty one left from before Turn Zero was the default) starts at Turn Zero.
+    if (!rec || (!rec.turns.length && !rec.start && !(rec.tree && rec.tree.length > 1))) rec = analysisRecord(v, { start: await defaultStart(v) });
     // The analysis board plays by today's rules: a board left from before a rule changed moves
     // to them when its turns are still legal (a game opened from its record keeps its own).
     if (!rec.fromGame && rec.date && rulesetOf(v, rec) !== rulesetOf(v, { ...rec, date: Date.now() })) {

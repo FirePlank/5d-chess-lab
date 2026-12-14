@@ -38,7 +38,8 @@ export async function openVsKairos(page, v, startsFor) {
   // Public: played on the server, listed with the games being played and watchable (as standard
   // games against Kairos); private: on this page only.
   let shown = localStorage.getItem('variantKairosShown') || 'public';
-  let start = 'Standard';
+  // Turn Zero by default, as standard 5D, where the variant can start from it.
+  let start = starts.some((s) => s.name === 'Standard - Turn Zero') ? 'Standard - Turn Zero' : 'Standard';
   const seg = (items, cur, set) => {
     const box = el('div', { class: 'seg' });
     const draw = () => box.replaceChildren(...items.map(([val, text]) => el('button', { type: 'button', class: val === cur() ? 'on' : '', text, onclick: () => { set(val); draw(); } })));
@@ -46,7 +47,7 @@ export async function openVsKairos(page, v, startsFor) {
     return box;
   };
   const startSel = starts.length > 1 ? el('select', { class: 'vr-select', onchange: (e) => { start = e.target.value; } },
-    starts.map((s) => el('option', { value: s.name, text: s.name }))) : null;
+    starts.map((s) => el('option', { value: s.name, text: s.name, selected: s.name === start }))) : null;
   const dlg = el('dialog', { class: 'modal vr-kairos-modal' },
     el('form', { method: 'dialog', class: 'modal-body' },
       el('h2', { text: `Play Kairos · ${v.meta.name}` }),

@@ -47,6 +47,7 @@ export function engineState(st) {
     w, h, even: !!rs.even, hex: !!rs.geo, mask, promo, home,
     branchSpares: !!rs.branchSparesKings,
     youngSpares: !!rs.youngSparesKings,
+    plusBlast: !!rs.plusBlast,
     lines,
     alive: st.alive.slice(),
     over: st.over ? { winners: st.over.winners.slice(), draw: !!st.over.draw } : null,

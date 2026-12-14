@@ -1328,8 +1328,10 @@ export function rulesAt(rs, created) {
   if (rs.seatLines && rs.seatLinesFrom && created < Date.parse(rs.seatLinesFrom)) out = { ...out, seatLines: false };
   // Atomic games created before branching captures spared kings keep the old rule.
   if (rs.branchSparesKings && rs.branchSparesFrom && created < Date.parse(rs.branchSparesFrom)) out = { ...out, branchSparesKings: false };
-  // Atomic games created before the shield (captures on a new timeline's first board spare kings) keep the old rule.
-  if (rs.youngSparesKings && rs.youngSparesFrom && created < Date.parse(rs.youngSparesFrom)) out = { ...out, youngSparesKings: false };
+  // Atomic: the shield (captures on a new timeline's first board spare kings) only for games created
+  // between youngSparesFrom and youngSparesTo; the plus-shaped blast from plusBlastFrom.
+  if (rs.youngSparesKings && ((rs.youngSparesFrom && created < Date.parse(rs.youngSparesFrom)) || (rs.youngSparesTo && created >= Date.parse(rs.youngSparesTo)))) out = { ...out, youngSparesKings: false };
+  if (rs.plusBlast && rs.plusBlastFrom && created < Date.parse(rs.plusBlastFrom)) out = { ...out, plusBlast: false };
   // Crazyhouse games created before only active timelines' captures filled hands count them all.
   if (rs.activeHands && rs.activeHandsFrom && created < Date.parse(rs.activeHandsFrom)) out = { ...out, activeHands: false };
   // 4-player games created before mates went to the latest checking mover credit the first checker after the mated seat.

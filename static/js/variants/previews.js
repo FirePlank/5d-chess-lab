@@ -96,8 +96,8 @@ export function variantPreview(v) {
     case 'fog': return wrap(squareBoard(b, { mark: (x, y) => (y >= b.h / 2 ? 'fog' : ''), put: (x, y, pc) => (y >= b.h / 2 ? null : pc) }));
     // Frost over the centre: the spell that freezes a 3x3 area.
     case 'spell': return wrap(squareBoard(b, { mark: (x, y) => (Math.abs(x - 4) <= 1 && Math.abs(y - 4) <= 1 ? 'frost' : '') }));
-    // The 3x3 an explosion clears, around the centre.
-    case 'atomic': return wrap(squareBoard(b, { mark: (x, y) => (Math.abs(x - 3) <= 1 && Math.abs(y - 4) <= 1 ? 'blast' : '') }));
+    // The plus an explosion clears, around the centre.
+    case 'atomic': return wrap(squareBoard(b, { mark: (x, y) => (Math.abs(x - 3) + Math.abs(y - 4) <= 1 ? 'blast' : '') }));
     default: return wrap(squareBoard(b));
   }
 }
