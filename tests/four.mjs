@@ -244,3 +244,17 @@ for (let g = 0; g < 10; g++) {
 }
 assert.ok(travels > 0 && branches > 0, `random games travel (${travels}) and branch (${branches})`);
 console.log(`four: ok (random games: ${travels} travels, ${branches} branches, ${outs} eliminations, ${overs} finished)`);
+
+// --- a turn being built shows the boards eliminated seats after it will pass on (withPasses)
+{
+  let s = R.beginTurn(R.initialState(four));
+  s = R.leave(s, 1, 'resign');
+  const seat = R.toMove(s);
+  assert.equal(R.withPasses(s), s, 'nothing to pass before the move');
+  const d = R.applyMove(s, R.seatMoves(s, seat)[0]);
+  const p = R.withPasses(d);
+  const end = (st) => R.lineEnd(st.lines.get(0));
+  assert.equal(end(p), end(R.submitTurn(d, seat)), 'the preview ends where the submitted turn does');
+  assert.ok(p.lines.get(0).boards.at(-1).pass, 'the resigned seat\'s board is passed');
+  assert.equal(end(d), end(p) - 1, 'the draft itself is untouched');
+}

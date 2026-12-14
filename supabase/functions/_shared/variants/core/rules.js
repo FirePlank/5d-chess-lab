@@ -653,6 +653,17 @@ function skipDead(st) {
   for (let guard = 0; guard < 2 * n && !st.over && st.alive.some(Boolean) && !st.alive[toMove(st)]; guard++) passPresent(st);
 }
 
+/**
+ * A turn being built as it will stand once submitted: the eliminated seats after it pass their
+ * boards on (a preview: the page shows where the new boards end up). `st` itself when none pass.
+ */
+export function withPasses(st) {
+  if (st.over || st.alive.every(Boolean) || st.alive[toMove(st)]) return st;
+  const s1 = cloneState(st);
+  skipDead(s1);
+  return s1;
+}
+
 // Royal captures are found from the royals' side: the royals are few (one per board, cached by
 // board), so each piece is tested against each royal on the boards it could land on, instead of
 // walking all its rays through every board.
