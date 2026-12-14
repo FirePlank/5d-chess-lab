@@ -13,6 +13,9 @@ const DEFAULTS = {
   // Drawn arrows and highlights stay through clicks, selections and moves (as infinitechess.org's
   // "Lingering annotations"); a click on empty space clears them. Off: any click clears them.
   lingeringMarks: false,
+  // The multiverse in perspective (as the 5D Chess app's): boards standing on a floor, moves
+  // through time arcing between them (board-persp.js). V or the board's 3D button.
+  perspective: false,
 };
 
 const RANGE = { dragThreshold: [0, 24] };
@@ -51,4 +54,9 @@ export function setGameView(id, entry) {
   const ids = Object.keys(all);
   for (const k of ids.slice(0, Math.max(0, ids.length - 50))) delete all[k];
   store('gameViews', all);
+}
+
+/** Switch the perspective view on or off (every board page: the V key and the board's 3D button). */
+export function togglePerspective() {
+  setPref('perspective', !prefs.perspective);
 }

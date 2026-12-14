@@ -1,0 +1,292 @@
+// The perspective view (as the 5D Chess app's): the multiverse seen from above and in front, its
+// boards standing on a floor and leaning back, timelines as bands on the floor ending in arrows,
+// moves through time arcing over the boards between them.
+//
+// The world is the flat board's (board.js: 1 unit = 1 square, boards at (boardX(v), boardY(l))).
+// In 3D, x stays x, the flat y becomes depth z (the floor: height 0), and a board stands at the
+// front edge of its flat rectangle, its rows rising up the board. Each board is drawn by the flat
+// board's own code under one affine transform (its projection, linearised at its centre: a board
+// is small next to its distance), so everything a board shows (squares, highlights, pieces, move
+// dots, fog) is drawn once for both views. The floor and the arcs are projected point by point.
+
+const PHI = (48 * Math.PI) / 180; // the camera's angle above the floor
+const YAW = (-24 * Math.PI) / 180; // the camera turned to the side: timelines recede at an angle
+const LEAN = (36 * Math.PI) / 180; // how far a board leans back from upright
+const FOV = 1.5; // the camera's distance, in view widths (smaller: stronger perspective)
+const BAND = 0.9; // half the width of a timeline's band on the floor
+const SIN_P = Math.sin(PHI), COS_P = Math.cos(PHI);
+const SIN_L = Math.sin(LEAN), COS_L = Math.cos(LEAN);
+const SIN_Y = Math.sin(YAW), COS_Y = Math.cos(YAW);
+
+/**
+ * The camera this frame: it looks at the floor point (cam.x, 0, cam.y) from above, in front and a
+ * little to the side; zooming moves it closer. Points are taken relative to that target and
+ * turned by the yaw; the camera then sits at (0, D sinφ, D cosφ).
+ */
+export function perspCamera(mv) {
+  const s = mv.cam.s;
+  const D = (FOV * Math.max(mv.w, mv.h)) / s;
+  return { f: s * D, tx: mv.cam.x, tz: mv.cam.y, cy: D * SIN_P, cz: D * COS_P, w: mv.w, h: mv.h };
+}
+
+/** A 3D point [x, height, z] on the screen: [sx, sy, px per unit there], or null behind the camera. */
+export function project(cam, p) {
+  const qx = p[0] - cam.tx, qz = p[2] - cam.tz;
+  const dx = qx * COS_Y + qz * SIN_Y, dy = p[1] - cam.cy, dz = -qx * SIN_Y + qz * COS_Y - cam.cz;
+  const zc = -dy * SIN_P - dz * COS_P;
+  if (zc < 0.5) return null;
+  const yc = dy * COS_P - dz * SIN_P;
+  const k = cam.f / zc;
+  return [cam.w / 2 + dx * k, cam.h / 2 - yc * k, k];
+}
+
+/** The 3D point of a world point on the board whose top is at world y `top` (rows rise up the board). */
+function onBoard(mv, wx, wy, top) {
+  const up = top + mv.bh - wy; // from the board's front (bottom) edge up
+  return [wx, up * COS_L, top + mv.bh - up * SIN_L];
+}
+
+/** The 3D point of any world point: on its row's board, or on the floor between rows. */
+export function point3(mv, wx, wy) {
+  const row = Math.floor(wy / mv.py), top = row * mv.py;
+  if (wy - top <= mv.bh) return onBoard(mv, wx, wy, top);
+  return [wx, 0, wy];
+}
+
+/** The screen point of a world point (perspective). */
+export function toScreenPersp(mv, wx, wy) {
+  const p = project(perspCamera(mv), point3(mv, wx, wy));
+  return p ? [p[0], p[1]] : [-1e4, -1e4];
+}
+
+/**
+ * The world point under a screen point: on the frontmost board drawn there (its square), else on
+ * the floor ([wx, wy] in the flat board's terms).
+ */
+export function toWorldPersp(mv, sx, sy) {
+  for (const b of mv.perspBoards || []) {
+    const [a, bb, c, d, e, f] = b.m;
+    const det = a * d - bb * c;
+    if (!det) continue;
+    const x = sx - e, y = sy - f;
+    const wx = (d * x - c * y) / det, wy = (-bb * x + a * y) / det;
+    if (wx >= b.x0 && wx < b.x0 + mv.bw && wy >= b.y0 && wy < b.y0 + mv.bh) return [wx, wy];
+  }
+  // The floor: where the ray through the point meets height 0.
+  const cam = perspCamera(mv);
+  const rx = (sx - cam.w / 2) / cam.f, ry = -(sy - cam.h / 2) / cam.f;
+  // The ray: forward (0, -sinφ, -cosφ) + rx * right (1, 0, 0) + ry * up (0, cosφ, -sinφ).
+  const dx = rx, dy = -SIN_P + ry * COS_P, dz = -COS_P - ry * SIN_P;
+  if (dy >= -1e-3) return [cam.tx + rx * 1e4, -1e4];
+  const t = -cam.cy / dy;
+  return unturn(cam, t * dx, cam.cz + t * dz);
+}
+
+/** A floor point in the camera's turned frame (relative to its target) back in the world. */
+function unturn(cam, x, z) {
+  return [cam.tx + x * COS_Y - z * SIN_Y, cam.tz + x * SIN_Y + z * COS_Y];
+}
+
+/**
+ * The camera's move (world units) for a drag of (dx, dy) screen px at scale s: the floor follows
+ * the pointer, receding (a vertical drag moves further) and turned with the camera.
+ */
+export function panDelta(dx, dy, s) {
+  const x = -dx / s, z = (-dy / s) / SIN_P;
+  return [x * COS_Y - z * SIN_Y, x * SIN_Y + z * COS_Y];
+}
+
+/** The affine transform (screen px) of board (x0, y0) linearised at its centre: [a, b, c, d, e, f]. */
+function boardMatrix(mv, cam, x0, y0) {
+  const cx = x0 + mv.bw / 2, cy = y0 + mv.bh / 2;
+  const pc = project(cam, onBoard(mv, cx, cy, y0));
+  const pr = project(cam, onBoard(mv, cx + mv.bw / 2, cy, y0));
+  const pd = project(cam, onBoard(mv, cx, cy + mv.bh / 2, y0));
+  if (!pc || !pr || !pd) return null;
+  const a = (pr[0] - pc[0]) / (mv.bw / 2), b = (pr[1] - pc[1]) / (mv.bw / 2);
+  const c = (pd[0] - pc[0]) / (mv.bh / 2), d = (pd[1] - pc[1]) / (mv.bh / 2);
+  return { m: [a, b, c, d, pc[0] - a * cx - c * cy, pc[1] - b * cx - d * cy], k: pc[2] };
+}
+
+/** Fill a polygon of floor points [[x, z], ...]. */
+function floorPoly(ctx, cam, pts) {
+  const sp = pts.map(([x, z]) => project(cam, [x, 0, z]));
+  if (sp.some((p) => !p)) return;
+  ctx.beginPath();
+  sp.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+  ctx.closePath();
+  ctx.fill();
+}
+
+/** A band of half-width hw along floor points [[x, z], ...], ending in an arrowhead if `head`. */
+function floorBand(ctx, cam, pts, hw, head) {
+  const left = [], right = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+    let tx = b[0] - a[0], tz = b[1] - a[1];
+    const len = Math.hypot(tx, tz) || 1;
+    tx /= len; tz /= len;
+    left.push([pts[i][0] - tz * hw, pts[i][1] + tx * hw]);
+    right.push([pts[i][0] + tz * hw, pts[i][1] - tx * hw]);
+  }
+  const tip = [];
+  if (head) {
+    const [x, z] = pts[pts.length - 1];
+    tip.push([x, z - hw * 2], [x + hw * 2.4, z], [x, z + hw * 2]);
+  }
+  floorPoly(ctx, cam, [...left, ...tip, ...right.reverse()]);
+}
+
+/** The floor's z under timeline l's boards (the middle of their footprint). */
+function lineZ(mv, l) { return mv.boardY(l) + mv.bh - (mv.bh * SIN_L) / 2; }
+
+/** The floor: the present, the timelines and their branches, the boards' shadows. */
+function drawFloor(mv, cam, visible) {
+  const { ctx, colors: C, view: v } = mv;
+  const n = mv.n;
+  const rows = v.timelines.map((tl) => mv.boardY(tl.l));
+  const zTop = Math.min(...rows) + mv.bh * (1 - SIN_L) - 0.8, zBottom = Math.max(...rows) + mv.bh + 0.8;
+  // The present: a band across the floor through the present's boards, in the mover's colour.
+  if (!v.noPresent) {
+    const x = mv.boardX(n * v.present + v.player);
+    ctx.fillStyle = n > 2 && v.seatColors ? hexA(v.seatColors[v.player], 0.1)
+      : v.player === 0 ? 'rgba(240, 240, 232, 0.07)' : 'rgba(0, 0, 0, 0.22)';
+    floorPoly(ctx, cam, [[x - 0.2, zTop], [x + mv.bw + 0.2, zTop], [x + mv.bw + 0.2, zBottom], [x - 0.2, zBottom]]);
+  }
+  // Timelines: a band from the first board (or the branch point) past the last, with an arrowhead.
+  const branchOf = new Map((v.branches || []).map(([l, from, t, c]) => [l, { from, v1: n * t + c }]));
+  for (const tl of v.timelines) {
+    const z = lineZ(mv, tl.l);
+    const vs = n * tl.start[0] + tl.start[1], ve = n * tl.end[0] + tl.end[1];
+    const xEnd = mv.boardX(ve) + mv.bw + 1.2;
+    const pts = [];
+    const br = branchOf.get(tl.l);
+    if (br && br.from !== tl.l && mv.timelines.has(br.from)) {
+      // From the parent's band, curving across the floor into this timeline's row.
+      const z0 = lineZ(mv, br.from), x1 = mv.boardX(br.v1), x0 = x1 - 2.6;
+      for (let i = 0; i <= 12; i++) {
+        const p = i / 12, e = p * p * (3 - 2 * p);
+        pts.push([x0 + (x1 - x0) * p, z0 + (z - z0) * e]);
+      }
+    } else pts.push([mv.boardX(vs) - 1, z]);
+    pts.push([xEnd, z]);
+    ctx.fillStyle = tl.active ? C.floorLine : C.floorLineInactive;
+    floorBand(ctx, cam, pts, BAND, true);
+  }
+  // Each board's shadow: where it stands and leans.
+  ctx.fillStyle = C.floorShadow;
+  for (const [b, alpha, , phantom, off] of visible) {
+    if (phantom) continue;
+    const x0 = mv.boardX(b.v), y0 = off == null ? mv.boardTop(b.l, b.v) : mv.boardY(b.l) + off;
+    const front = y0 + mv.bh + 0.35, back = y0 + mv.bh - mv.bh * SIN_L - 0.9;
+    ctx.globalAlpha = alpha;
+    floorPoly(ctx, cam, [[x0 + 0.5, back], [x0 + mv.bw + 0.9, back], [x0 + mv.bw + 0.9, front], [x0 + 0.5, front]]);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function hexA(hex, a) {
+  const n = parseInt(hex.replace('#', ''), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+
+/**
+ * Draw the frame in perspective. `visible`: the boards to draw ([board, alpha, timeline,
+ * phantom, offset], as draw() collects them); `drawOne(b, alpha, k, tl, phantom, off)` draws one
+ * board and what lies on it, in world units, under the transform set for it.
+ */
+export function drawPerspective(mv, visible, drawOne) {
+  const { ctx } = mv;
+  const dpr = mv.dpr || 1;
+  const cam = perspCamera(mv);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawFloor(mv, cam, visible);
+  // Boards from the back to the front, so nearer ones stand in front of farther ones.
+  const order = visible.map((e) => {
+    const [b, , , , off] = e;
+    const y0 = off == null ? mv.boardTop(b.l, b.v) : mv.boardY(b.l) + off;
+    return { e, x0: mv.boardX(b.v), y0 };
+  }).sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
+  const drawn = [];
+  for (const o of order) {
+    const bm = boardMatrix(mv, cam, o.x0, o.y0);
+    if (!bm) continue;
+    const [a, b, c, d, e, f] = bm.m;
+    // Off screen: skip (its corners all on one side).
+    const xs = [], ys = [];
+    for (const [wx, wy] of [[o.x0, o.y0], [o.x0 + mv.bw, o.y0], [o.x0, o.y0 + mv.bh], [o.x0 + mv.bw, o.y0 + mv.bh]]) {
+      xs.push(a * wx + c * wy + e); ys.push(b * wx + d * wy + f);
+    }
+    if (Math.max(...xs) < 0 || Math.min(...xs) > mv.w || Math.max(...ys) < 0 || Math.min(...ys) > mv.h) continue;
+    if (bm.k < 1.2) continue; // too far to read: the floor shows the timeline
+    ctx.save();
+    ctx.setTransform(a * dpr, b * dpr, c * dpr, d * dpr, e * dpr, f * dpr);
+    ctx.beginPath();
+    ctx.rect(o.x0 - 0.75, o.y0 - 0.75, mv.bw + 1.5, mv.bh + 1.5);
+    ctx.clip();
+    const [bd, alpha, tl, phantom, off] = o.e;
+    drawOne(bd, alpha, bm.k, tl, phantom, off);
+    ctx.restore();
+    if (!phantom) drawn.push({ m: bm.m, x0: o.x0, y0: o.y0, l: bd.l, v: bd.v });
+  }
+  // Front to back, for picking.
+  mv.perspBoards = drawn.reverse();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+/** The transform of the board at world point (wx, wy), as drawn this frame, or null. */
+export function boardMatrixAt(mv, wx, wy) {
+  return (mv.perspBoards || []).find((b) => wx >= b.x0 - 0.01 && wx <= b.x0 + mv.bw + 0.01 && wy >= b.y0 - 0.01 && wy <= b.y0 + mv.bh + 0.01) || null;
+}
+
+/**
+ * An arrow between two world points on boards, arcing over the boards between them (a move
+ * through time or to another timeline), in screen space; `width` in world units.
+ */
+export function arcArrow(mv, x0, y0, x1, y1, color, width) {
+  const { ctx } = mv;
+  const cam = perspCamera(mv);
+  const a = point3(mv, x0, y0), b = point3(mv, x1, y1);
+  const dist = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const lift = Math.min(9, 0.4 * dist + 1.5);
+  const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + lift, (a[2] + b[2]) / 2];
+  const pts = [];
+  const N = 28;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, u = 1 - t;
+    const p = project(cam, [0, 1, 2].map((j) => u * u * a[j] + 2 * u * t * mid[j] + t * t * b[j]));
+    if (!p) return;
+    pts.push(p);
+  }
+  // The head: three world widths long, at the end, along the curve's last stretch.
+  const end = pts[N];
+  const headLen = Math.max(0.32, width * 3) * end[2];
+  let back = N;
+  while (back > 0 && Math.hypot(pts[back][0] - end[0], pts[back][1] - end[1]) < headLen) back--;
+  const base = pts[back];
+  let ex = end[0] - base[0], ey = end[1] - base[1];
+  const el = Math.hypot(ex, ey) || 1;
+  ex /= el; ey /= el;
+  const hb = [end[0] - ex * headLen, end[1] - ey * headLen];
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  // The shaft, thicker where it is nearer.
+  for (let i = 0; i < back; i++) {
+    ctx.lineWidth = Math.max(1, width * (pts[i][2] + pts[i + 1][2]) / 2);
+    ctx.beginPath();
+    ctx.moveTo(pts[i][0], pts[i][1]);
+    ctx.lineTo(i + 1 === back ? hb[0] : pts[i + 1][0], i + 1 === back ? hb[1] : pts[i + 1][1]);
+    ctx.stroke();
+  }
+  const hw = headLen * 0.62;
+  ctx.beginPath();
+  ctx.moveTo(end[0], end[1]);
+  ctx.lineTo(hb[0] - ey * hw, hb[1] + ex * hw);
+  ctx.lineTo(hb[0] + ey * hw, hb[1] - ex * hw);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}

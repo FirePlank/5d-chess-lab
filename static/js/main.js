@@ -26,7 +26,7 @@ import { reportCrash } from './crash.js';
 import { Puzzles, PuzzleThemes } from './puzzles.js';
 import { setRules } from './static-api.js';
 import { moveText, notationSettings, setNotation } from './notation.js';
-import { prefs, setPref } from './prefs.js';
+import { prefs, setPref, togglePerspective } from './prefs.js';
 import { $, $$, toast, store, bindDialogDismiss } from './util.js';
 
 /** Saved analysis-engine settings over the defaults. */
@@ -128,6 +128,7 @@ function bindKeys() {
     if (k === 'u' || k === 'U' || ((k === 'f' || k === 'F') && app.route === 'editor')) {
       app.board.setFlipped(!app.board.flipped);
     } else if (k === 'p' || k === 'P') app.board.goPresent();
+    else if ((k === 'v' || k === 'V') && app.route !== 'editor') togglePerspective();
     else if (k === '0') app.board.fit();
     else if (k === '+' || k === '=') app.board.zoomAt(1.25);
     else if (k === '-' || k === '_') app.board.zoomAt(0.8);
@@ -218,6 +219,13 @@ async function main() {
   $('#tool-flip').onclick = () => {
     app.board.setFlipped(!app.board.flipped);
   };
+  $('#tool-persp').onclick = () => togglePerspective();
+  const showPersp = () => {
+    $('#tool-persp').setAttribute('aria-pressed', String(!!prefs.perspective));
+    $('#tool-persp').classList.toggle('on', !!prefs.perspective);
+  };
+  window.addEventListener('prefs-change', showPersp);
+  showPersp();
   initHeader({ themePref, setTheme, setBoard, openSettings: bindSettings(), openHelp: () => $('#dlg-help').showModal(),
     editProfile: () => openProfileEditor() });
   bindKeys();

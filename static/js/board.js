@@ -6,6 +6,7 @@
 // vertical band. Flipping mirrors the rows and turns every board around.
 
 import { prefs } from './prefs.js';
+import { drawPerspective, toScreenPersp, toWorldPersp, arcArrow, boardMatrixAt, panDelta } from './board-persp.js';
 import { CLASSIC, setClassicDark, classicArrow, classicGap, checkBoards, drawClassicBackground, drawClassicBoard, drawClassicCoords, drawClassicLabels, sq, muteColor } from './board-classic.js';
 
 const PIECE_FILES = {
@@ -228,6 +229,8 @@ export class MultiverseView {
     this.pointers = new Map();
     this.readColors();
     pieces.ready.then(() => this.redraw());
+    // The perspective view is switched on any page (a preference): redraw, the camera re-framed.
+    window.addEventListener('prefs-change', () => { if (this.view && this.w > 0 && this.canvas.isConnected) this.goPresent(false); this.redraw(); });
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.bindInput();
     this.resize();
@@ -264,11 +267,19 @@ export class MultiverseView {
       light: v('--sq-light'), dark: v('--sq-dark'), last: v('--hl-last'), select: v('--hl-select'), target: v('--hl-target'),
       draft: v('--hl-draft'), check: v('--hl-check'), arMove: v('--ar-move'), arCheck: v('--ar-check'), arPv: v('--ar-pv'),
       arDraft: v('--ar-draft'), peek: v('--hl-peek'), peekSelect: v('--hl-peek-select'), accent: v('--accent'), font: getComputedStyle(document.body).fontFamily,
+      // The perspective view's floor: timelines as the 5D Chess app's purple bands, boards' shadows.
+      floorLine: 'rgba(150, 108, 182, 0.92)', floorLineInactive: 'rgba(150, 108, 182, 0.42)', floorShadow: 'rgba(0, 0, 0, 0.3)',
     };
     this.redraw();
   }
 
   redraw() { this.dirty = true; }
+
+  /**
+   * The perspective view (board-persp.js), as the 5D Chess app's: a preference of the whole site
+   * (setPref('perspective')). Never in the board editor, nor on a board that sets `flatOnly`.
+   */
+  get perspOn() { return !!prefs.perspective && !this.editor && !this.flatOnly; }
 
   /** Paler, less saturated squares: the board shows analysis, not the game (the stream). */
   setMuted(on) {
@@ -338,8 +349,14 @@ export class MultiverseView {
     const a = this.anims.size ? this.anims.get(`${l},${v}`) : null;
     return this.boardY(l) + (a ? a.off : 0);
   }
-  toScreen(wx, wy) { return [(wx - this.cam.x) * this.cam.s + this.w / 2, (wy - this.cam.y) * this.cam.s + this.h / 2]; }
-  toWorld(sx, sy) { return [(sx - this.w / 2) / this.cam.s + this.cam.x, (sy - this.h / 2) / this.cam.s + this.cam.y]; }
+  toScreen(wx, wy) {
+    if (this.perspOn) return toScreenPersp(this, wx, wy);
+    return [(wx - this.cam.x) * this.cam.s + this.w / 2, (wy - this.cam.y) * this.cam.s + this.h / 2];
+  }
+  toWorld(sx, sy) {
+    if (this.perspOn) return toWorldPersp(this, sx, sy);
+    return [(sx - this.w / 2) / this.cam.s + this.cam.x, (sy - this.h / 2) / this.cam.s + this.cam.y];
+  }
 
   /**
    * The board slot under a screen point, whether or not a board is there: {l, v, t, c} plus
@@ -393,8 +410,23 @@ export class MultiverseView {
   /** Move the camera so that a world rectangle fits (with margins). */
   frame(x0, y0, x1, y1, animate = true, maxScale = 80) {
     const padX = 48, padY = 56;
+    // In perspective the nearer boards grow as the camera comes closer: never as close as flat.
+    if (this.perspOn) maxScale = Math.min(maxScale, 17);
     const s = Math.max(2, Math.min(maxScale, (this.w - 2 * padX) / Math.max(1, x1 - x0), (this.h - 2 * padY) / Math.max(1, y1 - y0)));
-    this.moveTo({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, s }, animate);
+    const t = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, s };
+    if (this.perspOn) {
+      // The camera looks at the floor, the boards rise from it and the rows are turned: move it
+      // until the rectangle's middle is in the middle of the view.
+      const keep = this.cam;
+      for (let i = 0; i < 3; i++) {
+        this.cam = t;
+        const [sx, sy] = toScreenPersp(this, (x0 + x1) / 2, (y0 + y1) / 2);
+        const [mx, my] = panDelta(this.w / 2 - sx, this.h / 2 - sy, s);
+        t.x += mx; t.y += my;
+      }
+      this.cam = keep;
+    }
+    this.moveTo(t, animate);
   }
   /**
    * The whole multiverse in view. With `readable` (on load), a multiverse too long to show at a
@@ -771,7 +803,9 @@ export class MultiverseView {
           cv.classList.add('dragging');
         }
         if (down.moved) {
-          this.cam = { ...this.cam, x: down.cam.x - dx / this.cam.s, y: down.cam.y - dy / this.cam.s };
+          // In perspective the floor recedes and is turned: the floor follows the pointer.
+          const [mx, my] = this.perspOn ? panDelta(dx, dy, this.cam.s) : [-dx / this.cam.s, -dy / this.cam.s];
+          this.cam = { ...this.cam, x: down.cam.x + mx, y: down.cam.y + my };
           this.redraw();
         }
         return;
@@ -964,6 +998,8 @@ export class MultiverseView {
     if (!this.view) return;
     const v = this.view;
     const s = this.cam.s;
+    if (this.perspOn) { this.drawPersp(); return; }
+    this.perspBoards = null;
     ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (this.w / 2 - this.cam.x * s), dpr * (this.h / 2 - this.cam.y * s));
     const [vx0, vy0] = this.toWorld(0, 0);
     const [vx1, vy1] = this.toWorld(this.w, this.h);
@@ -1134,6 +1170,58 @@ export class MultiverseView {
     if (!this.classic) this.drawLabels(vMin, vMax, lMin, lMax);
     this.drawCheckBadges();
     if (this.editor) this.editor.drawScreen(ctx);
+  }
+
+  /**
+   * The frame in perspective (board-persp.js): the floor, then each board standing on it with all
+   * that lies on it (drawn by the same code as the flat view, under the board's own transform),
+   * then the arrows over them and the labels.
+   */
+  drawPersp() {
+    const { ctx, view: v } = this;
+    const dpr = this.dpr || 1;
+    const C = this.colors;
+    const visible = [];
+    for (const b of this.boards.values()) {
+      const tl = this.timelines.get(b.l);
+      const a = this.anims.size ? this.anims.get(`${b.l},${b.v}`) : null;
+      visible.push([b, (tl && !tl.active ? C.inactive : 1) * (a ? a.alpha : 1), tl, false]);
+    }
+    for (const a of this.leaving) visible.push([a.b, a.alpha, null, false, a.off]);
+    const shownLines = new Set(this.shownChecks().flatMap((ch) => [ch.from[0], ch.to[0]]));
+    for (const b of this.phantom) if (shownLines.has(b.l)) visible.push([b, 0.35, null, true]);
+    if (this.classic) this.classicChecks = checkBoards(this, this.visibleChecks());
+    drawPerspective(this, visible, (b, alpha, k, tl, phantom, off) => {
+      if (this.classic) drawClassicBoard(this, b, alpha, k, tl, phantom, off);
+      else this.drawBoard(b, alpha, k, tl, phantom, off);
+      this.drawHighlights();
+      if (this.overlay.lesson) this.drawLesson(k, false);
+      this.drawPieces(b, alpha, k, off);
+      if (!phantom) this.drawBoardTop(b, alpha, off);
+      this.drawTargets();
+      if (this.overlay.lesson) this.drawLesson(k, true);
+    });
+    this.drawArrows(this.cam.s);
+    const dp = this.dragPiece;
+    const dpc = dp && this.pieceAt(dp.sq);
+    if (dpc) {
+      const at = this.perspBoards && this.perspBoards.find((pb) => pb.l === dp.sq.l && pb.v === dp.sq.v);
+      const size = at ? Math.hypot(at.m[0], at.m[1]) * 1.1 : this.cam.s * 1.1;
+      drawPiece(ctx, dpc, dp.x - size / 2, dp.y - size / 2, size, size * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const [vMin] = this.toWorldFloor(0, this.h), [vMax] = this.toWorldFloor(this.w, this.h);
+    this.drawLabels(Math.floor(vMin / this.px) - 1, Math.ceil(vMax / this.px) + 1, v.lines[0], v.lines[1]);
+    this.drawCheckBadges();
+  }
+
+  /** The floor point under a screen point (perspective), for the turn labels' range. */
+  toWorldFloor(sx, sy) {
+    const keep = this.perspBoards;
+    this.perspBoards = null;
+    const p = toWorldPersp(this, sx, sy);
+    this.perspBoards = keep;
+    return p;
   }
 
   /** Each square of the board's shape (all of them but the 4-player board's notches): f(col, row, x, y). */
@@ -1520,7 +1608,7 @@ export class MultiverseView {
   drawArrows(s) {
     const { colors: C, view: v, overlay: o } = this;
     const width = Math.max(0.09, Math.min(0.16, 2.6 / s));
-    if (this.classic) {
+    if (this.classic && !this.perspOn) {
       this.drawClassicArrows(s, width);
       return;
     }
@@ -1562,7 +1650,7 @@ export class MultiverseView {
     const travel = (m) => m.from[0] !== m.to[0] || m.from[1] !== m.to[1];
     const draw = (from, to, c, fill, stroke) => {
       if (!this.seesMove(from, to, c)) return;
-      const [x0, y0] = this.squareCenter(from[0], 2 * from[1] + c, from[2], from[3]);
+      const [x0, y0] = this.squareCenter(from[0], this.n * from[1] + c, from[2], from[3]);
       const [x1, y1] = this.squareCenter(to[0], this.n * to[1] + c, to[2], to[3]);
       classicArrow(this, x0, y0, x1, y1, from[0] === to[0] && from[1] === to[1], fill, stroke, c, grow);
     };
@@ -1754,7 +1842,7 @@ export class MultiverseView {
 
   /** An arrow between squares; jumps between boards bend so they clear the boards between. */
   arrow(from, to, c, color, width) {
-    const [x0, y0] = this.squareCenter(from[0], 2 * from[1] + c, from[2], from[3]);
+    const [x0, y0] = this.squareCenter(from[0], this.n * from[1] + c, from[2], from[3]);
     const [x1, y1] = this.squareCenter(to[0], this.n * to[1] + c, to[2], to[3]);
     this.arrowAt(x0, y0, x1, y1, from[0] === to[0] && from[1] === to[1], color, width);
   }
@@ -1762,6 +1850,18 @@ export class MultiverseView {
   /** An arrow between two world points (square centres); `sameBoard` ones are straight. */
   arrowAt(x0, y0, x1, y1, sameBoard, color, width) {
     const { ctx } = this;
+    if (this.perspOn && !this.perspArrow) {
+      if (!sameBoard) return arcArrow(this, x0, y0, x1, y1, color, width);
+      // On one board: drawn on it, under its transform.
+      const bm = boardMatrixAt(this, x0, y0);
+      if (!bm) return;
+      const dpr = this.dpr || 1;
+      ctx.save();
+      ctx.setTransform(...bm.m.map((x) => x * dpr));
+      this.perspArrow = true;
+      try { this.arrowAt(x0, y0, x1, y1, true, color, width); } finally { this.perspArrow = false; ctx.restore(); }
+      return;
+    }
     const dx = x1 - x0, dy = y1 - y0;
     const len = Math.hypot(dx, dy);
     if (len < 0.01) return;
@@ -1792,6 +1892,37 @@ export class MultiverseView {
     ctx.restore();
   }
 
+  /**
+   * The perspective view's labels: each timeline's name on the floor past its arrowhead (rows
+   * are turned, so the left edge says nothing), and the present's turn over the top.
+   */
+  drawPerspLabels(size) {
+    const { ctx, colors: C, view: v } = this;
+    ctx.font = `${size}px ${C.font}`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    for (const tl of v.timelines) {
+      const ve = this.n * tl.end[0] + tl.end[1];
+      const [sx, sy] = this.toScreen(this.boardX(ve) + this.bw + 4.2, this.boardY(tl.l) + this.bh - 1.4);
+      if (sx < 0 || sy < 26 || sx > this.w - 20 || sy > this.h - 4) continue;
+      const text = 'L' + tl.label;
+      const tw = ctx.measureText(text).width;
+      const dot = tl.dot ? 12 : 0;
+      ctx.fillStyle = C.bg;
+      ctx.globalAlpha = 0.8;
+      ctx.fillRect(sx - 4, sy - 9, tw + 8 + dot, 18);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = tl.status === 'mandatory' ? C.textStrong : C.text;
+      ctx.fillText(text, sx, sy);
+      if (tl.dot) { ctx.fillStyle = tl.dot; ctx.beginPath(); ctx.arc(sx + tw + 8, sy, 4, 0, Math.PI * 2); ctx.fill(); }
+    }
+    if (v.noPresent) return;
+    const who = this.n > 2 && v.seatNames ? ` · ${v.seatNames[v.player]}` : '';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = C.presentEdge;
+    ctx.fillText(`T${v.present}${who} · present`, this.w / 2, 11);
+  }
+
   /** Timeline names down the left edge and turn numbers along the top, in screen space. */
   drawLabels(vMin, vMax, lMin, lMax) {
     const { ctx, colors: C, view: v } = this;
@@ -1805,6 +1936,7 @@ export class MultiverseView {
     ctx.fillRect(0, 0, this.w, 22);
     ctx.globalAlpha = 1;
     ctx.textAlign = 'left';
+    if (this.perspOn) { this.drawPerspLabels(size); return; }
     for (let l = lMin; l <= lMax; l++) {
       const [, sy] = this.toScreen(0, this.boardY(l) + this.bh / 2);
       if (sy < 26 || sy > this.h - 4) continue;
