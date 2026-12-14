@@ -10,7 +10,6 @@ import { Rules } from './kairos.js';
 import { sounds } from './sound.js';
 import { moveText } from './notation.js';
 import { preview } from './openings.js';
-import { lanText } from './input.js';
 import { gameView, setGameView } from './prefs.js';
 import { sb, rpc, query, edge, pid, tab, live, setPresence, serverNow, syncClock, onConnection, onPing, intent, isOutstanding, report } from './net.js';
 import { tcLabel, tcText, speed, clockText } from './tc.js';
@@ -20,6 +19,7 @@ import * as fairplay from './fairplay.js';
 import { reportCrash } from './crash.js';
 import * as movesign from './movesign.js';
 import { $, el, toast, onWindow, store, confirmDialog } from './util.js';
+import { showStatus } from './game-status.js';
 
 /** An action block that appears ignores clicks this long (one meant for the block it replaced). */
 const GRACE_MS = 667;
@@ -1389,15 +1389,7 @@ export class OnlineGame {
   }
 
   onView(v) {
-    const chip = $('#status-chip');
-    chip.className = 'status-line';
-    if (v.status === 'checkmate') { chip.textContent = `Checkmate · ${v.player ? 'White' : 'Black'} wins`; chip.classList.add('over'); }
-    else if (v.status === 'stalemate') { chip.textContent = 'Stalemate · draw'; chip.classList.add('over'); }
-    else if (v.status === 'exiled-white' || v.status === 'exiled-black') { chip.textContent = `Exiled kings · ${v.status === 'exiled-white' ? 'Black' : 'White'} wins`; chip.classList.add('over'); }
-    else {
-      chip.textContent = `T${v.present} · ${v.player ? 'Black' : 'White'} to move${v.checks.length ? ' · in check' : ''}`;
-      if (v.checks.length) chip.classList.add('check');
-    }
+    showStatus(v);
   }
 
   renderMoves() {

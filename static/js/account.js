@@ -56,7 +56,7 @@ export async function initAccount() {
   if (/[?&](code|error)=/.test(location.search)) {
     const err = new URLSearchParams(location.search).get('error_description');
     history.replaceState(null, '', location.pathname + (back || location.hash || '#/'));
-    try { sessionStorage.removeItem(RETURN_KEY); } catch (e) { /* ignore */ }
+    try { sessionStorage.removeItem(RETURN_KEY); } catch (e) { /* storage blocked (private mode) */ }
     if (err) toast('Sign-in failed: ' + err, { error: true, ms: 8000 });
   }
   let session = null;
@@ -91,7 +91,7 @@ export async function refreshAccount() {
 }
 
 async function signIn(provider) {
-  try { sessionStorage.setItem(RETURN_KEY, location.hash || '#/'); } catch (e) { /* ignore */ }
+  try { sessionStorage.setItem(RETURN_KEY, location.hash || '#/'); } catch (e) { /* storage blocked (private mode) */ }
   const { error } = await sb().auth.signInWithOAuth({
     provider,
     options: { redirectTo: location.origin + location.pathname },

@@ -18,6 +18,7 @@ import { moveText } from './notation.js';
 import { lanText } from './input.js';
 import { rpc, sb } from './net.js';
 import { $, el, toast, store, parseLan, onWindow } from './util.js';
+import { showStatus } from './game-status.js';
 
 /** The themes (puzzlegen's tags): name, description, group. */
 export const THEMES = {
@@ -717,14 +718,7 @@ export class Puzzles {
   }
 
   onView(v) {
-    const chip = $('#status-chip');
-    chip.className = 'status-line';
-    if (v.status === 'checkmate') { chip.textContent = `Checkmate · ${v.player ? 'White' : 'Black'} wins`; chip.classList.add('over'); }
-    else if (v.status === 'stalemate') { chip.textContent = 'Stalemate · draw'; chip.classList.add('over'); }
-    else {
-      chip.textContent = `T${v.present} · ${v.player ? 'Black' : 'White'} to move${v.checks.length ? ' · in check' : ''}`;
-      if (v.checks.length) chip.classList.add('check');
-    }
+    showStatus(v);
   }
 
   renderMoves() {

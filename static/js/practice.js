@@ -8,6 +8,7 @@ import { Rules } from './kairos.js';
 import { sounds } from './sound.js';
 import { moveText } from './notation.js';
 import { $, el, toast, onWindow } from './util.js';
+import { showStatus } from './game-status.js';
 
 /** The practice positions, in the 5D game's order: id, its variant, and the pieces shown. */
 const ALL = [
@@ -398,14 +399,7 @@ export class Practice {
   }
 
   onView(v) {
-    const chip = $('#status-chip');
-    chip.className = 'status-line';
-    if (v.status === 'checkmate') { chip.textContent = `Checkmate · ${v.player ? 'White' : 'Black'} wins`; chip.classList.add('over'); }
-    else if (v.status === 'stalemate') { chip.textContent = 'Stalemate · draw'; chip.classList.add('over'); }
-    else {
-      chip.textContent = `T${v.present} · ${v.player ? 'Black' : 'White'} to move${v.checks.length ? ' · in check' : ''}`;
-      if (v.checks.length) chip.classList.add('check');
-    }
+    showStatus(v);
   }
 
   renderMoves() {
