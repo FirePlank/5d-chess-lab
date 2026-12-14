@@ -345,6 +345,7 @@ class Table {
     d.title = el('div', { class: 'vr-title' });
     d.bars = el('div', { class: 'vr-bars' });
     d.status = el('div', { class: 'play-status' });
+    d.tl = el('div', { class: 'tl-line vr-tl' });
     d.note = el('div', { class: 'vr-note hidden' });
     d.moves = el('div', { class: 'moves play-moves vr-moves' });
     const ctrl = (icon, title, fn) => el('button', { class: 'ctrl', type: 'button', title, 'aria-label': title, onclick: fn }, svg(icon));
@@ -363,7 +364,7 @@ class Table {
     d.back = el('a', { class: 'ctrl-text', href: '#/variants' }, svg('i-chevron-left'), el('span', { text: 'Variants' }));
     d.actions = el('div', { class: 'og-actions vr-actions' }, d.resign, d.claim, d.drawBtn, d.newGame, d.online, d.back);
     const side = el('aside', { class: 'vr-side' },
-      el('div', { class: 'panel play-live vr-live' }, d.title, d.tools, d.bars, d.status, d.note, d.moves, d.nav, d.result, d.actions));
+      el('div', { class: 'panel play-live vr-live' }, d.title, d.tools, d.bars, d.status, d.tl, d.note, d.moves, d.nav, d.result, d.actions));
     if (this.analysis) this.buildTools();
     this.page.root.append(el('div', { class: 'vr-game' }, area, side));
     void r;
@@ -777,12 +778,20 @@ class Table {
       this.rec.blind ? el('span', { class: 'muted', text: ` · Blindfold${this.rec.peeks ? ` (${this.rec.peeks} peeks)` : ''}` }) : null,
       el('button', { class: 'vr-help', type: 'button', title: 'Rules', 'aria-label': 'Rules', text: '?', onclick: () => showRules(this.v) })].filter(Boolean));
     // Player bars, in turn order.
+    const tlc = R.timelineCounts(st);
     d.bars.replaceChildren(...seats.map((s, i) => {
       const live = st.alive[i];
+      // Free-for-all: each player's own timelines made, by the score.
+      const mineTl = tlc.bySeat ? tlc.bySeat[i] : null;
       const bar = el('div', { class: 'player-bar vr-bar' + (playing && i === this.seat ? ' running' : '') + (live ? '' : ' out') },
         el('span', { class: 'side-dot', style: `background:${live ? s.color : '#8d8d8d'}` }),
         el('span', { class: 'pname', text: names[i] }),
         st.teams ? el('span', { class: 'vr-team muted', text: st.teams[i] === 0 ? 'A' : 'B' }) : null,
+        mineTl && (mineTl.made || tlc.bySeat.some((x) => x.made)) ? el('span', {
+          class: 'vr-tlc' + (live && !mineTl.nextActive ? ' full' : ''),
+          title: `Timelines ${names[i]} has made: ${mineTl.made}. ${live ? `Their next one would be ${mineTl.nextActive ? 'active' : 'inactive'} (a player may make one more than whoever has made fewest).` : ''}`,
+          text: `${mineTl.made} TL`,
+        }) : null,
         st.scoring ? el('span', { class: 'vr-points', title: 'Points', text: String(st.points[i]) }) : null,
         !live ? el('span', { class: 'vr-out', text: 'out' }) : null,
         this.rec.clocks ? el('span', { class: 'clock', text: fmtClock(this.clockOf(i)) }) : null);
@@ -824,6 +833,7 @@ class Table {
     else if (viewing) status = `Turn ${this.viewAt} of ${this.positions.length - 1}`;
     else if (this.seat != null) status = `${names[this.seat]} to move`;
     d.status.textContent = status;
+    d.tl.replaceChildren(...this.timelineLine(st, tlc, names, seats));
     d.status.style.color = !this.over && !viewing && this.seat != null && this.n > 2 ? seats[this.seat].color : '';
     const note = !this.over && !viewing && this.rs.hooks && this.rs.hooks.note ? this.rs.hooks.note(this.committed, this.seat, names) : '';
     d.note.textContent = note;
@@ -915,6 +925,35 @@ class Table {
     // A turn being built shows the boards the eliminated seats after it will pass on (4 players).
     this.board.setState(playing && this.draft.length ? R.withPasses(st) : st);
     this.board.setOverlay(overlay);
+  }
+
+  /**
+   * The present and timeline advantage, as the standard game's side panel: the present turn,
+   * the timelines each side has made, who leads and how many are inactive (free-for-all: each
+   * player's count is on their bar).
+   */
+  timelineLine(st, tlc, names, seats) {
+    const out = [el('span', { title: 'The present: the earliest turn among the active timelines. Every active board on it must be played.' }, el('b', { text: `Present T${tlc.present}` }))];
+    if (tlc.bySeat) {
+      if (tlc.inactive) out.push(el('span', { text: `${tlc.inactive} inactive` }));
+      return out;
+    }
+    if (!tlc.plus && !tlc.minus && !tlc.inactive) return out;
+    // The sides: White and Black, or the teams (each the seats on one side of L).
+    const sideName = (sign) => {
+      const i = seats.findIndex((x) => x.side === sign);
+      if (this.n === 2) return names[i];
+      return `Team ${st.teams && st.teams[i] === 1 ? 'B' : 'A'}`;
+    };
+    const P = sideName(1), M = sideName(-1);
+    const lead = tlc.plus - tlc.minus;
+    const turn = this.seat != null && !this.over ? seats[this.seat].side : null;
+    const mine = turn === 1 ? tlc.plus : tlc.minus, theirs = turn === 1 ? tlc.minus : tlc.plus;
+    const who = turn === 1 ? P : M;
+    out.push(el('span', { title: `Timelines made: ${P} ${tlc.plus}, ${M} ${tlc.minus}. A side may lead by one active timeline.` },
+      `Timelines ${P[0]} ${tlc.plus} · ${M[0]} ${tlc.minus} · `, el('b', { text: lead > 0 ? `${P} +${lead}` : lead < 0 ? `${M} +${-lead}` : 'even' }),
+      tlc.inactive ? ` · ${tlc.inactive} inactive` : turn != null ? ` · next ${who} timeline ${mine <= theirs ? 'active' : 'inactive'}` : ''));
+    return out;
   }
 
   /** What the board shows through the fog (hidden information): the seat to move's view. */

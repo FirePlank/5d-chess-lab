@@ -207,6 +207,32 @@ export function isActive(st, l) {
   return active(st).has(l);
 }
 
+/**
+ * Timeline advantage, as the standard game's side panel shows it: `bySeat` (free-for-all: each
+ * seat's own timelines made, and whether its next one would be active), or by side (`plus`: the
+ * timelines made on the +L side, White's; `minus`: on the -L side), plus how many timelines are
+ * inactive and the present's turn.
+ */
+export function timelineCounts(st) {
+  const act = active(st);
+  const inactive = [...st.lines.keys()].filter((l) => !act.has(l)).length;
+  const present = turnOf(st, presentV(st));
+  if (seatLines(st)) {
+    const count = st.alive.map(() => 0);
+    for (const line of st.lines.values()) if (line.creator >= 0) count[line.creator]++;
+    const bySeat = count.map((c, s) => {
+      let fewest = Infinity;
+      for (let t = 0; t < count.length; t++) if (t !== s && st.alive[t]) fewest = Math.min(fewest, count[t]);
+      return { made: c, nextActive: c <= fewest };
+    });
+    return { bySeat, inactive, present };
+  }
+  let imin = Infinity, imax = -Infinity;
+  for (const line of st.lines.values()) if (line.creator < 0) { imin = Math.min(imin, line.l); imax = Math.max(imax, line.l); }
+  if (imin === Infinity) imin = imax = 0;
+  return { plus: Math.max(0, st.lmax - imax), minus: Math.max(0, imin - st.lmin), inactive, present };
+}
+
 /** The present: the earliest latest board among the active timelines. */
 export function presentV(st) {
   let p = Infinity;
