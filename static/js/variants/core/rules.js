@@ -27,6 +27,11 @@
 //     board's move; afterMove sees m.drop.
 //   turnStart(st, seat) mutates the position at the start of `seat`'s turn and may end the
 //     game (King of the Hill: a king that held the hill for a round wins).
+//   castOptions(st, seat) -> [{spell, at: [l, v, x, y], dest?: [l, v, x, y]}]: spells `seat`
+//     may cast now (Spell 5D); cast(st, c) -> the new position (a spell either acts on a latest
+//     board as its move, appending the board, or changes only st.vars); castText(st, c) its
+//     notation. A cast is recorded as [...at, ...dest?, '@spell']. Spells are never part of the
+//     legal-turn search: they are always optional.
 //   st.vars: the variant's own state (Crazyhouse hands), copied shallowly with the position:
 //     replace what you change, never mutate it in place.
 //   Helpers for hooks: removeAt, killRoyal, endGame (below).
@@ -408,6 +413,23 @@ export function seatMoves(st, seat, filter) {
 
 const allowed = (st, m) => !st.rs.hooks || !st.rs.hooks.filterMove || st.rs.hooks.filterMove(st, m);
 
+/** The spells `seat` may cast now (Spell 5D), each {spell, at, dest?}; `filter` picks some. */
+export function castOptions(st, seat, filter) {
+  const h = st.rs.hooks;
+  if (!h || !h.castOptions || st.over || st.pending.length || !st.alive[seat]) return [];
+  const all = h.castOptions(st, seat);
+  return filter ? all.filter(filter) : all;
+}
+
+const samePt = (a, b) => !!a && !!b && a.length === b.length && a.every((c, i) => c === b[i]);
+/** Whether record entry r is a spell: its last entry '@name'. */
+export const isCastRecord = (r) => typeof r[r.length - 1] === 'string' && r[r.length - 1][0] === '@';
+/** The cast of `seat` a record entry names, or null. */
+export function findCast(st, seat, r) {
+  const spell = r[r.length - 1].slice(1), at = r.slice(0, 4), dest = r.length === 9 ? r.slice(4, 8) : null;
+  return castOptions(st, seat).find((c) => c.spell === spell && samePt(c.at, at) && (dest ? samePt(c.dest, dest) : !c.dest)) || null;
+}
+
 /** The extra moves (drops) of `seat` onto board (l, v). */
 export function extraMovesOn(st, seat, l, v) {
   const h = st.rs.hooks;
@@ -458,6 +480,7 @@ function eliminate(st, seat, how, by = null) {
 
 /** The position after move `m` (from `pieceMoves`) by the seat to move. */
 export function applyMove(st, m) {
+  if (m.spell) return st.rs.hooks.cast(st, m);
   if (m.drop) return applyDrop(st, m);
   const s1 = cloneState(st);
   const [l, v, x, y] = m.from;
@@ -1180,11 +1203,17 @@ export function agreeDraw(st) {
 // ------------------------------------------------------------------ records and notation
 
 /** A step as a record entry: a move [l, v, x, y, l2, v2, x2, y2], a placement [l, v, x, y]. */
-export const stepRecord = (m) => (m.place ? m.place.slice() : m.drop ? [...m.to, m.drop] : [...m.from, ...m.to]);
+export const stepRecord = (m) => (m.spell ? [...m.at, ...(m.dest || []), '@' + m.spell]
+  : m.place ? m.place.slice() : m.drop ? [...m.to, m.drop] : [...m.from, ...m.to]);
 
 /** Apply one recorded step (a move or a placement) of `seat`; throws if it is not legal. */
 export function playStep(st, seat, r) {
   if (st.over) throw new Error('The game is over');
+  if (isCastRecord(r)) {
+    const c = findCast(st, seat, r);
+    if (!c) throw new Error('Illegal spell ' + r.join(','));
+    return applyMove(st, c);
+  }
   if (r.length === 5) {
     const m = extraMovesOn(st, seat, r[0], r[1]).find((d) => d.drop === r[4] && d.to[2] === r[2] && d.to[3] === r[3]);
     if (!m) throw new Error('Illegal drop ' + r.join(','));
@@ -1314,6 +1343,15 @@ export function turnText(st, t, after, opts = {}) {
   let present = turnOf(st, presentV(st));
   for (const r of t.moves) {
     let step;
+    if (isCastRecord(r)) {
+      // A spell: as the ruleset writes it, in its place among the moves.
+      step = findCast(s, t.seat, r);
+      if (!step) { parts.push({ t: '?', note: '' }); break; }
+      parts.push({ t: s.rs.hooks.castText ? s.rs.hooks.castText(s, step, opts) : '@' + step.spell, note: '', l: step.at[0], branch: false });
+      s = applyMove(s, step);
+      last = null;
+      continue;
+    }
     if (r.length === 4) step = { place: r };
     else if (r.length === 5) step = extraMovesOn(s, t.seat, r[0], r[1]).find((m) => m.drop === r[4] && m.to[2] === r[2] && m.to[3] === r[3]);
     else step = findMove(s, t.seat, r.slice(0, 4), r.slice(4, 8));

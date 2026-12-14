@@ -21,6 +21,7 @@ import { atomic, meta as atomicMeta } from '../_shared/variants/atomic/ruleset.j
 import { crazyhouse, meta as crazyhouseMeta } from '../_shared/variants/crazyhouse/ruleset.js';
 import { handbrain, meta as handbrainMeta, step as hbStep } from '../_shared/variants/handbrain/ruleset.js';
 import { bughouse, meta as bughouseMeta, replayBoard, giveOf } from '../_shared/variants/bughouse/ruleset.js';
+import { spell, meta as spellMeta } from '../_shared/variants/spell/ruleset.js';
 
 type Json = Record<string, any>;
 
@@ -34,6 +35,7 @@ export const VARIANTS: Record<string, { rs: any; meta: any }> = {
   crazyhouse: { rs: crazyhouse, meta: crazyhouseMeta },
   handbrain: { rs: handbrain, meta: handbrainMeta },
   bughouse: { rs: bughouse, meta: bughouseMeta },
+  spell: { rs: spell, meta: spellMeta },
 };
 
 /** A variant's room seats: its players' (Hand and Brain: two per side, a brain and a hand; Bughouse: two per board). */
@@ -116,11 +118,14 @@ export function turnShape(t: unknown, seat: number): Json | null {
   if (x.event != null) return x.event === 'resign' || x.event === 'claim' ? { seat, event: x.event } : null;
   if (!Array.isArray(x.moves) || x.moves.length < 1 || x.moves.length > 64) return null;
   for (const m of x.moves) {
-    // A move (8 numbers), a placement (4), or a drop (4 numbers and the piece: 'p', 'n'...).
-    if (!Array.isArray(m) || (m.length !== 8 && m.length !== 4 && m.length !== 5)) return null;
-    const nums = m.length === 5 ? m.slice(0, 4) : m;
+    // A move (8 numbers), a placement (4), a drop (4 numbers and the piece: 'p', 'n'...), or a
+    // spell (Spell 5D: 4 or 8 numbers and '@name').
+    if (!Array.isArray(m) || (m.length !== 8 && m.length !== 4 && m.length !== 5 && m.length !== 9)) return null;
+    const tag = m.length === 5 || m.length === 9 ? m[m.length - 1] : null;
+    const nums = tag != null ? m.slice(0, -1) : m;
     if (!nums.every((c) => Number.isInteger(c) && Math.abs(c) < 10000)) return null;
-    if (m.length === 5 && !(typeof m[4] === 'string' && /^[pnbrq]$/.test(m[4]))) return null;
+    if (tag != null && !(typeof tag === 'string' && (/^[pnbrq]$/.test(tag) || /^@[a-z]{1,16}$/.test(tag)))) return null;
+    if (m.length === 9 && tag[0] !== '@') return null;
   }
   return { seat, moves: x.moves.map((m: number[]) => m.slice()) };
 }
