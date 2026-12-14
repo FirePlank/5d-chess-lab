@@ -1224,8 +1224,10 @@ export class OnlineGame {
     for (const [pos, side] of this.bars()) {
       const nameEl = $(`#og-${pos}-name`);
       nameEl.textContent = this.name(side) || (f ? (side === 1 ? f.white_name : f.black_name) : '');
-      // Kairos running on the desktop app (the game options' Desktop engine switch).
-      if (r && r.engine_color === side && this.engine.external) {
+      // Kairos running on the desktop app (the game options' Desktop engine switch). Only the
+      // player's browser searches Kairos's moves (see the engine turn below), so only there does
+      // this browser's engine say anything: a spectator's own paired app plays no part.
+      if (r && r.engine_color === side && this.role && this.role !== r.engine_color && this.engine.external) {
         nameEl.append(' ', el('i', { class: 'engine-tech', text: 'Native', title: `${this.engine.external.info.name}: Kairos on your computer` }));
       }
       const user = (r || f) && (side === 1 ? (r || f).white_user : (r || f).black_user);
