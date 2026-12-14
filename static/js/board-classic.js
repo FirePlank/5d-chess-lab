@@ -306,6 +306,8 @@ function drawLines(mv, ctx, lines, alphaOf) {
     ctx.strokeStyle = faded(ctx, col.fill, L.fade, L.y);
     ctx.lineWidth = 2 * L.hw;
     tracePath(ctx, L.pts);
+    // On into the head a little: the shaft and the head meeting at one edge leave a hairline seam.
+    ctx.lineTo(L.xTip + 2 * U, L.y);
     ctx.stroke();
   }
   ctx.restore();

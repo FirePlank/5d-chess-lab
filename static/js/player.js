@@ -9,7 +9,7 @@ import { query, report, sb, forgetToken } from './net.js';
 import { account, ratingText, profileHref, openSignIn, setProfile } from './account.js';
 import { profileControls } from './admin.js';
 import { tcLabel, tcText } from './tc.js';
-import { $, $$, el, toast } from './util.js';
+import { $, $$, el, toast, svg } from './util.js';
 
 const ENDINGS = {
   checkmate: 'Checkmate', exiled: 'Exiled kings', stalemate: 'Stalemate', time: 'Time', resignation: 'Resignation',
@@ -19,16 +19,6 @@ const PAGE = 20;
 /** The activity shown: this many days back. */
 const ACTIVITY_DAYS = 60;
 const DAY = 86400000;
-
-function svg(id, cls) {
-  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  s.setAttribute('aria-hidden', 'true');
-  if (cls) s.setAttribute('class', cls);
-  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-  use.setAttribute('href', `#${id}`);
-  s.append(use);
-  return s;
-}
 
 /** "3 hours ago", "yesterday", "2 months ago". */
 export function ago(t) {

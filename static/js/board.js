@@ -1487,9 +1487,23 @@ export class MultiverseView {
       if (!b || !this.sees(t[0], vv, t[2], t[3])) continue;
       const [cx, cy] = this.squareCenter(t[0], vv, t[2], t[3]);
       ctx.fillStyle = o.peek ? C.peek : C.target;
-      if (b.squares[t[3] * this.bw + t[2]] && this.sees(t[0], vv, t[2], t[3])) {
-        // A capture: a ring around the piece (it reads apart from the move dots, and on a
-        // travel's target board as well).
+      const sel = o.selected;
+      if (b.squares[t[3] * this.bw + t[2]] && sel && sel.l === t[0] && sel.t === t[1]) {
+        // A capture on the piece's own board: the square's corners, like lichess (the square
+        // less a circle, cut to the square: the circle is wider than it).
+        const [x0, y0] = [cx - 0.5, cy - 0.5];
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x0, y0, 1, 1);
+        ctx.clip();
+        ctx.beginPath();
+        ctx.rect(x0, y0, 1, 1);
+        ctx.arc(cx, cy, 0.6, 0, Math.PI * 2, true);
+        ctx.fill('evenodd');
+        ctx.restore();
+      } else if (b.squares[t[3] * this.bw + t[2]]) {
+        // A capture through time or across timelines: a ring around the piece, which reads at
+        // a glance on another board.
         ctx.strokeStyle = o.peek ? C.peek : C.target;
         ctx.lineWidth = 0.1;
         ctx.beginPath();

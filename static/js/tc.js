@@ -37,10 +37,5 @@ export function speed(t) {
   return est < 180 ? 'Bullet' : est < 480 ? 'Blitz' : est < 1500 ? 'Rapid' : 'Classical';
 }
 
-/** "4:58", "1:02:03" or "0:07.3" (tenths under 10 s) for ms left. */
-export function clockText(ms) {
-  ms = Math.max(0, ms);
-  if (ms < 10000) return `0:${String(Math.floor(ms / 1000)).padStart(2, '0')}.${Math.floor((ms % 1000) / 100)}`;
-  const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
-  return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
-}
+/** A clock's time left (util.js's fmtClock: every clock on the site reads the same). */
+export { fmtClock as clockText } from './util.js';

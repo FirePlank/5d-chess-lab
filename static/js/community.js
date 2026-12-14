@@ -6,19 +6,9 @@
 import { query, report } from './net.js';
 import { account, profileHref, ratingText } from './account.js';
 import { ago } from './player.js';
-import { $, $$, el } from './util.js';
+import { $, $$, el, svg } from './util.js';
 
 const REFRESH_MS = 30000;
-
-function svg(id, cls) {
-  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  s.setAttribute('aria-hidden', 'true');
-  if (cls) s.setAttribute('class', cls);
-  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-  use.setAttribute('href', `#${id}`);
-  s.append(use);
-  return s;
-}
 
 function progress(d) {
   if (d == null) return el('span', { class: 'muted', text: '–' });

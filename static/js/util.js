@@ -37,8 +37,9 @@ export function el(tag, attrs = {}, ...children) {
   return e;
 }
 
+/** A toast over the board of the page in view (the standard board page's, or the variant table's). */
 export function toast(msg, { error = false, ms = 3200 } = {}) {
-  const host = $('#toasts');
+  const host = $$('.toast-host').find((h) => h.offsetParent) || $('#toasts');
   if (!host) return;
   const t = el('div', { class: 'toast' + (error ? ' err' : ''), text: msg });
   host.append(t);
@@ -124,14 +125,24 @@ export function fmtNodes(n) {
   return String(n);
 }
 
+/** "4:58", "1:02:03" or "0:07.3" (tenths under 10 s) for ms left; "--:--" for none. Every clock on the site. */
 export function fmtClock(ms) {
   if (ms == null) return '--:--';
   ms = Math.max(0, ms);
-  const s = Math.floor(ms / 1000);
-  const m = Math.floor(s / 60);
   if (ms < 10000) return `0:${String(Math.floor(ms / 1000)).padStart(2, '0')}.${Math.floor((ms % 1000) / 100)}`;
-  if (m >= 60) return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-  return `${m}:${String(s % 60).padStart(2, '0')}`;
+  const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
+}
+
+/** An icon of the page's sprite (<symbol id>) as an <svg> (el() makes HTML elements). */
+export function svg(id, cls) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('aria-hidden', 'true');
+  if (cls) s.setAttribute('class', cls);
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#${id}`);
+  s.append(use);
+  return s;
 }
 
 export function fmtBytes(n) {

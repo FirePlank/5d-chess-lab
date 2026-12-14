@@ -9,29 +9,13 @@ import { withPosition } from './core/positions.js';
 import { Rules } from '../kairos.js';
 import { VariantPicker } from '../variant-picker.js';
 import { sounds } from '../sound.js';
-import { $, el, toast as siteToast, store, confirmDialog } from '../util.js';
-
-/** A toast over the variant board (the site's toast host is on the other board page). */
-function toast(msg, { error = false, ms = 3200 } = {}) {
-  const host = document.getElementById('vr-toasts');
-  if (!host || !host.isConnected) return siteToast(msg, { error, ms });
-  const t = el('div', { class: 'toast' + (error ? ' err' : ''), text: msg });
-  host.append(t);
-  setTimeout(() => t.remove(), ms);
-}
+import { $, el, toast, store, confirmDialog, fmtClock, svg } from '../util.js';
 
 const CURRENT = 'variantCurrent';
 const ANALYSIS = 'variantAnalysis'; // the analysis board of each variant, {id: record}
 const SAVED = 'variantGames';
 const MAX_SAVED = 60;
 
-const fmtClock = (ms) => {
-  if (ms == null) return '';
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  if (ms < 10000) return `0:${(ms / 1000).toFixed(1).padStart(4, '0')}`;
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
-  return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`;
-};
 const seatRot = (n, s) => Math.round((s * 4) / n) % 4;
 const RULES_SEEN = 'variantRulesSeen';
 const GLYPH = { p: '\u265F', n: '\u265E', b: '\u265D', r: '\u265C', q: '\u265B' };
@@ -826,14 +810,6 @@ class Table {
     const cur = d.moves.querySelector('.cur');
     if (cur) cur.scrollIntoView({ block: 'nearest' });
   }
-}
-
-function svg(id) {
-  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  const u = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-  u.setAttribute('href', '#' + id);
-  s.append(u);
-  return s;
 }
 
 export { VARIANTS };
