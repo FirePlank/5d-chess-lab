@@ -724,6 +724,37 @@ class Table {
     this.board.setState(this.cur);
   }
 
+  /**
+   * The move list's menu for turn `i` (the standard move list's, analysis.js openMoveMenu): the
+   * analysis board keeps one line, so Delete from here (the turn and every one after it).
+   */
+  openMoveMenu(i, title, x, y) {
+    for (const m of document.querySelectorAll('.ctx-menu')) m.remove();
+    const close = () => { menu.remove(); document.removeEventListener('pointerdown', away, true); };
+    const away = (e) => { if (!e.target.closest('.ctx-menu')) close(); };
+    const item = (label, fn, cls = '') => el('button', { type: 'button', class: 'ctx-item' + cls, onclick: () => { close(); fn(); } }, label);
+    const menu = el('div', { class: 'ctx-menu', role: 'menu' }, el('div', { class: 'ctx-title', title, text: title }),
+      item('Delete from here', () => this.deleteFrom(i), ' danger'));
+    document.body.append(menu);
+    document.addEventListener('pointerdown', away, true);
+    const r = menu.getBoundingClientRect();
+    menu.style.left = `${Math.max(4, Math.min(x, innerWidth - r.width - 4))}px`;
+    menu.style.top = `${Math.max(4, Math.min(y, innerHeight - r.height - 4))}px`;
+    menu.querySelector('.ctx-item').focus({ preventScroll: true });
+  }
+
+  /** Analysis: delete turn `i` and every turn after it (the line goes on from before it). */
+  deleteFrom(i) {
+    this.rec.turns = this.rec.turns.slice(0, i);
+    this.positions = this.positions.slice(0, i + 1);
+    this.redo = [];
+    this.viewAt = null;
+    this.startTurn(false);
+    this.board.setState(this.cur);
+    this.saveCurrent();
+    this.render();
+  }
+
   /** Analysis: play the next turn of `redo` (stepping forward past the end). */
   redoOne() {
     const t = this.redo.shift();
@@ -1224,6 +1255,9 @@ class Table {
       const cur = this.viewAt === i + 1 || (this.viewAt == null && i === this.rec.turns.length - 1);
       const mv = el('div', { class: 'mv' + (cur ? ' cur' : '') + (this.hidden && !this.over ? ' vr-hidden' : ''), title: this.rec.names[t.seat], onclick: () => (cur ? this.focusTurn(t) : this.go(i + 1)) },
         n > 2 ? el('i', { class: 'vr-dot', style: `background:${seats[t.seat].color}` }) : null, text);
+      // The analysis board's menu, as the standard move list's (analysis.js openMoveMenu).
+      const label = `${round + 1}${n === 2 && t.seat !== first ? '…' : '.'} ${mv.textContent}`;
+      if (this.analysis) mv.addEventListener('contextmenu', (e) => { e.preventDefault(); this.openMoveMenu(i, label, e.clientX, e.clientY); });
       (n > 2 ? row.lastChild : row).append(mv);
     });
     d.moves.replaceChildren(...rows);
