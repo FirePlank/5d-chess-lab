@@ -56,18 +56,29 @@ track their own presence under the key `page-<sid>`.
   The engine then manages its own time, as with 5DUCI's `wtime`/`winc`/`wdelay`/`wtldelay`.
   Pages take 400 ms off `timeLeft` for the relay. Pages send these only to a provider whose
   `status` has `proto` 2 or more.
+- Rule variants (Atomic 5D, Duck 5D, Hex 5D on the analysis board) send
+  `{ t: 'go', sid, id, variant, movetime, multiPv, threads, hash }`, where `variant` is the
+  engine's `vsearch` request (`{variant, state, depth, multiPV, movetime, hashMb, skillLevel?}`:
+  the position as the rules core's JSON, see the engine's `src/variant/`). The provider sends
+  the engine `vsearch <variant as one line of JSON>` instead of `position` and `go`; `stop`
+  works as for a search. Pages send these only to a provider whose `status` has `proto` 3 or
+  more and lists the variant in `variants`.
 
 ## Messages from the provider
 
 ```js
-{ t: 'status', role: 'provider', name, engine, app, proto, maxThreads, maxHash, busy }
+{ t: 'status', role: 'provider', name, engine, app, proto, maxThreads, maxHash, busy, variants }
 { t: 'info', sid, id, lines }
-{ t: 'done', sid, id, bestmove }
+{ t: 'done', sid, id, bestmove }      // a rule variant's: { t: 'done', sid, id, vresult }
 { t: 'error', sid, id, message }
 ```
 
-- Answer `hello` with `status`, and send it again when the limits change. `proto` is 2 for a
-  provider that plays games (above), 1 or missing for analysis only.
+- Answer `hello` with `status`, and send it again when the limits change. `proto` is 3 for a
+  provider that also searches rule variants (`variants`: their ids, from the engine's 5DUCI
+  option `RuleVariants`, e.g. `atomic,duck,hex`), 2 for one that plays games (above), 1 or
+  missing for analysis only.
+- A rule variant's progress comes as `info` lines `vinfo {...}` (the engine's
+  `info string vinfo` lines, the latest only), its answer as `vresult`: the engine's JSON.
 - `lines` are 5DUCI info lines without the leading `info`, as Kairos writes them. Pages read the
   lines that have a `pv`. Send at most a few `info` messages a second. When lines pile up,
   keep the last complete MultiPV set and anything after it.

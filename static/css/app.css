@@ -541,6 +541,10 @@ html[data-theme="light"] {
    it opens the groups, and a group its variants. */
 .variant-setup { display: flex; flex-direction: column; gap: 6px; padding: var(--s2) 10px; overflow: visible; position: relative; z-index: 5; }
 .model-label { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; text-align: center; }
+/* Analysis: the rules (Variant) and the start position side by side, each titled above. */
+.variant-setup.setup-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+.setup-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.setup-col .variant-selector { min-width: 0; }
 .variant-selector { position: relative; }
 .variant-display { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; background: var(--inset); border: 1px solid var(--border); border-radius: 6px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04); color: var(--strong); font-size: 14px; cursor: pointer; text-align: left; }
 .variant-display:hover { border-color: var(--border-strong); }

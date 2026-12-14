@@ -254,9 +254,9 @@ export class Engine {
    * A rule variant's search (Atomic, Duck, Hex: variants/engine.js): `req` is the core's vsearch
    * request ({variant, state, movetime, nodes?, skillLevel?}). Resolves to its result
    * ({turn, score, mate, depth, pv, seat...}), or null if it failed or another search took the
-   * engine. Progress comes as 'info' events ("vinfo depth ...") with this search's id.
+   * engine. Progress: `onInfo(line)` for each "vinfo {...}" line (also 'info' events with this search's id).
    */
-  async vsearch(req) {
+  async vsearch(req, onInfo = null) {
     const id = ++this.reqId;
     await this.start();
     if (id !== this.reqId) return null;
@@ -278,6 +278,7 @@ export class Engine {
         if (m.id !== id) return;
         if (m.type === 'vdone') finish(m.result);
         else if (m.type === 'error') finish(null);
+        else if (m.type === 'info' && onInfo && m.line && m.line.startsWith('vinfo ')) onInfo(m.line);
       });
       // Another search came after this one: its answer will never be heard.
       watch = setInterval(() => { if (this.reqId !== id) finish(null); }, 250);

@@ -9,12 +9,14 @@
 // running; messages (broadcast event `m`) are, from a page:
 //   {t: 'go', sid, id, position, depth, movetime, multiPv, threads, hash, newGame,
 //    timeLeft?, increment?, delay?, delayPerTimeline?, skillLevel?, book?}   (a game: app proto 2)
+//   {t: 'go', sid, id, variant: {vsearch request}, movetime, multiPv, threads, hash}
+//                                      (a rule variant: app proto 3, `variants` in its status)
 //   {t: 'stop', sid, id}
 //   {t: 'hello', sid}                  (asks the app for its `status`)
 // and from the app:
-//   {t: 'status', name, engine, app, proto, maxThreads, maxHash, busy}
+//   {t: 'status', name, engine, app, proto, maxThreads, maxHash, busy, variants?}
 //   {t: 'info', sid, id, lines}        (5DUCI info lines, as the browser engine sends them)
-//   {t: 'done', sid, id, bestmove}
+//   {t: 'done', sid, id, bestmove}    (a rule variant: {t: 'done', sid, id, vresult})
 //   {t: 'error', sid, id, message}
 // `sid` is the page's session: the app searches for one page at a time, and a newer `go` from
 // any page stops the search before it. docs/EXTERNAL_ENGINE.md has the whole protocol.
@@ -204,7 +206,8 @@ export class ExternalEngine {
       }
     } else if (p.t === 'done') {
       this.busy = false;
-      this.emit({ type: 'done', id: p.id, bestmove: p.bestmove || null });
+      if (p.vresult) this.emit({ type: 'vdone', id: p.id, result: p.vresult });
+      else this.emit({ type: 'done', id: p.id, bestmove: p.bestmove || null });
     } else if (p.t === 'error') {
       this.busy = false;
       this.emit({ type: 'error', id: p.id, message: String(p.message || 'The desktop engine failed') });
@@ -245,6 +248,40 @@ export class ExternalEngine {
     this.lastGo = go;
     if (this.online) { this.pending = null; this.send(go); } else this.pending = go;
     return id;
+  }
+
+  /** Whether the app's engine searches rule variant `id` (app proto 3, `variants` in its status). */
+  playsVariant(id) {
+    const p = this.provider;
+    return !!(this.online && p && Number(p.proto) >= 3 && Array.isArray(p.variants) && p.variants.includes(id));
+  }
+
+  /**
+   * A rule variant's search on the desktop engine (as the browser engine's `vsearch`): resolves
+   * to its result, or null if it failed or another search took the engine.
+   */
+  async vsearch(req, onInfo = null) {
+    const id = ++this.reqId;
+    await this.start();
+    if (id !== this.reqId) return null;
+    if (gameElsewhere()) { enginePaused(); return null; }
+    this.busy = true;
+    this.runningId = id;
+    const go = { t: 'go', sid: this.sid, id, variant: { ...req, hashMb: this.hashMb }, movetime: req.movetime || 86_400_000,
+      multiPv: req.multiPV || 1, threads: this.threads, hash: this.hashMb, newGame: false };
+    this.lastGo = go;
+    return new Promise((resolve) => {
+      let watch = null;
+      const off = this.on((m) => {
+        if (m.id !== id) return;
+        if (m.type === 'vdone') finish(m.result);
+        else if (m.type === 'error') finish(null);
+        else if (m.type === 'info' && onInfo && m.line && m.line.startsWith('vinfo ')) onInfo(m.line);
+      });
+      const finish = (r) => { off(); clearInterval(watch); resolve(r); };
+      watch = setInterval(() => { if (this.reqId !== id) finish(null); }, 250);
+      if (this.online) { this.pending = null; this.send(go); } else this.pending = go;
+    });
   }
 
   stop() {
@@ -359,6 +396,15 @@ export class EngineSwitch {
     if (this.play) this.route(true);
     return this.cur.search(opts);
   }
+  /** A rule variant's search: on the desktop engine when it plays the variant, else the browser's. */
+  vsearch(req, onInfo) {
+    const ext = this.external;
+    const e = ext && ext.playsVariant(req.variant) ? ext : this.browser;
+    this.vcur = e;
+    return e.vsearch(req, onInfo);
+  }
+  /** The engine running the last variant search. */
+  get vengine() { return this.vcur || this.cur; }
   stop() { this.cur.stop(); }
   configure(s) { this.cur.configure(s); }
   restart() { this.cur.restart(); }

@@ -9,8 +9,6 @@ import * as R from './core/rules.js';
 import { enginePlays, engineState, LEVELS } from './engine.js';
 import { $, el, toast, store, fmtScore, fmtNodes } from '../util.js';
 import { threadsSupported } from '../kairos.js';
-import { VariantPicker } from '../variant-picker.js';
-import { loadAll } from './registry.js';
 
 /** Thinking time per level (ms): the engine's own level weakens it further (noise, depth). */
 const LEVEL_MS = [0, 300, 400, 600, 800, 1200, 1800, 2500, 4000];
@@ -77,7 +75,10 @@ export async function openVsKairos(page, v, startsFor) {
 export class TableEngine {
   constructor(table) {
     this.t = table;
-    this.engine = table.page.app && table.page.app.engine;
+    const app = table.page.app;
+    // On the Analysis page: its engine (the browser's, or the desktop app's when it plays the
+    // variant: external-engine.js); games against Kairos: the browser's.
+    this.engine = app && (table.host && app.pages.analysis && app.pages.analysis.engine ? app.pages.analysis.engine : app.engine);
     this.plays = enginePlays(table.v.id, table.rs) && !!this.engine;
     this.seat = table.rec.engine ? table.rec.engine.seat : null;
     this.level = table.rec.engine ? table.rec.engine.level : 8;
@@ -99,7 +100,7 @@ export class TableEngine {
   stop() {
     this.stopped = true;
     if (this.off) this.off();
-    if (this.busy && this.engine) this.engine.stop();
+    if (this.busy && this.engine) (this.engine.vengine || this.engine).stop();
   }
 
   /** After every render: start Kairos's turn, or the analysis of the position shown. */
@@ -147,20 +148,13 @@ export class TableEngine {
 
   buildAnalysis() {
     const t = this.t;
-    const aside = t.dom.title.closest('aside');
-    // The variant dropdown: the rule variants with an analysis board.
-    const picker = el('div', { class: 'variant-selector vr-variant-selector' });
-    loadAll().then((all) => {
-      const list = all.filter((v) => !v.meta.format);
-      new VariantPicker(picker, { flat: true, variants: list.map((v) => ({ name: v.meta.name })), value: t.v.meta.name,
-        onChange: (name) => { const v = list.find((x) => x.meta.name === name); if (v && v.id !== t.v.id) location.hash = `#/variants/${v.id}`; } });
-    });
     const d = this.dom = {};
     const icon = (name) => el('svg', { html: `<use href="#${name}"/>` });
     d.progress = el('div');
     d.toggle = el('input', { type: 'checkbox', 'aria-label': 'Engine analysis' });
     d.eval = el('div', { class: 'ceval-eval', text: '-' });
     d.where = el('span');
+    d.tech = el('i', { class: 'engine-tech hidden', text: 'Native' });
     d.stats = el('div', { class: 'ceval-stats', text: 'Off' });
     d.deeper = el('button', { class: 'icon-btn sm', type: 'button', title: `Go deeper: search this position to depth ${MAX_DEPTH}`, 'aria-label': 'Go deeper' });
     d.deeper.innerHTML = '<svg><use href="#i-plus"/></svg>';
@@ -184,11 +178,13 @@ export class TableEngine {
       el('div', { class: 'ceval-head' },
         el('label', { class: 'switch', title: 'Engine analysis (E)' }, d.toggle, el('span')),
         d.eval,
-        el('div', { class: 'ceval-info' }, el('div', { class: 'ceval-name' }, el('b', { text: 'Kairos' }), d.where), d.stats),
+        el('div', { class: 'ceval-info' }, el('div', { class: 'ceval-name' }, el('b', { text: 'Kairos' }), ' ', d.tech, ' ', d.where), d.stats),
         d.deeper, d.gear),
       d.settings, d.linesBox);
     void icon;
-    aside.prepend(picker, d.card);
+    if (t.dom.engineSlot) t.dom.engineSlot.replaceWith(d.card);
+    else t.dom.title.closest('aside').prepend(d.card);
+    this.expanded = new Set(store('expandedLines') || []);
     // Settings: the standard analysis board's (store 'engineSettings', 'engine').
     const s = store('engineSettings') || {};
     this.depth = Math.max(1, Math.min(MAX_DEPTH, +s.depth || 15));
@@ -225,11 +221,8 @@ export class TableEngine {
     d.toggle.onchange = () => { this.on = d.toggle.checked; store('engine', this.on); this.restart(); };
     d.deeper.onclick = () => { this.deeperKey = this.posKey(); this.restart(); };
     if (this.engine) {
-      this.off = this.engine.on((m) => {
-        if (m.id !== this.reqId || m.type !== 'info' || !m.line || !m.line.startsWith('vinfo ')) return;
-        try { this.info = JSON.parse(m.line.slice(6)); } catch { return; }
-        this.renderEngine();
-      });
+      // A desktop engine coming or going changes where the next search runs.
+      this.off = this.engine.on((m) => { if (m.type === 'switch' || m.type === 'status') { this.renderEngine(); if (this.on) this.restart(); } });
     }
     this.renderEngine();
   }
@@ -245,7 +238,7 @@ export class TableEngine {
     const st = this.shownPos();
     const key = `${this.posKey()}|${this.lines}|${this.targetDepth()}`;
     if (!this.on || !this.plays) {
-      if (this.busy && this.engine) this.engine.stop();
+      if (this.busy && this.engine) (this.engine.vengine || this.engine).stop();
       this.busy = false;
       this.key = null;
       this.info = null;
@@ -263,8 +256,12 @@ export class TableEngine {
   async run(st, key) {
     this.busy = true;
     const deep = this.targetDepth() >= MAX_DEPTH;
-    const p = this.engine.vsearch({ variant: this.t.v.id, state: engineState(st), depth: this.targetDepth(), multiPV: this.lines, movetime: deep ? DEEPER_MS : ANALYSIS_MS, hashMb: this.engine.hashMb });
-    this.reqId = this.engine.reqId;
+    const p = this.engine.vsearch({ variant: this.t.v.id, state: engineState(st), depth: this.targetDepth(), multiPV: this.lines, movetime: deep ? DEEPER_MS : ANALYSIS_MS, hashMb: this.engine.hashMb },
+      (line) => {
+        if (this.key !== key) return;
+        try { this.info = JSON.parse(line.slice(6)); } catch { return; }
+        this.renderEngine();
+      });
     this.runSt = st;
     const r = await p;
     if (this.key !== key) return;
@@ -284,8 +281,12 @@ export class TableEngine {
     const d = this.dom;
     if (!d) return;
     const t = this.t, st = this.shownPos(), info = this.info;
-    const n = this.engine ? (this.engine.ready ? this.engine.threadsActive : threadsSupported ? this.engine.threads : 1) : 1;
-    d.where.textContent = `· ${n} thread${n > 1 ? 's' : ''}`;
+    // As the standard card: "Kairos [NATIVE]" when the desktop app searches this variant.
+    const ext = this.engine && this.engine.external && this.engine.external.playsVariant && this.engine.external.playsVariant(t.v.id) ? this.engine.external : null;
+    const n = ext ? 1 : this.engine ? (this.engine.ready ? this.engine.threadsActive : threadsSupported ? this.engine.threads : 1) : 1;
+    d.tech.classList.toggle('hidden', !ext);
+    d.tech.title = ext ? 'Running natively on your computer (5D Chess Lab Engine)' : '';
+    d.where.textContent = ext ? '' : `· ${n} thread${n > 1 ? 's' : ''}`;
     d.toggle.checked = this.on && this.plays;
     const running = this.on && this.busy && !(info && info.done);
     d.card.classList.toggle('computing', !!running);
@@ -308,7 +309,7 @@ export class TableEngine {
     // Lines (MultiPV): each with its score and its turns, clickable.
     const base = this.runSt || st;
     if (this.on && lines.length) {
-      d.linesBox.replaceChildren(...lines.map((line) => {
+      d.linesBox.replaceChildren(...lines.map((line, rank) => {
         const moves = el('div', { class: 'line-moves' });
         let s = base;
         line.pv.forEach((turn, i) => {
@@ -327,8 +328,25 @@ export class TableEngine {
           moves.append(span);
           s = after;
         });
-        return el('div', { class: 'engine-line collapsed' }, el('span', { class: 'line-eval', text: fmtScore(this.score(line, info.seat)) }), moves);
-      }));
+        const open = this.expanded.has(rank);
+        const toggle = el('button', { type: 'button', class: 'line-toggle', 'aria-expanded': String(open), title: open ? 'Show less of this line' : 'Show the whole line', 'aria-label': 'Show the whole line' });
+        const row = el('div', { class: 'engine-line' + (open ? '' : ' collapsed') }, el('span', { class: 'line-eval', text: fmtScore(this.score(line, info.seat)) }), moves, toggle);
+        toggle.addEventListener('click', () => {
+          const now = row.classList.toggle('collapsed') === false;
+          if (now) this.expanded.add(rank); else this.expanded.delete(rank);
+          store('expandedLines', [...this.expanded]);
+          toggle.setAttribute('aria-expanded', String(now));
+          toggle.title = now ? 'Show less of this line' : 'Show the whole line';
+        });
+        return row;
+      }), ...Array.from({ length: Math.max(0, this.lines - lines.length) }, () => el('div', { class: 'engine-line placeholder', 'aria-hidden': 'true' }, el('span', { class: 'line-eval', text: ' ' }))));
+      // A collapsed line that fits on its row needs no toggle (as the standard board).
+      requestAnimationFrame(() => {
+        for (const row of d.linesBox.querySelectorAll('.engine-line.collapsed')) {
+          const mv = row.querySelector('.line-moves');
+          row.classList.toggle('fits', mv.scrollWidth <= mv.clientWidth + 1);
+        }
+      });
     } else {
       const reserve = this.on && this.plays && !st.over ? this.lines : 0;
       d.linesBox.replaceChildren(...Array.from({ length: reserve }, () => el('div', { class: 'engine-line placeholder', 'aria-hidden': 'true' }, el('span', { class: 'line-eval', text: ' ' }))));
