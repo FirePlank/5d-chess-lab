@@ -21,8 +21,10 @@
 // A capture that branches (lands on a past board, so starts a timeline) still explodes, but it
 // cannot destroy a king: kings survive its blast, and such a move cannot capture a king. Without
 // this a queen travelling back to the pawn beside a boxed-in king won on the spot (the defender
-// can never move on that past board): a forced win in 4 turns from the standard start. Games
-// created before rs.branchSparesFrom keep the old rule (core's rulesAt).
+// can never move on that past board): a forced win in 4 turns from the standard start. Only
+// games created from rs.branchSparesFrom until rs.branchSparesTo have it (core's rulesAt): with
+// the plus blast that win is gone, and a king a travel can take is in danger, as in standard 5D
+// where it would be check (Kairos's self-play without it: start +0.08, Black 0.63, few draws).
 //
 // The shield: a capture on the first board of a timeline a move created spares kings too (and
 // cannot capture one), so a defender gets one turn on every new timeline before a king there can
@@ -116,6 +118,7 @@ export const atomic = {
   stalemate: 'draw',
   branchSparesKings: true,
   branchSparesFrom: '2026-12-13T20:45:00Z',
+  branchSparesTo: '2026-12-14T21:30:00Z',
   youngSparesKings: true,
   youngSparesFrom: '2026-12-14T17:00:00Z',
   youngSparesTo: '2026-12-14T17:40:00Z',
@@ -136,7 +139,7 @@ export const meta = {
     'It happens only on the board the capture creates, in space: a time-travel capture explodes on the board it arrives on (often the first board of a new timeline); the board it left and all past boards are untouched.',
     'Kings cannot capture.',
     'You may not make a capture whose explosion would destroy your own king, so kings standing next to each other cannot be blown up by a capture next to both.',
-    'A capture that travels to a past board (and so starts a new timeline) still explodes, but it cannot destroy a king: kings survive its explosion, and such a move cannot capture a king. Kings can be blown up by captures on a timeline\'s latest board, including time-travel captures that arrive on one.',
+    'A capture that travels to a past board (and so starts a new timeline) explodes there like any other, and it can capture or blow up a king: a king that a time travel could take is in danger, as it would be in check in standard 5D chess.',
     'There is no check or checkmate: you may leave your king attacked. You win by blowing up the enemy king (capturing it explodes it too), on any board of any timeline, active or inactive.',
     'A player with no legal move at all draws (stalemate).',
   ],

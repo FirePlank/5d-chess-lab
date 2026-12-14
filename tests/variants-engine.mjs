@@ -233,7 +233,9 @@ async function runVariant(v, base) {
   }
 }
 
-const VARIANTS = { atomic, duck, hex };
+// Today's rules (rulesAt for a game created now and later: the newest of each date-gated rule).
+const newest = (rs) => R.rulesAt(rs, Date.parse('2100-01-01T00:00:00Z'));
+const VARIANTS = { atomic: newest(atomic), duck: newest(duck), hex: newest(hex) };
 for (const [v, rs] of Object.entries(VARIANTS)) {
   if (ONLY && v !== ONLY) continue;
   await runVariant(v, rs);
