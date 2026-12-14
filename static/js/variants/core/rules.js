@@ -1138,13 +1138,13 @@ export function findLegalTurn(st, seat, { budget = SEARCH_BUDGET, random = null 
   // Whether a move found earlier in the turn is still possible: its boards are still latest.
   const stillValid = (s, c) => (!c.m.from || lineEnd(s.lines.get(c.m.from[0])) === c.m.from[1])
     && (!c.onEnd || lineEnd(s.lines.get(c.m.to[0])) === c.m.to[1]);
-  const rec = (s, branched, pools) => {
+  const rec = (s, branched, pools, quick = false) => {
     if (++nodes > budget) throw SEARCH_OUT;
     if (s.over) return s.alive[seat] ? [] : null;
     if (s.pending.length) {
       // Placements cannot make a turn illegal unless there is nowhere to place.
       for (const p of order(placeOptions(s)).slice(0, 3)) {
-        const r = rec(s.rs.hooks.place(s, p), branched, null);
+        const r = rec(s.rs.hooks.place(s, p), branched, null, quick);
         if (r) return [{ place: p }, ...r];
       }
       return null;
@@ -1154,7 +1154,7 @@ export function findLegalTurn(st, seat, { budget = SEARCH_BUDGET, random = null 
       if (!canKill) return null;
       // A royal capture elsewhere may remove the checking player.
       for (const m of order(seatMoves(s, seat, (mv) => mv.cap && mv.cap.k === 'k' && s.alive[mv.cap.s]))) {
-        const r = rec(applyMove(s, m), true, null);
+        const r = rec(applyMove(s, m), true, null, quick);
         if (r) return [m, ...r];
       }
       return null;
@@ -1162,10 +1162,22 @@ export function findLegalTurn(st, seat, { budget = SEARCH_BUDGET, random = null 
     const { must } = playable(s, seat);
     if (!cutOk || branched) {
       for (const { m } of order(candidates(s, must[0]))) {
-        const r = rec(applyMove(s, m), true, null);
+        const r = rec(applyMove(s, m), true, null, quick);
         if (r) return [m, ...r];
       }
-      return shifts(s, must[0]);
+      return quick ? null : shifts(s, must[0]);
+    }
+    if (quick) {
+      // The quick pass: one timeline's moves, each checked only when tried (see below).
+      for (const { m } of order(candidates(s, must[0]))) {
+        const s1 = applyMove(s, m);
+        if (++nodes > budget) throw SEARCH_OUT;
+        const branches = s1.lines.size !== s.lines.size;
+        if (!branches && !s1.over && !s1.pending.length && royalCapture(s1, nextSeat, seat)) continue;
+        const r = rec(s1, branches || s1.pending.length > 0, null, true);
+        if (r) return [m, ...r];
+      }
+      return null;
     }
     // Forward checking: every must-move timeline's moves that do not hand the next player a
     // royal; the timeline with the fewest goes first, and one with none fails at once.
@@ -1225,6 +1237,24 @@ export function findLegalTurn(st, seat, { budget = SEARCH_BUDGET, random = null 
     }
     return null;
   };
+  // First a quick pass: depth first, each move checked only when it is tried, no branches that
+  // move the present. Most positions have a legal turn and it finds one in a few moves, where the
+  // full search below checks every move of every timeline at each step (to fail first at a mate).
+  // A turn it finds is legal by the same tests; if it finds none within QUICK_BUDGET nodes, the
+  // full search decides, so the answer (a turn, none, or 'unknown') never depends on it.
+  // (Without the cut, as with four players, the full search is depth first already.)
+  const full = budget;
+  if (cutOk) {
+    try {
+      budget = Math.min(QUICK_BUDGET, full);
+      const r = rec(st, false, null, true);
+      if (r) return r;
+    } catch (e) {
+      if (e !== SEARCH_OUT) throw e;
+    }
+  }
+  nodes = 0;
+  budget = full;
   try {
     return rec(st, false, null);
   } catch (e) {
@@ -1233,6 +1263,7 @@ export function findLegalTurn(st, seat, { budget = SEARCH_BUDGET, random = null 
   }
 }
 const SEARCH_OUT = { searchOut: true };
+const QUICK_BUDGET = 200;
 const dropKey = (m) => m.to.join() + m.drop;
 
 // ------------------------------------------------------------------ game flow
