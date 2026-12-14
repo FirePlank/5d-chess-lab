@@ -88,7 +88,8 @@ export function replayBoard(rs, turns, other = [], opts = {}) {
   };
   const out = [st];
   for (const t of turns) {
-    if (t.sync != null) take(t.sync);
+    // A turn without `sync` (a page's own, on its way to the server): everything received so far.
+    take(t.sync != null ? t.sync : other.length);
     st = R.playTurn(st, t, opts);
     out.push(st);
   }
@@ -101,6 +102,9 @@ export function replayBoard(rs, turns, other = [], opts = {}) {
 
 /** Whether a position's hand differs from another's (a gift arrived). */
 export const handsKey = (st) => JSON.stringify(st.vars.hands);
+
+/** Bughouse's own quick messages (the chat's, for guests too; the database knows them). */
+export const PRESETS = ['Need a pawn', 'Need a knight', 'Need a bishop', 'Need a rook', 'Need a queen', 'No trades', 'Trade', 'Sit (wait)', 'Go!', "I'm mated soon", 'Watch out'];
 
 export const meta = {
   id: 'bughouse',

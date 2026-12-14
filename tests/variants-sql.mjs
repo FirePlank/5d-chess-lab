@@ -342,6 +342,9 @@ await call('variant_say', { p_token: T[1], p_id: bh, p_room: 'all', p_text: 'Goo
 const lines = await call('variant_chat', { p_token: T[3], p_id: bh });
 assert.deepEqual(lines.map((c) => c.room), ['team0', 'all'], 'the partner reads the team chat');
 assert.deepEqual((await call('variant_chat', { p_token: T[2], p_id: bh })).map((c) => c.room), ['all']);
+// Bughouse's quick messages, for guests too; other text is still refused.
+await call('variant_say', { p_token: T[3], p_id: bh, p_room: 'team', p_text: 'Need a knight' });
+await fails(call('variant_say', { p_token: T[3], p_id: bh, p_room: 'team', p_text: 'need knight pls' }), /quick messages/);
 // Board 2's Black (seat 1 there, room seat 3: team 0) resigns: team 1 wins; board 1 ends with it.
 assert.ok((await apply(3, b2, 1, { seat: 1, event: 'resign' }, null, { p_result: { winners: [0], draw: false, reason: 'resign' } })).ok);
 g1 = await game(b1); g2 = await game(b2);

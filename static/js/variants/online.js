@@ -613,7 +613,7 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot, SAVED, M
         const taken = r.players[i] != null, me = r.players[i] === o.me;
         return el('div', { class: 'vr-room-seat' + (me ? ' me' : '') },
           el('i', { class: 'vr-dot', style: `background:${s.color}` }),
-          el('span', { class: 'vr-room-seat-name', text: s.name }),
+          el('span', { class: 'vr-room-seat-name', text: s.name + (s.team != null ? ` · team ${s.team === 0 ? 'A' : 'B'}` : '') }),
           el('span', { class: 'vr-room-player' + (taken ? '' : ' muted'), text: taken ? (r.names[i] || 'Guest') + (me ? ' (you)' : '') : 'Open' }),
           taken ? null : el('button', { class: 'btn sm', type: 'button', text: o.seat >= 0 ? 'Move here' : 'Sit here', onclick: () => this.page.onlinePlay.join(r.id, i).then((ok) => ok && this.refresh()) }));
       });
