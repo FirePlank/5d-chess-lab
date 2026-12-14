@@ -6,6 +6,7 @@
 // vertical band. Flipping mirrors the rows and turns every board around.
 
 import { prefs } from './prefs.js';
+import { hexCentre, hexAt, hexPath, hexShade, hexOutline } from './board-hex.js';
 import { drawSpellUnder, drawSpellOver, drawAim, aimTarget, spellsAnimate, FX_MS } from './board-spells.js';
 import { drawPerspective, toScreenPersp, toWorldPersp, arcArrow, boardMatrixAt, panDelta, faded, lying, VIEWS, FLAT, blendViews } from './board-persp.js';
 import { CLASSIC, setClassicDark, classicArrow, classicGap, checkBoards, drawClassicBackground, drawClassicBoard, drawClassicCoords, drawClassicLabels, sq, muteColor } from './board-classic.js';
@@ -311,6 +312,20 @@ export class MultiverseView {
 
   // ---------------------------------------------------------------- geometry
   get bw() { return this.view ? this.view.size[0] : 8; }
+  /** Hexagonal cells (Hex 5D): see board-hex.js. */
+  get hex() { return !!(this.view && this.view.hex); }
+  /** Add cell (x, y)'s shape, its unit box at (X, Y) grown by `grow`, to the path: a square or a hexagon. */
+  cellPath(ctx, X, Y, grow = 0) {
+    if (this.hex) hexPath(this, ctx, X, Y, grow);
+    else ctx.rect(X - grow, Y - grow, 1 + 2 * grow, 1 + 2 * grow);
+  }
+  /** Fill the cell whose unit box is at (X, Y), in the current fill style. */
+  fillCell(X, Y) {
+    if (!this.hex) { this.ctx.fillRect(X, Y, 1, 1); return; }
+    this.ctx.beginPath();
+    hexPath(this, this.ctx, X, Y);
+    this.ctx.fill();
+  }
   get bh() { return this.view ? this.view.size[1] : 8; }
   // The Classic style spaces boards as the app does: a quarter board apart both ways.
   get px() { return this.bw + (this.classic ? classicGap(this) : GAP_X); }
@@ -326,6 +341,7 @@ export class MultiverseView {
   row(l) { return this.rowsFlipped ? (this.view && this.view.even ? -1 - l : -l) : l; }
   /** Screen cell [column, row from the top] of square (x, y) of a board, under the rotation. */
   cell(x, y) {
+    if (this.hex) { const [cx, cy] = hexCentre(this, x, y); return [cx - 0.5, cy - 0.5]; }
     const W = this.bw, H = this.bh;
     switch (this.rot) {
       case 1: return [W - 1 - y, H - 1 - x];
@@ -378,8 +394,9 @@ export class MultiverseView {
     const l = this.row(rowIdx);
     const bx = wx - v * this.px, by = wy - rowIdx * this.py;
     const col = Math.min(this.bw - 1, Math.max(0, Math.floor(bx))), rw = Math.min(this.bh - 1, Math.max(0, Math.floor(by)));
-    const [x, y] = this.square(col, rw);
-    const inside = bx >= 0 && by >= 0 && bx < this.bw && by < this.bh && this.onBoard(x, y);
+    const hc = this.hex ? hexAt(this, bx, by) : null;
+    const [x, y] = this.hex ? hc || [-1, -1] : this.square(col, rw);
+    const inside = bx >= 0 && by >= 0 && bx < this.bw && by < this.bh && (this.hex ? !!hc : this.onBoard(x, y));
     return { l, v, t: Math.floor(v / this.n), c: ((v % this.n) + this.n) % this.n, inside, x, y, wx, wy };
   }
 
@@ -398,7 +415,9 @@ export class MultiverseView {
     const bx = wx - v * this.px, by = wy - rowIdx * this.py;
     if (bx < 0 || by < 0 || bx >= this.bw || by >= this.bh) return null;
     if (!this.boards.has(`${l},${v}`)) return null;
-    const [x, y] = this.square(Math.floor(bx), Math.floor(by));
+    const hc = this.hex ? hexAt(this, bx, by) : null;
+    if (this.hex && !hc) return null;
+    const [x, y] = hc || this.square(Math.floor(bx), Math.floor(by));
     if (!this.onBoard(x, y)) return null;
     return { l, v, t: Math.floor(v / this.n), c: v % this.n, x, y };
   }
@@ -1334,6 +1353,14 @@ export class MultiverseView {
 
   /** Each square of the board's shape (all of them but the 4-player board's notches): f(col, row, x, y). */
   eachSquare(f) {
+    if (this.hex) {
+      for (let y = 0; y < this.bh; y++) for (let x = 0; x < this.bw; x++) {
+        if (!this.onBoard(x, y)) continue;
+        const [col, r] = this.cell(x, y);
+        f(col, r, x, y);
+      }
+      return;
+    }
     for (let r = 0; r < this.bh; r++) for (let col = 0; col < this.bw; col++) {
       const [x, y] = this.square(col, r);
       if (this.onBoard(x, y)) f(col, r, x, y);
@@ -1344,6 +1371,7 @@ export class MultiverseView {
   outlinePath(x0, y0, o) {
     const ctx = this.ctx;
     ctx.beginPath();
+    if (this.hex) { hexOutline(this, ctx, x0, y0, o); return; }
     if (!this.view.onBoard) { ctx.rect(x0 - o, y0 - o, this.bw + 2 * o, this.bh + 2 * o); return; }
     this.eachSquare((cx, cy) => {
       const on = (dx, dy) => {
@@ -1382,17 +1410,32 @@ export class MultiverseView {
     // Frame colour: whose move it is on that board (White light, Black dark).
     const fr = Math.max(0.12, Math.min(0.3, 4 * px1));
     ctx.fillStyle = b.dim != null && b.dim < 1 ? '#8d8d8d' : this.frameColor(b.c);
-    const masked = !!this.view.onBoard;
-    if (masked) this.eachSquare((col, r) => ctx.fillRect(x0 + col - fr, y0 + r - fr, 1 + 2 * fr, 1 + 2 * fr));
+    const masked = !!this.view.onBoard && !this.hex;
+    const hex = this.hex;
+    if (hex) { this.outlinePath(x0, y0, fr); ctx.fill(); }
+    else if (masked) this.eachSquare((col, r) => ctx.fillRect(x0 + col - fr, y0 + r - fr, 1 + 2 * fr, 1 + 2 * fr));
     else ctx.fillRect(x0 - fr, y0 - fr, bw + 2 * fr, bh + 2 * fr);
     ctx.strokeStyle = C.outline;
     ctx.lineWidth = px1;
     this.outlinePath(x0, y0, fr);
     ctx.stroke();
     ctx.fillStyle = this.muted ? muteColor(C.dark) : C.dark;
-    if (masked) this.eachSquare((col, r) => ctx.fillRect(x0 + col, y0 + r, 1, 1));
+    if (hex) {
+      // Gliński's three shades: dark, the light colour over it at half, and light. The cells are
+      // drawn a hair large so no seam shows between them.
+      const light = this.muted ? muteColor(C.light) : C.light;
+      for (const shade of [2, 1, 0]) {
+        ctx.fillStyle = shade === 2 ? ctx.fillStyle : light;
+        ctx.globalAlpha = shade === 1 ? 0.5 : 1;
+        if (shade < 2 && s < 2) continue;
+        ctx.beginPath();
+        this.eachSquare((col, r, x, y) => { if (shade === 2 || hexShade(x, y) === shade) hexPath(this, ctx, x0 + col, y0 + r, shade === 2 ? 0.01 : 0.005); });
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    } else if (masked) this.eachSquare((col, r) => ctx.fillRect(x0 + col, y0 + r, 1, 1));
     else ctx.fillRect(x0, y0, bw, bh);
-    if (s >= 2) {
+    if (s >= 2 && !hex) {
       ctx.fillStyle = this.muted ? muteColor(C.light) : C.light;
       for (let r = 0; r < bh; r++) {
         for (let col = 0; col < bw; col++) {
@@ -1407,9 +1450,12 @@ export class MultiverseView {
       ctx.fillStyle = C.bg;
       // One path (overlapping squares fill once): the board and its frame.
       const o = fr + px1;
-      ctx.beginPath();
-      if (masked) this.eachSquare((col, r) => ctx.rect(x0 + col - o, y0 + r - o, 1 + 2 * o, 1 + 2 * o));
-      else ctx.rect(x0 - o, y0 - o, bw + 2 * o, bh + 2 * o);
+      if (hex) this.outlinePath(x0, y0, o);
+      else {
+        ctx.beginPath();
+        if (masked) this.eachSquare((col, r) => ctx.rect(x0 + col - o, y0 + r - o, 1 + 2 * o, 1 + 2 * o));
+        else ctx.rect(x0 - o, y0 - o, bw + 2 * o, bh + 2 * o);
+      }
       ctx.fill();
     }
     ctx.globalAlpha = alpha;
@@ -1440,13 +1486,13 @@ export class MultiverseView {
     for (const [x, y] of o.squareMarks || []) {
       const [col, r] = this.cell(x, y);
       ctx.fillStyle = 'rgba(230, 180, 40, .32)';
-      ctx.fillRect(x0 + col, y0 + r, 1, 1);
+      this.fillCell(x0 + col, y0 + r);
     }
     for (const q of o.named || []) {
       if (q[0] !== b.l || q[1] !== b.v) continue;
       const [col, r] = this.cell(q[2], q[3]);
       ctx.fillStyle = 'rgba(70, 150, 255, .38)';
-      ctx.fillRect(x0 + col, y0 + r, 1, 1);
+      this.fillCell(x0 + col, y0 + r);
     }
     if (b.boom) {
       const [col, r] = this.cell(b.boom.x, b.boom.y);
@@ -1498,7 +1544,7 @@ export class MultiverseView {
     const { ctx } = this;
     ctx.save();
     ctx.beginPath();
-    for (const [cx, cy] of cells) ctx.rect(x0 + cx - 0.01, y0 + cy - 0.01, 1.02, 1.02);
+    for (const [cx, cy] of cells) this.cellPath(ctx, x0 + cx, y0 + cy, 0.01);
     ctx.clip();
     ctx.fillStyle = FOG_BASE;
     ctx.fillRect(x0 - 1, y0 - 1, this.bw + 2, this.bh + 2);
@@ -1568,7 +1614,7 @@ export class MultiverseView {
       // Classic colours are opaque square colours: faded with the board they are on.
       ctx.globalAlpha = (a ? a.alpha : 1) * (classic && tl && !tl.active ? C.inactive : 1);
       ctx.fillStyle = Array.isArray(color) ? sq(x, y, color[0], color[1]) : color;
-      ctx.fillRect(x0, y0, 1, 1);
+      this.fillCell(x0, y0);
       ctx.globalAlpha = 1;
     };
     // A board the action made, and the boards it was passed on to after it (Four players: the
@@ -1611,7 +1657,7 @@ export class MultiverseView {
       if (!m || !this.boards.has(`${m.l},${m.v}`)) continue;
       const [x0, y0] = this.squareRect(m.l, m.v, m.x, m.y);
       ctx.fillStyle = color;
-      ctx.fillRect(x0, y0, 1, 1);
+      this.fillCell(x0, y0);
     }
     if (this.pendingArrow && this.boards.has(`${this.pendingArrow.l},${this.pendingArrow.v}`)) {
       const m = this.pendingArrow;
@@ -1723,11 +1769,11 @@ export class MultiverseView {
         const [x0, y0] = [cx - 0.5, cy - 0.5];
         ctx.save();
         ctx.beginPath();
-        ctx.rect(x0, y0, 1, 1);
+        this.cellPath(ctx, x0, y0);
         ctx.clip();
         ctx.beginPath();
-        ctx.rect(x0, y0, 1, 1);
-        ctx.arc(cx, cy, 0.6, 0, Math.PI * 2, true);
+        this.cellPath(ctx, x0, y0);
+        ctx.arc(cx, cy, this.hex ? 0.52 : 0.6, 0, Math.PI * 2, true);
         ctx.fill('evenodd');
         ctx.restore();
       } else if (b.squares[t[3] * this.bw + t[2]]) {
