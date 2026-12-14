@@ -21,6 +21,16 @@ export function bindDialogDismiss() {
       if (dialog.open && dismiss && dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close('cancel');
     });
   }
+  // Enter in a dialog's text field presses its primary button (Save, OK...). Left to the browser,
+  // Enter presses the form's first button, which in most dialogs here is Cancel.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !(e.target instanceof HTMLInputElement)) return;
+    const form = e.target.closest('dialog[open] form');
+    const primary = form && [...form.querySelectorAll('button.primary')].find((b) => !b.disabled && b.offsetParent);
+    if (!primary) return;
+    e.preventDefault();
+    primary.click();
+  }, true);
 }
 
 export function el(tag, attrs = {}, ...children) {
