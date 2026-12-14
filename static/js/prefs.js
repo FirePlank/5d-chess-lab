@@ -13,9 +13,10 @@ const DEFAULTS = {
   // Drawn arrows and highlights stay through clicks, selections and moves (as infinitechess.org's
   // "Lingering annotations"); a click on empty space clears them. Off: any click clears them.
   lingeringMarks: false,
-  // The multiverse in perspective (as the 5D Chess app's): boards standing on a floor, moves
-  // through time arcing between them (board-persp.js). V or the board's 3D button.
-  perspective: false,
+  // The board's view: false (flat, from above), 'parallel' or 'history' (the 5D Chess app's 3D
+  // views: board-persp.js). V or the board's view button cycles them. (null, not false: setPref
+  // keeps a boolean default's values boolean.)
+  perspective: null,
 };
 
 const RANGE = { dragThreshold: [0, 24] };
@@ -56,7 +57,23 @@ export function setGameView(id, entry) {
   store('gameViews', all);
 }
 
-/** Switch the perspective view on or off (every board page: the V key and the board's 3D button). */
+/** The board views in the order V and the view button cycle them, and their names. */
+export const BOARD_VIEWS = [[false, 'Flat'], ['parallel', 'Parallel'], ['history', 'History']];
+
+/** The view shown now: [value, name]. */
+export function boardView() {
+  const p = prefs.perspective === true ? 'parallel' : prefs.perspective;
+  return BOARD_VIEWS.find(([v]) => v === p) || BOARD_VIEWS[0];
+}
+
+/** The next view: flat, Parallel (timelines one behind another), History (turns one behind another). */
 export function togglePerspective() {
-  setPref('perspective', !prefs.perspective);
+  const i = BOARD_VIEWS.indexOf(boardView());
+  setPref('perspective', BOARD_VIEWS[(i + 1) % BOARD_VIEWS.length][0]);
+}
+
+/** The view button's title: the view shown and the next. */
+export function boardViewTitle() {
+  const i = BOARD_VIEWS.indexOf(boardView());
+  return `View: ${BOARD_VIEWS[i][1]} · V for ${BOARD_VIEWS[(i + 1) % BOARD_VIEWS.length][1]}`;
 }

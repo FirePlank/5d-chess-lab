@@ -9,14 +9,32 @@
 // is small next to its distance), so everything a board shows (squares, highlights, pieces, move
 // dots, fog) is drawn once for both views. The floor and the arcs are projected point by point.
 
-const PHI = (48 * Math.PI) / 180; // the camera's angle above the floor
-const YAW = (-24 * Math.PI) / 180; // the camera turned to the side: timelines recede at an angle
-const LEAN = (36 * Math.PI) / 180; // how far a board leans back from upright
+/**
+ * The two views, as the 5D Chess app's: Parallel looks across the timelines, which stand one
+ * behind another (for moves between timelines: the boards of one turn are stacked); History turns
+ * the camera down the timelines, time coming towards you, so each board stands in front of the one
+ * before it (for travels back on one timeline). phi: the camera's angle above the floor; yaw: turned to the side; lean: how far a
+ * board leans back from upright (degrees).
+ */
+export const VIEWS = {
+  parallel: { phi: 46, yaw: -14, lean: 30 },
+  history: { phi: 40, yaw: -66, lean: 24 },
+};
 const FOV = 1.5; // the camera's distance, in view widths (smaller: stronger perspective)
 const BAND = 0.9; // half the width of a timeline's band on the floor
-const SIN_P = Math.sin(PHI), COS_P = Math.cos(PHI);
-const SIN_L = Math.sin(LEAN), COS_L = Math.cos(LEAN);
-const SIN_Y = Math.sin(YAW), COS_Y = Math.cos(YAW);
+const rad = (d) => (d * Math.PI) / 180;
+let SIN_P, COS_P, SIN_L, COS_L, SIN_Y, COS_Y, shown = null;
+
+/** Take the angles of `mv`'s view (every entry point calls this, through perspCamera). */
+function use(mv) {
+  const name = mv.perspMode in VIEWS ? mv.perspMode : 'parallel';
+  if (shown === name) return;
+  shown = name;
+  const g = VIEWS[name];
+  SIN_P = Math.sin(rad(g.phi)); COS_P = Math.cos(rad(g.phi));
+  SIN_L = Math.sin(rad(g.lean)); COS_L = Math.cos(rad(g.lean));
+  SIN_Y = Math.sin(rad(g.yaw)); COS_Y = Math.cos(rad(g.yaw));
+}
 
 /**
  * The camera this frame: it looks at the floor point (cam.x, 0, cam.y) from above, in front and a
@@ -24,6 +42,7 @@ const SIN_Y = Math.sin(YAW), COS_Y = Math.cos(YAW);
  * turned by the yaw; the camera then sits at (0, D sinφ, D cosφ).
  */
 export function perspCamera(mv) {
+  use(mv);
   const s = mv.cam.s;
   const D = (FOV * Math.max(mv.w, mv.h)) / s;
   return { f: s * D, tx: mv.cam.x, tz: mv.cam.y, cy: D * SIN_P, cz: D * COS_P, w: mv.w, h: mv.h };
@@ -40,14 +59,29 @@ export function project(cam, p) {
   return [cam.w / 2 + dx * k, cam.h / 2 - yc * k, k];
 }
 
-/** The 3D point of a world point on the board whose top is at world y `top` (rows rise up the board). */
+/**
+ * The 3D point of a world point on the board whose top is at world y `top`. A board stands at the
+ * middle of its flat rectangle's front edge, turned to face the camera (only where boards stand
+ * turns with the view, as in the 5D Chess app): its files run along the camera's right, its rows
+ * rise up it and lean back away from the camera.
+ */
 function onBoard(mv, wx, wy, top) {
-  const up = top + mv.bh - wy; // from the board's front (bottom) edge up
-  return [wx, up * COS_L, top + mv.bh - up * SIN_L];
+  const left = Math.floor((wx + 1e-6) / mv.px) * mv.px;
+  const cx = left + mv.bw / 2, foot = top + mv.bh;
+  const lx = wx - cx, up = foot - wy; // across the board from its middle; up it from its front edge
+  const back = up * SIN_L;
+  return [cx + lx * COS_Y + back * SIN_Y, up * COS_L, foot + lx * SIN_Y - back * COS_Y];
+}
+
+/** The floor point [x, z] `back` behind and `across` to the right of the middle of a board's front edge (l, x0: its row's top, its left). */
+function behind(mv, x0, top, across, back) {
+  const cx = x0 + mv.bw / 2, foot = top + mv.bh;
+  return [cx + across * COS_Y + back * SIN_Y, foot + across * SIN_Y - back * COS_Y];
 }
 
 /** The 3D point of any world point: on its row's board, or on the floor between rows. */
 export function point3(mv, wx, wy) {
+  use(mv);
   const row = Math.floor(wy / mv.py), top = row * mv.py;
   if (wy - top <= mv.bh) return onBoard(mv, wx, wy, top);
   return [wx, 0, wy];
@@ -91,7 +125,8 @@ function unturn(cam, x, z) {
  * The camera's move (world units) for a drag of (dx, dy) screen px at scale s: the floor follows
  * the pointer, receding (a vertical drag moves further) and turned with the camera.
  */
-export function panDelta(dx, dy, s) {
+export function panDelta(mv, dx, dy, s) {
+  use(mv);
   const x = -dx / s, z = (-dy / s) / SIN_P;
   return [x * COS_Y - z * SIN_Y, x * SIN_Y + z * COS_Y];
 }
@@ -138,14 +173,14 @@ function floorBand(ctx, cam, pts, hw, head) {
 }
 
 /** The floor's z under timeline l's boards (the middle of their footprint). */
-function lineZ(mv, l) { return mv.boardY(l) + mv.bh - (mv.bh * SIN_L) / 2; }
+function lineZ(mv, l) { return mv.boardY(l) + mv.bh - (COS_Y * mv.bh * SIN_L) / 2; }
 
 /** The floor: the present, the timelines and their branches, the boards' shadows. */
 function drawFloor(mv, cam, visible) {
   const { ctx, colors: C, view: v } = mv;
   const n = mv.n;
   const rows = v.timelines.map((tl) => mv.boardY(tl.l));
-  const zTop = Math.min(...rows) + mv.bh * (1 - SIN_L) - 0.8, zBottom = Math.max(...rows) + mv.bh + 0.8;
+  const zTop = Math.min(...rows) + mv.bh - COS_Y * mv.bh * SIN_L - 0.8, zBottom = Math.max(...rows) + mv.bh + 0.8;
   // The present: a band across the floor through the present's boards, in the mover's colour.
   if (!v.noPresent) {
     const x = mv.boardX(n * v.present + v.player);
@@ -178,9 +213,9 @@ function drawFloor(mv, cam, visible) {
   for (const [b, alpha, , phantom, off] of visible) {
     if (phantom) continue;
     const x0 = mv.boardX(b.v), y0 = off == null ? mv.boardTop(b.l, b.v) : mv.boardY(b.l) + off;
-    const front = y0 + mv.bh + 0.35, back = y0 + mv.bh - mv.bh * SIN_L - 0.9;
+    const half = mv.bw / 2, far = mv.bh * SIN_L + 0.9;
     ctx.globalAlpha = alpha;
-    floorPoly(ctx, cam, [[x0 + 0.5, back], [x0 + mv.bw + 0.9, back], [x0 + mv.bw + 0.9, front], [x0 + 0.5, front]]);
+    floorPoly(ctx, cam, [behind(mv, x0, y0, -half + 0.5, far), behind(mv, x0, y0, half + 0.9, far), behind(mv, x0, y0, half + 0.9, -0.35), behind(mv, x0, y0, -half + 0.5, -0.35)]);
   }
   ctx.globalAlpha = 1;
 }

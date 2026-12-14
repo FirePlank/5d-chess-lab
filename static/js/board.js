@@ -276,10 +276,17 @@ export class MultiverseView {
   redraw() { this.dirty = true; }
 
   /**
-   * The perspective view (board-persp.js), as the 5D Chess app's: a preference of the whole site
-   * (setPref('perspective')). Never in the board editor, nor on a board that sets `flatOnly`.
+   * The 3D views (board-persp.js), as the 5D Chess app's Parallel and History views: a preference
+   * of the whole site (setPref('perspective')). Never in the board editor, nor on a board that sets
+   * `flatOnly`.
    */
-  get perspOn() { return !!prefs.perspective && !this.editor && !this.flatOnly; }
+  get perspOn() { return !!this.perspMode; }
+  /** The 3D view shown: 'parallel', 'history' (board-persp.js's VIEWS) or null (flat). */
+  get perspMode() {
+    if (this.editor || this.flatOnly) return null;
+    const p = prefs.perspective;
+    return p === true ? 'parallel' : p === 'parallel' || p === 'history' ? p : null;
+  }
 
   /** Paler, less saturated squares: the board shows analysis, not the game (the stream). */
   setMuted(on) {
@@ -421,7 +428,7 @@ export class MultiverseView {
       for (let i = 0; i < 3; i++) {
         this.cam = t;
         const [sx, sy] = toScreenPersp(this, (x0 + x1) / 2, (y0 + y1) / 2);
-        const [mx, my] = panDelta(this.w / 2 - sx, this.h / 2 - sy, s);
+        const [mx, my] = panDelta(this, this.w / 2 - sx, this.h / 2 - sy, s);
         t.x += mx; t.y += my;
       }
       this.cam = keep;
@@ -804,7 +811,7 @@ export class MultiverseView {
         }
         if (down.moved) {
           // In perspective the floor recedes and is turned: the floor follows the pointer.
-          const [mx, my] = this.perspOn ? panDelta(dx, dy, this.cam.s) : [-dx / this.cam.s, -dy / this.cam.s];
+          const [mx, my] = this.perspOn ? panDelta(this, dx, dy, this.cam.s) : [-dx / this.cam.s, -dy / this.cam.s];
           this.cam = { ...this.cam, x: down.cam.x + mx, y: down.cam.y + my };
           this.redraw();
         }
@@ -1613,8 +1620,11 @@ export class MultiverseView {
       return;
     }
     const shown = (m, c = m.c) => this.seesMove(m.from, m.to, c);
-    for (const m of v.last || []) if (shown(m)) this.arrow(m.from, m.to, m.c, C.arMove, width);
-    for (const m of v.draft || []) if (shown(m, v.player)) this.arrow(m.from, m.to, v.player, C.arDraft, width);
+    // The 3D views: the moves as the 5D Chess app's broad white arrows (they read across boards).
+    const p3 = this.perspOn;
+    const mw = p3 ? 0.3 : width;
+    for (const m of v.last || []) if (shown(m)) this.arrow(m.from, m.to, m.c, p3 ? 'rgba(255, 255, 255, 0.72)' : C.arMove, mw);
+    for (const m of v.draft || []) if (shown(m, v.player)) this.arrow(m.from, m.to, v.player, p3 ? 'rgba(255, 255, 255, 0.95)' : C.arDraft, mw);
     // Engine lines: the best one on top, weaker ones fainter beneath it.
     for (const m of [...(o.pv || [])].reverse()) {
       if (!shown(m)) continue;
