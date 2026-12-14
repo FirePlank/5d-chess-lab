@@ -242,6 +242,7 @@ export const spell = {
   id: 'spell',
   check: 'none',
   stalemate: 'draw',
+  freeSpells: ['frost', 'rift'], // spells that act on no board (the board leaves them out of the last move)
   initVars: (n) => ({
     mana: Array(n).fill(MANA_START), cd: Array.from({ length: n }, () => ({})), cast: Array(n).fill(false),
     effects: [], mark: null,

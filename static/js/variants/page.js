@@ -539,7 +539,20 @@ class Table {
   }
 
   /** This game on the analysis board: step back to any turn and play on from there. */
-  analyse() {
+  async analyse() {
+    // Hand and Brain is standard 5D chess played another way: its games go to the standard
+    // analysis board (the engine there analyses them), as a 5D PGN.
+    if (this.v.meta.format === true) {
+      try {
+        const kr = await Rules.create();
+        let node = kr.call({ cmd: 'new', position: this.rec.start ? this.rec.start.text : 'Standard' }).node || 0;
+        const kairos = (r) => ({ from: [r[0], (r[1] >> 1) + 1, r[2], r[3]], to: [r[4], (r[5] >> 1) + 1, r[6], r[7]] });
+        for (const t of this.rec.turns) if (t.moves) node = kr.call({ cmd: 'play', node, moves: t.moves.map(kairos) }).node;
+        const r = kr.call({ cmd: 'export', node, headers: [] });
+        location.hash = '#/analysis?uci=' + encodeURIComponent(r.pgn);
+      } catch (e) { toast('This game could not be opened on the analysis board', { error: true }); console.warn(e); }
+      return;
+    }
     const turns = this.rec.turns.map((t) => (t.event ? { seat: t.seat, event: t.event } : { seat: t.seat, moves: t.moves }));
     // A resignation or a flag at the end is not a position: play on from the last move.
     while (turns.length && turns[turns.length - 1].event) turns.pop();
@@ -821,7 +834,8 @@ class Table {
     d.resign.classList.toggle('hidden', !playing || this.analysis);
     d.drawBtn.classList.toggle('hidden', !playing || this.analysis);
     d.claim.classList.toggle('hidden', !(playing && !this.analysis && R.canClaim(this.committed, this.seat)));
-    d.newGame.classList.toggle('hidden', !this.analysis && this.live && !this.over);
+    // Variants without an analysis board (Bughouse) have nowhere to open a game.
+    d.newGame.classList.toggle('hidden', (!this.analysis && this.live && !this.over) || (!this.analysis && !!this.v.meta.format && this.v.meta.format !== true));
     d.online.classList.toggle('hidden', !!this.online);
     d.tools.classList.toggle('hidden', !this.analysis);
     // The action bar.
@@ -898,7 +912,8 @@ class Table {
     if (this.rs.hooks && this.rs.hooks.marks) overlay.marks = this.rs.hooks.marks(st);
     d.curtain.classList.toggle('hidden', !(this.curtain && playing));
     if (this.curtain && playing) d.curtainText.textContent = `${names[this.seat]} to move. Pass the device, then show the boards.`;
-    this.board.setState(st);
+    // A turn being built shows the boards the eliminated seats after it will pass on (4 players).
+    this.board.setState(playing && this.draft.length ? R.withPasses(st) : st);
     this.board.setOverlay(overlay);
   }
 
