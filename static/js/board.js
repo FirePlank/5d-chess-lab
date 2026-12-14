@@ -418,18 +418,24 @@ export class MultiverseView {
   /** Move the camera so that a world rectangle fits (with margins). */
   frame(x0, y0, x1, y1, animate = true, maxScale = 80) {
     const padX = 48, padY = 56;
-    // In perspective the nearer boards grow as the camera comes closer: never as close as flat.
-    if (this.perspOn) maxScale = Math.min(maxScale, 17);
-    const s = Math.max(2, Math.min(maxScale, (this.w - 2 * padX) / Math.max(1, x1 - x0), (this.h - 2 * padY) / Math.max(1, y1 - y0)));
+    let s = Math.max(2, Math.min(maxScale, (this.w - 2 * padX) / Math.max(1, x1 - x0), (this.h - 2 * padY) / Math.max(1, y1 - y0)));
     const t = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, s };
     if (this.perspOn) {
-      // The camera looks at the floor, the boards rise from it and the rows are turned: move it
-      // until the rectangle's middle is in the middle of the view.
+      // The 3D views: the rectangle's boards as they stand on the screen (no perspective, so the
+      // screen size is proportional to the scale) fill the view, their middle in its middle.
       const keep = this.cam;
+      const pts = [];
+      for (const wx of [x0, x1]) for (const wy of [y0, y1]) pts.push([wx, wy]);
       for (let i = 0; i < 3; i++) {
         this.cam = t;
-        const [sx, sy] = toScreenPersp(this, (x0 + x1) / 2, (y0 + y1) / 2);
-        const [mx, my] = panDelta(this, this.w / 2 - sx, this.h / 2 - sy, s);
+        const sp = pts.map(([wx, wy]) => toScreenPersp(this, wx, wy));
+        // A board standing on the rectangle's far edge rises a board above it.
+        const xs = sp.map((p) => p[0]), ys = sp.map((p) => p[1]);
+        const rise = this.bh * t.s;
+        const spanX = Math.max(...xs) - Math.min(...xs) + 1, spanY = Math.max(...ys) - Math.min(...ys) + rise;
+        if (i === 0) t.s = s = Math.max(2, Math.min(maxScale, t.s * Math.min((this.w - 2 * padX) / spanX, (this.h - 2 * padY) / spanY)));
+        const [cx, cy] = [(Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys) - rise) / 2];
+        const [mx, my] = panDelta(this, this.w / 2 - cx, this.h / 2 - cy, t.s);
         t.x += mx; t.y += my;
       }
       this.cam = keep;
