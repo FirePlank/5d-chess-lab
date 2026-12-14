@@ -1207,14 +1207,19 @@ export class MultiverseView {
       // Branch connectors and timeline continuity, behind the boards.
       ctx.strokeStyle = C.branch;
       ctx.lineWidth = Math.max(0.06, 1.25 * px1);
+      // Four players: each branch in the colour of the seat that made its timeline (its dot).
+      const seatLines = this.n > 2 && v.seatColors;
+      const branchColor = (l) => (seatLines && (this.timelines.get(l) || {}).dot) || C.branch;
       ctx.beginPath();
       for (const [l, from, t, c] of v.branches || []) {
         const v1 = this.n * t + c;
         const x0 = this.boardX(v1 - 1) + this.bw, y0 = this.boardY(from) + this.bh / 2;
         const x1 = this.boardX(v1), y1 = this.boardY(l) + this.bh / 2;
+        if (seatLines) { ctx.stroke(); ctx.strokeStyle = branchColor(l); ctx.beginPath(); }
         ctx.moveTo(x0, y0);
         ctx.bezierCurveTo(x0 + GAP_X * 0.8, y0, x1 - GAP_X * 0.8, y1, x1, y1);
       }
+      if (seatLines) { ctx.stroke(); ctx.strokeStyle = C.branch; ctx.beginPath(); }
       for (const tl of v.timelines) {
         const y = this.boardY(tl.l) + this.bh / 2;
         if (y < vy0 - this.py || y > vy1 + this.py) continue;
