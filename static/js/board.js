@@ -6,7 +6,7 @@
 // vertical band. Flipping mirrors the rows and turns every board around.
 
 import { prefs } from './prefs.js';
-import { drawPerspective, toScreenPersp, toWorldPersp, arcArrow, boardMatrixAt, panDelta, VIEWS, FLAT, blendViews } from './board-persp.js';
+import { drawPerspective, toScreenPersp, toWorldPersp, arcArrow, boardMatrixAt, panDelta, faded, lying, VIEWS, FLAT, blendViews } from './board-persp.js';
 import { CLASSIC, setClassicDark, classicArrow, classicGap, checkBoards, drawClassicBackground, drawClassicBoard, drawClassicCoords, drawClassicLabels, sq, muteColor } from './board-classic.js';
 
 const PIECE_FILES = {
@@ -1041,13 +1041,6 @@ export class MultiverseView {
     const [vx0, vy0] = this.toWorld(0, 0);
     const [vx1, vy1] = this.toWorld(this.w, this.h);
     const vMin = Math.floor(vx0 / this.px) - 1, vMax = Math.ceil(vx1 / this.px) + 1;
-    const [lMin, lMax] = v.lines;
-    const [aMin, aMax] = v.active;
-    const presentV = this.presentV();
-    const presentSeat = ((presentV % this.n) + this.n) % this.n;
-    const firstV = Math.min(...v.timelines.map((t) => this.n * t.start[0] + t.start[1]));
-    const lastV = Math.max(...v.timelines.map((t) => this.n * t.end[0] + t.end[1]), presentV);
-    const px1 = 1 / s; // one screen pixel in world units
 
     // The boards drawn: on screen, sliding out, and the phantom boards of checks shown.
     const visible = [];
@@ -1066,6 +1059,59 @@ export class MultiverseView {
     for (const b of this.phantom) {
       if (b.v >= vMin && b.v <= vMax && shownLines.has(b.l)) visible.push([b, 0.35, null, true]);
     }
+    const tiles = this.drawFlatBackground(visible, [vx0, vy0, vx1, vy1], s);
+
+    // Boards, then square highlights, then pieces (so highlights sit under them, as on
+    // lichess), then move dots and arrows on top.
+    for (const [b, alpha, tl, phantom, off] of visible) {
+      if (this.classic) drawClassicBoard(this, b, alpha, s, tl, phantom, off);
+      else this.drawBoard(b, alpha, s, tl, phantom, off);
+    }
+    this.drawHighlights();
+    if (this.classic) for (const [b, alpha, , phantom, off] of visible) if (!phantom) drawClassicCoords(this, b, alpha, s, off);
+    if (this.overlay.lesson) this.drawLesson(s, false);
+    for (const [b, alpha, , , off] of visible) this.drawPieces(b, alpha, s, off);
+    for (const [b, alpha, , phantom, off] of visible) if (!phantom) this.drawBoardTop(b, alpha, off);
+    this.drawTargets();
+    this.drawArrows(s);
+    // A piece being dragged follows the pointer.
+    const dp = this.dragPiece;
+    const dpc = dp && this.pieceAt(dp.sq);
+    if (dpc) {
+      const [wx, wy] = this.toWorld(dp.x, dp.y);
+      drawPiece(ctx, dpc, wx - 0.55, wy - 0.55, 1.1, s * this.dpr);
+    }
+    if (this.overlay.lesson) this.drawLesson(s, true);
+    if (this.editor) this.editor.drawWorld(ctx, s);
+    if (tiles) drawClassicLabels(this, ctx, tiles);
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!this.classic) this.drawLabels(vMin, vMax, v.lines[0], v.lines[1]);
+    this.drawCheckBadges();
+    if (this.editor) this.editor.drawScreen(ctx);
+  }
+
+  /**
+   * The frame in perspective (board-persp.js): the floor, then each board standing on it with all
+   * that lies on it (drawn by the same code as the flat view, under the board's own transform),
+   * then the arrows over them and the labels.
+   */
+  /**
+   * Everything the flat view draws under the boards, in world units under the transform set:
+   * lanes, the present, branches and timeline lines (Classic: its tiles, arrows and shadows).
+   * `rect`: the world rectangle in view; `s`: pixels per world unit. Returns Classic's tiles
+   * (for its labels). The 3D views fade it in as their boards lie down, so a glide ends on it.
+   */
+  drawFlatBackground(visible, [vx0, vy0, vx1, vy1], s) {
+    const { ctx, colors: C, view: v } = this;
+    const vMin = Math.floor(vx0 / this.px) - 1, vMax = Math.ceil(vx1 / this.px) + 1;
+    const [lMin, lMax] = v.lines;
+    const [aMin, aMax] = v.active;
+    const presentV = this.presentV();
+    const presentSeat = ((presentV % this.n) + this.n) % this.n;
+    const firstV = Math.min(...v.timelines.map((t) => this.n * t.start[0] + t.start[1]));
+    const lastV = Math.max(...v.timelines.map((t) => this.n * t.end[0] + t.end[1]), presentV);
+    const px1 = 1 / s; // one screen pixel in world units
     let tiles = null;
     if (this.classic) {
       this.classicChecks = checkBoards(this, this.visibleChecks());
@@ -1179,42 +1225,9 @@ export class MultiverseView {
       ctx.stroke();
 
     }
-
-    // Boards, then square highlights, then pieces (so highlights sit under them, as on
-    // lichess), then move dots and arrows on top.
-    for (const [b, alpha, tl, phantom, off] of visible) {
-      if (this.classic) drawClassicBoard(this, b, alpha, s, tl, phantom, off);
-      else this.drawBoard(b, alpha, s, tl, phantom, off);
-    }
-    this.drawHighlights();
-    if (this.classic) for (const [b, alpha, , phantom, off] of visible) if (!phantom) drawClassicCoords(this, b, alpha, s, off);
-    if (this.overlay.lesson) this.drawLesson(s, false);
-    for (const [b, alpha, , , off] of visible) this.drawPieces(b, alpha, s, off);
-    for (const [b, alpha, , phantom, off] of visible) if (!phantom) this.drawBoardTop(b, alpha, off);
-    this.drawTargets();
-    this.drawArrows(s);
-    // A piece being dragged follows the pointer.
-    const dp = this.dragPiece;
-    const dpc = dp && this.pieceAt(dp.sq);
-    if (dpc) {
-      const [wx, wy] = this.toWorld(dp.x, dp.y);
-      drawPiece(ctx, dpc, wx - 0.55, wy - 0.55, 1.1, s * this.dpr);
-    }
-    if (this.overlay.lesson) this.drawLesson(s, true);
-    if (this.editor) this.editor.drawWorld(ctx, s);
-    if (tiles) drawClassicLabels(this, ctx, tiles);
-
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (!this.classic) this.drawLabels(vMin, vMax, lMin, lMax);
-    this.drawCheckBadges();
-    if (this.editor) this.editor.drawScreen(ctx);
+    return tiles;
   }
 
-  /**
-   * The frame in perspective (board-persp.js): the floor, then each board standing on it with all
-   * that lies on it (drawn by the same code as the flat view, under the board's own transform),
-   * then the arrows over them and the labels.
-   */
   drawPersp() {
     const { ctx, view: v } = this;
     const dpr = this.dpr || 1;
@@ -1238,6 +1251,9 @@ export class MultiverseView {
       if (!phantom) this.drawBoardTop(b, alpha, off);
       this.drawTargets();
       if (this.overlay.lesson) this.drawLesson(k, true);
+    }, (rect, s) => {
+      const tiles = this.drawFlatBackground(visible, rect, s);
+      if (tiles) drawClassicLabels(this, this.ctx, tiles);
     });
     this.drawArrows(this.cam.s);
     const dp = this.dragPiece;
@@ -1249,7 +1265,14 @@ export class MultiverseView {
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const [vMin] = this.toWorldFloor(0, this.h), [vMax] = this.toWorldFloor(this.w, this.h);
-    this.drawLabels(Math.floor(vMin / this.px) - 1, Math.ceil(vMax / this.px) + 1, v.lines[0], v.lines[1]);
+    // The 3D views' labels fade out as the boards lie down, and the flat view's fade in (Classic's
+    // with its floor).
+    const lie = lying(this), v0 = Math.floor(vMin / this.px) - 1, v1 = Math.ceil(vMax / this.px) + 1;
+    faded(this, 1 - lie, () => this.drawLabels(v0, v1, v.lines[0], v.lines[1]));
+    if (!this.classic && lie > 0) {
+      this.flatLabels = true;
+      try { faded(this, lie, () => this.drawLabels(v0, v1, v.lines[0], v.lines[1])); } finally { this.flatLabels = false; }
+    }
     this.drawCheckBadges();
   }
 
@@ -2004,7 +2027,7 @@ export class MultiverseView {
     ctx.fillRect(0, 0, this.w, 22);
     ctx.globalAlpha = 1;
     ctx.textAlign = 'left';
-    if (this.perspOn) { this.drawPerspLabels(size); return; }
+    if (this.perspOn && !this.flatLabels) { this.drawPerspLabels(size); return; }
     for (let l = lMin; l <= lMax; l++) {
       const [, sy] = this.toScreen(0, this.boardY(l) + this.bh / 2);
       if (sy < 26 || sy > this.h - 4) continue;

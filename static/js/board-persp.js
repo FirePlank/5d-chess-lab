@@ -23,7 +23,7 @@
  */
 export const VIEWS = {
   parallel: { phi: 38, yaw: -21, board: 0, lean: 38, fov: 60 },
-  history: { phi: 38, yaw: -63, board: -90, lean: 38, fov: 60 },
+  history: { phi: 38, yaw: -63, board: -76, lean: 38, fov: 60 },
 };
 /**
  * The flat view as the same camera: straight down, boards lying on the floor, so far away that
@@ -40,7 +40,7 @@ export function blendViews(a, b, p) {
 let FOV = 1.5;
 const BAND = 0.9; // half the width of a timeline's band on the floor
 const rad = (d) => (d * Math.PI) / 180;
-let SIN_P, COS_P, SIN_L, COS_L, SIN_Y, COS_Y, SIN_B, COS_B, shown = null;
+let SIN_P, COS_P, SIN_L, COS_L, SIN_Y, COS_Y, SIN_B, COS_B, LIE = 0, shown = null;
 
 /** Take the angles of `mv`'s view now (every entry point calls this, through perspCamera). */
 function use(mv) {
@@ -52,6 +52,10 @@ function use(mv) {
   SIN_L = Math.sin(rad(g.lean)); COS_L = Math.cos(rad(g.lean));
   SIN_Y = Math.sin(rad(g.yaw)); COS_Y = Math.cos(rad(g.yaw));
   SIN_B = Math.sin(rad(g.board)); COS_B = Math.cos(rad(g.board));
+  // How far a board has lain down from standing (0) to flat (1): a lying board covers its flat
+  // rectangle, as the flat view draws it, so that a glide to or from flat ends where flat begins.
+  const stand = VIEWS.parallel.lean;
+  LIE = Math.max(0, Math.min(1, (g.lean - stand) / (90 - stand)));
 }
 
 /**
@@ -96,7 +100,7 @@ function onBoard(mv, wx, wy, top) {
  * the view's board direction (x0, top: its flat rectangle's left and top), `back` away from the camera.
  */
 function behind(mv, x0, top, across, back) {
-  const cx = x0 + mv.bw / 2, cz = top + mv.bh / 2;
+  const cx = x0 + mv.bw / 2, cz = top + mv.bh / 2 + (LIE * mv.bh) / 2;
   // Files along the board direction; leaning straight away from the camera (so a board's sides
   // stay upright on the screen, as the app's).
   return [cx + across * COS_B + back * SIN_Y, cz + across * SIN_B - back * COS_Y];
@@ -196,7 +200,7 @@ function floorBand(ctx, cam, pts, hw, head) {
 }
 
 /** The floor's z under timeline l's boards (the middle of their footprint). */
-function lineZ(mv, l) { return mv.boardY(l) + mv.bh / 2 - (COS_B * mv.bh * SIN_L) / 2; }
+function lineZ(mv, l) { return mv.boardY(l) + mv.bh / 2 + (LIE * mv.bh) / 2 - (COS_B * mv.bh * SIN_L) / 2; }
 
 /** The floor: the present, the timelines and their branches, the boards' shadows. */
 function drawFloor(mv, cam, visible) {
@@ -254,12 +258,38 @@ function hexA(hex, a) {
  * phantom, offset], as draw() collects them); `drawOne(b, alpha, k, tl, phantom, off)` draws one
  * board and what lies on it, in world units, under the transform set for it.
  */
-export function drawPerspective(mv, visible, drawOne) {
+export function drawPerspective(mv, visible, drawOne, flatFloor = null) {
   const { ctx } = mv;
   const dpr = mv.dpr || 1;
   const cam = perspCamera(mv);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  drawFloor(mv, cam, visible);
+  if (LIE > 0 && flatFloor) {
+    // Boards lying down (a glide to or from flat): the flat view's floor fades in over the 3D
+    // one, drawn through the floor's projection (affine: no perspective), so that the last
+    // frame of the glide is the flat view's.
+    const o = project(cam, [0, 0, 0]), ex = project(cam, [1, 0, 0]), ez = project(cam, [0, 0, 1]);
+    const lie = LIE;
+    const under = layer(mv, 0, () => drawFloor(mv, cam, visible));
+    const flat = o && ex && ez && layer(mv, 1, () => {
+      const m = [ex[0] - o[0], ex[1] - o[1], ez[0] - o[0], ez[1] - o[1], o[0], o[1]];
+      const det = m[0] * m[3] - m[1] * m[2];
+      // The floor rectangle in view: the screen's corners on the floor.
+      const pts = [[0, 0], [mv.w, 0], [0, mv.h], [mv.w, mv.h]].map(([x, y]) => {
+        const dx = x - m[4], dy = y - m[5];
+        return [(m[3] * dx - m[2] * dy) / det, (-m[1] * dx + m[0] * dy) / det];
+      });
+      const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+      mv.ctx.setTransform(m[0] * dpr, m[1] * dpr, m[2] * dpr, m[3] * dpr, m[4] * dpr, m[5] * dpr);
+      flatFloor([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], Math.sqrt(Math.abs(det)));
+    });
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = flat ? 1 - lie : 1;
+    ctx.drawImage(under, 0, 0);
+    if (flat) { ctx.globalAlpha = lie; ctx.drawImage(flat, 0, 0); }
+    ctx.restore();
+    use(mv);
+  } else drawFloor(mv, cam, visible);
   // Boards from the back to the front, so nearer ones stand in front of farther ones.
   const order = visible.map((e) => {
     const [b, , , , off] = e;
@@ -291,6 +321,37 @@ export function drawPerspective(mv, visible, drawOne) {
   // Front to back, for picking.
   mv.perspBoards = drawn.reverse();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+/** How far the boards have lain down (0 standing, 1 flat): a glide to or from flat. */
+export function lying(mv) { use(mv); return LIE; }
+
+/** Draw `draw` at opacity `alpha` (through an offscreen layer, so its own alphas keep). */
+export function faded(mv, alpha, draw) {
+  if (alpha >= 1) { draw(); return; }
+  if (alpha <= 0) return;
+  const c = layer(mv, 2, draw), ctx = mv.ctx;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(c, 0, 0);
+  ctx.restore();
+}
+
+/** Draw into offscreen layer i (the canvas's size, cleared), with mv.ctx pointed at it; returns it. */
+function layer(mv, i, draw) {
+  const main = mv.ctx, W = main.canvas.width, H = main.canvas.height;
+  mv.layers = mv.layers || [];
+  let c = mv.layers[i];
+  if (!c) c = mv.layers[i] = document.createElement('canvas');
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  const lc = c.getContext('2d');
+  lc.setTransform(1, 0, 0, 1, 0, 0);
+  lc.clearRect(0, 0, W, H);
+  lc.setTransform(main.getTransform());
+  mv.ctx = lc;
+  try { draw(); } finally { mv.ctx = main; }
+  return c;
 }
 
 /** The transform of the board at world point (wx, wy), as drawn this frame, or null. */
