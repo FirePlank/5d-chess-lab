@@ -39,7 +39,8 @@ const OVER_POLLS = 10;
 /** The quick messages (lichess's), all a guest's public game allows. */
 export const CHAT_PRESETS = ['Hello', 'Good luck', 'Have fun!', 'You too!', 'Good game', 'Well played', 'Thank you', "I've got to go", 'Bye!'];
 const QUIET_NOTICES = new Set(['disconnect-voluntary', 'disconnect-involuntary', 'reconnected']);
-const NOTICES = {
+/** The chat's notices, in words: [the player's own, the opponent's] (the variant games' chat too). */
+export const NOTICES = {
   'draw-offered': ['You offered a draw.', 'Opponent offered a draw.'],
   'draw-declined': ['Draw offer declined.', 'Draw offer declined.'],
   'draw-accepted': ['Draw offer accepted.', 'Draw offer accepted.'],

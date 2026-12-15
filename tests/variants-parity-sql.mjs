@@ -87,6 +87,10 @@ assert.equal(g.status, 'over');
 assert.deepEqual(g.result, agreed);
 assert.equal(g.draw_offer, null);
 assert.deepEqual(g.turns.at(-1).event, 'draw');
+// The chat's notices (20261215190000_variant_notices.sql), each player's own marked as theirs.
+const notices = async (who, gid) => (await as(who, 'variant_chat', { p_id: gid, p_since: 0 })).filter((c) => c.notice).map((c) => `${c.notice}${c.mine ? '*' : ''}`);
+assert.deepEqual(await notices(0, id), ['draw-offered*', 'draw-offered', 'draw-declined*', 'draw-offered', 'draw-accepted*']);
+assert.deepEqual(await notices(1, id), ['draw-offered', 'draw-offered*', 'draw-declined', 'draw-offered*', 'draw-accepted']);
 
 // ---- rematch: the handshake, then the seats swapped and the same settings
 await fails(as(2, 'variant_rematch', { p_tab: tabs[2], p_id: id }), /not playing/);
@@ -105,6 +109,7 @@ assert.deepEqual(r2.clocks.map(Number), [300000, 300000]);
 assert.equal(r2.ply, 0);
 assert.equal(r2.to_move, 0);
 assert.deepEqual((await as(0, 'variant_rematch', { p_tab: tabs[0], p_id: id })).id, rm.id, 'the rematch, once started');
+assert.deepEqual((await notices(1, id)).slice(-2), ['rematch-offered', 'rematch-accepted*']);
 
 // ---- abort: before both sides have moved
 id = rm.id;
@@ -254,6 +259,22 @@ await noFlood();
 const ch2 = (await create(0)).id;
 await as(0, 'variant_challenge', { p_id: ch2, p_to: users[1] });
 assert.equal((await join(1, ch2)).status, 'playing', 'they take the seat');
+
+// ---- a rematch offer is withdrawn when its player leaves the game's page (as standard's postgame-left)
+{
+  await noFlood();
+  const { id: w } = await create(0);
+  await join(1, w);
+  await ping(0, w);
+  await ping(1, w);
+  await as(0, 'variant_abort', { p_id: w });
+  assert.equal((await game(w)).status, 'over');
+  assert.deepEqual(await as(0, 'variant_rematch', { p_tab: tabs[0], p_id: w }), { waiting: true });
+  await call('leave', { p_token: T[0], p_tab: tabs[0] });
+  assert.deepEqual((await game(w)).rematch, [false, false], 'the offer goes with its player');
+  assert.deepEqual(await as(1, 'variant_rematch', { p_tab: tabs[1], p_id: w }), { waiting: true }, 'asking then is a new offer, not a game');
+  assert.equal((await game(w)).rematch_id, null);
+}
 
 console.log('variants-parity-sql: draw offers, abort, rematch, leaving and claims, Kairos games and challenges to a player passed');
 await db.close();

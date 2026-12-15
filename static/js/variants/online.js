@@ -9,7 +9,7 @@ import { loadVariant } from './registry.js';
 import { sounds } from '../sound.js';
 import { el, svg, store, confirmDialog } from '../util.js';
 import { account, profileHref } from '../account.js';
-import { CHAT_PRESETS } from '../online.js'; // the standard game's chat: the same quick messages
+import { CHAT_PRESETS, NOTICES } from '../online.js'; // the standard game's chat: the same quick messages and notices
 import { edge, rpc, query, live, sb, pid, tab, serverNow, syncClock, report, setPresence, onConnection } from '../net.js';
 import { gameView, setGameView } from '../prefs.js';
 import { tcLabel, tcText, speed } from '../tc.js';
@@ -704,6 +704,8 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot }) {
       if (!on) return;
       const roles = this.v.meta.roles || this.v.meta.room || this.rs.seats;
       const lines = this.chatLines.filter((c) => (room === 'team' ? c.room.startsWith('team') : c.room === room)).map((c) => {
+        // A notice (draw and rematch offers), in the standard chat's words.
+        if (c.notice) { const words = NOTICES[c.notice]; return el('div', { class: 'chat-notice', text: words ? words[c.mine ? 0 : 1] : c.notice }); }
         const who = c.mine ? 'You' : c.seat != null ? this.seatLabel(c.seat) : c.name || 'Someone';
         const dot = c.seat != null && roles[c.seat] ? el('i', { class: 'vr-dot', style: `background:${roles[c.seat].color}` }) : null;
         const name = c.user_id && !c.mine ? el('a', { class: 'chat-name', href: profileHref(c.user_id), text: who }) : el('b', { text: who });

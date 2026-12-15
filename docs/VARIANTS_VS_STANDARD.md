@@ -58,5 +58,5 @@ run on the online table, so O items apply to K too.
 ## Found later
 - [x] Two-player games greyed the loser's pieces and struck out their name ("out"): now only with four players.
 - [x] Variant checkmates drew no check lines: every mating check is drawn now, as on the standard board.
-- [ ] No chat notices for draw and rematch offers ("You offered a draw.", "Opponent offered a rematch."): the variant chat has no notice lines. O.
-- [ ] After a game the server does not withdraw a rematch offer when its player leaves (standard does); the page only disables Rematch while the opponent's page is gone. O.
+- [x] Chat notices for draw and rematch offers ("You offered a draw.", "Opponent offered a rematch."), in the standard chat's words. O.
+- [x] A rematch offer is withdrawn when its player leaves the finished game's page, as standard's. O.
