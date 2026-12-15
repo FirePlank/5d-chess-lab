@@ -1017,6 +1017,10 @@ export function passChecks(st, seat = toMove(st), { phantoms = null } = {}) {
   // `phantoms`: the checks as they are, and the passed boards they start or end on pushed there
   // as [l, v, board] (the standard board draws them faded: its phantom boards).
   if (phantoms) {
+    // Four players check on the board each opponent moves next, which may be past even the
+    // passed boards: those points move to the line's last board drawn (a copy of it).
+    const drawn = (p) => (boardAt(st, p[0], p[1]) || boardAt(s1, p[0], p[1]) || !s1.lines.get(p[0]) ? p : [p[0], Math.min(p[1], lineEnd(s1.lines.get(p[0]))), p[2], p[3]]);
+    for (let i = 0; i < all.length; i++) all[i] = { ...all[i], from: drawn(all[i].from), to: drawn(all[i].to) };
     const seen = new Set(phantoms.map(([l, v]) => `${l},${v}`));
     for (const c of all) {
       for (const p of [c.from, c.to]) {
