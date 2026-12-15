@@ -704,6 +704,9 @@ export function killRoyal(st, seat, by, how = 'royal', l = null) {
 
 /** From when eliminated seats pass every board where they are to move, not only the present's (rulesAt, skipDead). */
 export const DEAD_PASS_FROM = '2026-12-14T20:30:00Z';
+/** 4 players: from then on a piece attacking two kings at once (a fork) counts both for the
+ * multi-check points; before, each piece counted only the first king it reached. */
+export const FORK_CHECKS_FROM = '2026-12-15T13:30:00Z';
 
 /** From when a royal lost on an inactive timeline counts at once (rulesAt, killRoyal). */
 export const ROYALS_COUNT_FROM = '2026-12-14T18:00:00Z';
@@ -1422,11 +1425,33 @@ export function exiled(st, seat) {
   return any;
 }
 
+/** The seats whose living royals `a`'s pieces attack from every latest board (whoever's turn). */
+function kingsAttacked(st, a) {
+  const hit = new Set();
+  if (!st.alive[a]) return hit;
+  const targets = royalTargets(st, () => true, (q) => st.alive[q.s] && q.s !== a);
+  if (!targets.length) return hit;
+  const w = st.rs.width;
+  for (const line of st.lines.values()) {
+    const e = lineEnd(line);
+    const b = line.boards[line.boards.length - 1];
+    for (let i = 0; i < b.sq.length; i++) {
+      const pc = b.sq[i];
+      if (!pc || pc.s !== a) continue;
+      const x = i % w, y = (i - x) / w;
+      for (const t of targets) if (!hit.has(t.pc.s) && reaches(st, line.l, e, x, y, pc, t)) hit.add(t.pc.s);
+    }
+  }
+  return hit;
+}
+
 /** Submit `seat`'s turn: points for attacking several kings, then the next turn begins. */
 export function submitTurn(st, seat, opts = {}) {
   const s1 = cloneState(st);
   if (!s1.over && s1.scoring) {
-    const hit = new Set(projectedAttacks(s1, seat, (pc) => pc.s !== seat).map((m) => m.cap.s));
+    const hit = s1.rs.forkChecksOne
+      ? new Set(projectedAttacks(s1, seat, (pc) => pc.s !== seat).map((m) => m.cap.s))
+      : kingsAttacked(s1, seat);
     if (MULTI_CHECK[hit.size]) {
       s1.points[seat] += MULTI_CHECK[hit.size];
       s1.events.push({ type: 'multicheck', seat, n: hit.size });
@@ -1468,6 +1493,7 @@ export function rulesAt(rs, created) {
   let out = rs;
   // 4 players: games created before eliminated seats passed every board passed only the present's.
   if (created < Date.parse(DEAD_PASS_FROM)) out = { ...out, deadPassPresent: true };
+  if (created < Date.parse(FORK_CHECKS_FROM)) out = { ...out, forkChecksOne: true };
   // Games created before kings taken on inactive timelines counted at once: they waited (sleepLoss).
   if (created < Date.parse(ROYALS_COUNT_FROM)) out = { ...out, royalsSleep: true };
   if (rs.check === 'all' && rs.checkAllFrom && created < Date.parse(rs.checkAllFrom)) out = { ...out, check: 'next' };
