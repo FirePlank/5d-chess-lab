@@ -156,15 +156,18 @@ function comparePosition(st, judged, node, ctx) {
   if (process.env.DEBUG && performance.now() - tq > 500) console.log('slow findLegalTurn', ctx, (performance.now() - tq) | 0, 'ms', Array.isArray(turn) ? 'found' : turn, 'must', R.playable(st, seat).must.length, 'check', check);
   if (turn === 'unknown' || view.status === 'unknown') stats.unknownStatus++;
   else {
-    const core = turn ? 'playing' : check ? 'checkmate' : 'stalemate';
+    // A stalemate the exiled-kings rule decides: Kairos names the side that loses.
+    const exile = !turn && !check && judged.over && judged.over.reason === 'exiled' ? `exiled-${judged.over.winners[0] === 1 ? 'white' : 'black'}` : null;
+    const core = turn ? 'playing' : check ? 'checkmate' : exile || 'stalemate';
     if (core !== view.status) {
       diff('status', { ...ctx, core, kairos: view.status });
       if (core !== 'playing' && view.status === 'playing') console.log('  Kairos action:', JSON.stringify(kairosAction(st, seat, node, view.position, 300)));
     }
     if (core === 'checkmate') stats.mates++;
     if (core === 'stalemate') stats.stalemates++;
+    if (exile) stats.exiled = (stats.exiled || 0) + 1;
     const out = judged.events.find((e) => e.type === 'out');
-    const verdict = out ? out.how : judged.over ? 'over' : 'playing';
+    const verdict = out ? out.how : exile || (judged.over ? (judged.over.reason === 'stalemate' ? 'stalemate' : 'over') : 'playing');
     if (verdict !== core) diff('core verdict', { ...ctx, findLegalTurn: core, beginTurn: verdict });
   }
   // Kairos's own choice of action (time travel and branches as an engine plays them).

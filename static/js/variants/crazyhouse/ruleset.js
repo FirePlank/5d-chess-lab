@@ -97,6 +97,10 @@ const hooks = {
 export const crazyhouse = {
   ...classic,
   id: 'crazyhouse',
+  // The standard game's exiled-kings rule (a stalemated side whose royals are all on inactive
+  // timelines loses); games created before exiledFrom draw every stalemate (core's rulesAt).
+  stalemate: 'exiled',
+  exiledFrom: '2026-12-15T11:10:00Z',
   activeHands: true,
   activeHandsFrom: '2026-12-14T08:10:00Z',
   initVars: (n) => ({ hands: Array.from({ length: n }, emptyHand) }),
@@ -120,5 +124,6 @@ export const meta = {
     'Each capture that counts adds exactly one piece. A new timeline copies its board, pieces and all, but copying is not capturing, so it adds nothing.',
     'The same piece may exist on several timelines after a branch. Each copy is a separate piece: capture it on two timelines and you get two.',
     'Drops go on your latest boards only, never into the past.',
+    'Stalemate is a draw, unless the exiled-kings rule decides it (the side whose kings are all on inactive timelines loses).',
   ],
 };

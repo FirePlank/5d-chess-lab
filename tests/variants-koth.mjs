@@ -48,7 +48,7 @@ assert.equal(meta.players, 2);
 assert.ok(meta.rules.some((r) => /hold the hill for a round/i.test(r)));
 assert.deepEqual(HILL.map(([x, y]) => koth.files[x] + (y + 1)).sort(), ['d4', 'd5', 'e4', 'e5']);
 assert.equal(koth.check, 'next');
-assert.equal(koth.stalemate, 'draw');
+assert.equal(koth.stalemate, 'exiled');
 
 // --- reaching the hill does not win at once; holding it through the opponent's turn wins
 {

@@ -26,7 +26,9 @@ export const classic = {
   enPassant: true,
   pawnTimelineDouble: true,
   check: 'next',
-  stalemate: 'draw',
+  // The tournament rule, as Kairos and the site's normal games have it: at a stalemate, the side
+  // whose kings are all on inactive timelines loses. (A variant built on this sets its own.)
+  stalemate: 'exiled',
   teams: null,
   scoring: false,
 };
