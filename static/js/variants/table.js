@@ -720,7 +720,8 @@ export class Table {
   resetAnalysis({ start = this.rec.start, mode = this.rec.mode } = {}) {
     const go = () => {
       this.stop();
-      this.page.keepAnalysis(this.v.id, analysisRecord(this.v, { start, mode }));
+      const rec = analysisRecord(this.v, { start, mode });
+      this.page.keepAnalysis(this.v.id, rec);
       if (this.host) this.page.hostAnalysis(this.v.id, this.host);
       else this.page.mount(this.v, rec, { live: true });
     };
