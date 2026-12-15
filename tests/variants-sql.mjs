@@ -126,7 +126,9 @@ g = await game(id);
 assert.equal(g.to_move, 1);
 assert.equal(+g.turn_started_at, +before, "the clock of the seat to move isn't restarted");
 assert.deepEqual(g.turns.at(-1), { seat: 3, event: 'resign', clk: 60000 });
-await fails(apply(2, id, 6, { seat: 2, event: 'draw' }, 1), /bad event/);
+await fails(apply(2, id, 6, { seat: 2, event: 'dance' }, 1), /bad event/);
+// A draw is agreed only between two players, the other one's offer standing (variant_parity.sql).
+assert.equal((await apply(2, id, 6, { seat: 2, event: 'draw' }, 1)).error, 'illegal');
 
 // ---- flags fall on their own (the sweep), as the edge function worked out
 await age(id, 63); // past the clock and the grace of the lag quota (2 s)
@@ -193,7 +195,8 @@ const grants = await q(`select p.proname, has_function_privilege('anon', p.oid, 
 const anon = Object.fromEntries(grants.map((x) => [x.proname, x.anon]));
 assert.deepEqual(anon, { variant_create: false, variant_create_kairos: false, variant_get: false, variant_apply: false, variant_join: true, variant_leave: true, variant_rooms: true, variant_check: true,
   variant_hb_engine: true, variant_hb_swap: true, variant_hb_start: true, variant_hb_step: false,
-  variant_chat: true, variant_say: true, variant_chat_report: true });
+  variant_chat: true, variant_say: true, variant_chat_report: true,
+  variant_offer_draw: true, variant_decline_draw: true, variant_abort: true, variant_claim: true, variant_rematch: true, variant_challenge: true });
 assert.equal((await one(`select has_table_privilege('anon', 'private.variant_turns', 'select') as x`)).x, false);
 rooms = await call('variant_rooms', {});
 assert.ok(!rooms.some((x) => x.id === h || x.id === a), 'finished games are not in the lobby');

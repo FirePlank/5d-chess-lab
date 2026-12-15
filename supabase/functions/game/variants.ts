@@ -9,6 +9,7 @@
 //   (kairos: {level}: a game against Kairos, playing at once, Kairos in the other seat; its
 //   creator's page runs the engine and sends Kairos's turns as {seat: Kairos's seat, moves})
 // POST {action: 'variant_turn', token, tab, id, ply, turn: {seat, moves} | {seat, event}, think_ms}
+//   (event: 'resign', 'claim', or 'draw': accepting the other player's draw offer, which must stand)
 // POST {action: 'variant_view', token, tab, id}   (hidden information: this player's view)
 // POST {action: 'variant_team', token, tab, id}   (teams: the team's private channel, for marks)
 // POST {action: 'variant_hb_step', token, tab, id, ply, n, step}   (Hand and Brain: one step of a turn,
@@ -141,7 +142,7 @@ export function turnShape(t: unknown, seat: number): Json | null {
   if (!t || typeof t !== 'object' || Array.isArray(t)) return null;
   const x = t as Json;
   if (x.seat !== seat) return null;
-  if (x.event != null) return x.event === 'resign' || x.event === 'claim' ? { seat, event: x.event } : null;
+  if (x.event != null) return x.event === 'resign' || x.event === 'claim' || x.event === 'draw' ? { seat, event: x.event } : null;
   if (!Array.isArray(x.moves) || x.moves.length < 1 || x.moves.length > 64) return null;
   for (const m of x.moves) {
     // A move (8 numbers), a placement (4), a drop (4 numbers and the piece: 'p', 'n'...), or a
@@ -220,6 +221,10 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
       const t = turnShape(body.turn, seat);
       if (!t) return { error: 'illegal', message: 'That turn cannot be read.' };
       if (!t.event && seat !== g.to_move) return { error: 'resync' };
+      // A draw is agreed only in a game of two people, the other player's offer standing.
+      if (t.event === 'draw' && !(g.seats === 2 && !g.match && !g.boards && !g.engines && g.draw_offer === 1 - seat)) {
+        return { error: 'illegal', message: 'There is no draw offer to accept.' };
+      }
       // Bughouse: this board's record with the other board's (what it sent), no cache.
       const other = g.match ? await db.rpc('variant_get', { p_id: g.partner }) : null;
       const st = other ? replayBoard(rulesetOf(g), g.turns, other.turns).at(-1) : positionOf(g);
