@@ -11,6 +11,7 @@
 // the turn. A seat of Kairos is played on its teammate's page: the engine searches the rest of the
 // turn with the moves already played kept and, as the hand, with its next move restricted to the
 // named board and kind (the engine's restricted root, `draft` and `require`).
+import { textOpts } from './notation.js';
 import * as R from './core/rules.js';
 import * as H from './handbrain/ruleset.js';
 import { Rules } from '../kairos.js';
@@ -102,7 +103,7 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
           const m = R.findMove(s, side, rec.slice(0, 4), rec.slice(4, 8));
           if (!m) break;
           const s1 = R.applyMove(s, m);
-          this.draft.push({ st: s1, step: m, text: R.moveText(s, m) });
+          this.draft.push({ st: s1, step: m, text: R.moveText(s, m, textOpts(s)) });
           s = s1;
         }
       }
@@ -540,7 +541,7 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
       if (this.viewAt != null) text = 'Looking back. Click the board or press End for the game.';
       else if (this.actsNow && ph === 'hand' && this.pendingMove) {
         let mt = '';
-        try { mt = R.moveText(this.hbState, this.pendingMove); } catch { /* no text */ }
+        try { mt = R.moveText(this.hbState, this.pendingMove, textOpts(this.hbState)); } catch { /* no text */ }
         text = `Play ${mt || 'this move'}?`;
         actions.push(el('button', { class: 'btn sm primary', type: 'button', text: 'Confirm', title: 'Enter', onclick: () => this.confirmMove() }),
           el('button', { class: 'btn sm', type: 'button', text: 'Cancel', title: 'Escape', onclick: () => this.clear() }));

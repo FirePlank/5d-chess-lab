@@ -5,6 +5,7 @@
 // The engine's turn comes back as step records and is played with the variant core (findMove,
 // place), so the core keeps the rules (variants/engine.js).
 
+import { textOpts } from './notation.js';
 import * as R from './core/rules.js';
 import { enginePlays, engineState } from './engine.js';
 import { $, el, toast, store, fmtScore, fmtNodes } from '../util.js';
@@ -150,7 +151,8 @@ export class TableEngine {
 
   /** The position analysed: the one shown (stepping back), or the last. */
   shownPos() { const t = this.t; return t.viewAt != null ? t.positions[t.viewAt] : t.committed; }
-  posKey() { const t = this.t; return t.viewAt != null ? `v${t.viewAt}|${t.positions.length}` : `c${t.positions.length}`; }
+  // In analysis the node (a sibling variation at the same ply is another position).
+  posKey() { const t = this.t; return t.analysis && t.tree ? `n${t.node}` : t.viewAt != null ? `v${t.viewAt}|${t.positions.length}` : `c${t.positions.length}`; }
   targetDepth() { return this.deeperKey === this.posKey() ? MAX_DEPTH : this.depth; }
 
   restart() { this.key = null; this.analyse(); }
@@ -243,7 +245,7 @@ export class TableEngine {
           } catch { after = null; }
           if (!after) return;
           const num = R.turnOf(s, R.presentV(s));
-          const span = el('span', { class: 'line-move' }, (i === 0 || seat === 0) ? el('span', { class: 'num', text: seat === 1 ? `${num}…` : `${num}.` }) : null, R.turnText(s, { seat, moves: turn }, after));
+          const span = el('span', { class: 'line-move' }, (i === 0 || seat === 0) ? el('span', { class: 'num', text: seat === 1 ? `${num}…` : `${num}.` }) : null, R.turnText(s, { seat, moves: turn }, after, textOpts(s)));
           span.addEventListener('pointerdown', (e) => { e.preventDefault(); this.playLine(line.pv, i + 1); });
           moves.append(span);
           s = after;
@@ -311,7 +313,7 @@ function turnSteps(st, seat, turn) {
       if (!step) return null;
       const s1 = step.place ? R.place(s, x) : R.applyMove(s, step);
       if (!s1) return null;
-      out.push({ st: s1, step, text: step.place ? `@${R.squareName(s1, x[2], x[3])}` : R.moveText(s, step) });
+      out.push({ st: s1, step, text: step.place ? `@${R.squareName(s1, x[2], x[3])}` : R.moveText(s, step, textOpts(s)) });
       s = s1;
       if (s.over) return out;
     }

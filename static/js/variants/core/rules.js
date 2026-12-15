@@ -1071,6 +1071,19 @@ export function submitStatus(st, seat) {
   return { ok: true };
 }
 
+/**
+ * Every check a turn being built leaves `seat` in (the standard board draws them all): once its
+ * boards are all played, the royal captures the next players would have; before, those it would
+ * face if it stopped here.
+ */
+export function draftChecks(st, seat) {
+  if (st.over || st.rs.check === 'none' || st.pending.length) return [];
+  if (toMove(st) === seat) return passChecks(st, seat);
+  const all = [];
+  nextCaptures(st, seat, all);
+  return all;
+}
+
 /** The first living seat after `seat` in turn order. */
 export function nextAlive(st, seat) {
   const n = seatCount(st);

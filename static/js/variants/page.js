@@ -12,6 +12,7 @@ import { variantPreview } from './previews.js';
 import { Table, showRules, resultText, seatRot, CURRENT, RULES_SEEN } from './table.js';
 import { startsFor, defaultStart, rulesetOf, analysisRecord, analysisFrom, readRecord } from './record-io.js';
 import { $, el, toast, store, fmtClock, svg } from '../util.js';
+import { bindCameraKeys } from '../camera-keys.js';
 
 const FILTER = 'variantFilter';
 
@@ -27,6 +28,18 @@ export class VariantsPage {
     this.keys = (e) => this.key(e);
     // Online play (rooms, the lobby, games against other players): online.js.
     this.onlinePlay = new OnlineVariants(this, { Table, toast, resultText, fmtClock, seatRot });
+    // As the standard boards: WASD moves the camera, Ctrl+C copies the position shown.
+    const shown = () => !!(this.game && this.game.board) && (app.route === 'variants' || (app.route === 'analysis' && !!app.pages.analysis.rulesId));
+    const page = this;
+    bindCameraKeys({ get cam() { return page.game.board.cam; }, moveTo: (...a) => page.game.board.moveTo(...a) }, shown);
+    document.addEventListener('copy', (e) => {
+      if (!shown() || e.target.closest?.('input, textarea, [contenteditable]') || String(getSelection()).length || !this.game.positionText) return;
+      try {
+        e.clipboardData.setData('text/plain', this.game.positionText());
+        e.preventDefault();
+        toast('Copied the position (5DUCI)');
+      } catch (err) { toast(err.message, { error: true }); }
+    });
   }
 
   async activate(params) {
@@ -235,7 +248,10 @@ export class VariantsPage {
     let linked = null;
     if (record) try { linked = (await readRecord(record, id)).rec; } catch (e) { toast(e.message, { error: true }); }
     const kept = !fresh && this.analysisBoard && this.analysisBoard.id === id ? this.analysisBoard.rec : null;
-    let rec = linked || (saved && saved.rules === id && saved.record ? analysisFrom(v, saved.record, saved.id) : kept);
+    let rec = linked || (saved && saved.rules === id && saved.record
+      // Its name on the game card, and the board turned to the side its owner played.
+      ? { ...analysisFrom(v, saved.record, saved.id), name: saved.name || null, viewSeat: saved.human === 'black' ? 1 : saved.human === 'white' ? 0 : null }
+      : kept);
     // A new board (or an empty one left from before Turn Zero was the default) starts at Turn Zero.
     if (!rec || (!rec.turns.length && !rec.start && !(rec.tree && rec.tree.length > 1))) rec = analysisRecord(v, { start: await defaultStart(v) });
     // The analysis board plays by today's rules: a board left from before a rule changed moves
