@@ -163,7 +163,14 @@ function comparePosition(st, judged, node, ctx) {
       diff('status', { ...ctx, core, kairos: view.status });
       if (core !== 'playing' && view.status === 'playing') console.log('  Kairos action:', JSON.stringify(kairosAction(st, seat, node, view.position, 300)));
     }
-    if (core === 'checkmate') stats.mates++;
+    if (core === 'checkmate') {
+      stats.mates++;
+      // The checks drawn at the mate (the board shows them all, as the standard one): Kairos's.
+      const key = (c) => `${c.from[0]},${tOf(c.from[1])},${col(c.from[1])},${c.from[2]},${c.from[3]}>${c.to[0]},${tOf(c.to[1])},${col(c.to[1])},${c.to[2]},${c.to[3]}`;
+      const mc = judged.over && judged.over.reason === 'checkmate' ? R.mateChecks(judged).map(key).sort() : [];
+      if (process.env.TRACE_MATE) console.log('MATE', JSON.stringify(mc), JSON.stringify(view.checks));
+      if (mc.length !== view.checks.length) diff('mate checks', { ...ctx, core: mc, kairos: view.checks });
+    }
     if (core === 'stalemate') stats.stalemates++;
     if (exile) stats.exiled = (stats.exiled || 0) + 1;
     const out = judged.events.find((e) => e.type === 'out');

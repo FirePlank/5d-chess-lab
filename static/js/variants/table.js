@@ -1153,6 +1153,9 @@ export class Table {
       // The turn so far: arrows and highlights, as the standard board draws an action being built.
       overlay.draft = this.draft.map((x) => x.step);
     }
+    // Checkmate (the game's end, or a viewed position at it): every check that made it, drawn as
+    // the standard board draws them then (the board shows them all when the status is checkmate).
+    if (!playing && st.over && st.over.reason === 'checkmate') overlay.checks = R.mateChecks(st);
     // The last turn (the standard board's last action): its moves' squares and arrows.
     const ti = viewing ? this.viewAt - 1 : this.rec.turns.length - 1;
     const lastTurn = this.rec.turns[ti];
