@@ -573,7 +573,7 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
         const seatRow = (i) => el('div', { class: 'vr-hb-seat' + (this.online.seat === i ? ' me' : '') + (a && a.seat === i ? ' acting' : '') },
           el('span', { class: 'vr-hb-role muted', text: i % 2 ? 'Hand' : 'Brain' }),
           el('span', { class: 'pname', text: seatName(r, i) + (this.online.seat === i ? ' (you)' : '') }));
-        return el('div', { class: 'player-bar vr-bar vr-hb-team' + (r.status === 'playing' && r.to_move === side ? ' running' : '') },
+        return el('div', { class: 'player-bar vr-bar vr-hb-team' + (r.status === 'playing' && r.to_move === side ? ' tempo' : '') },
           el('span', { class: 'side-dot', style: `background:${side ? '#202020' : '#f0f0f0'}` }),
           el('div', { class: 'vr-hb-seats' }, seatRow(side * 2), seatRow(side * 2 + 1)),
           this.rec.clocks ? el('span', { class: 'clock', text: '' }) : null);

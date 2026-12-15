@@ -38,8 +38,10 @@ export class TableEngine {
     this.t = table;
     const app = table.page.app;
     // On the Analysis page: its engine (the browser's, or the desktop app's when it plays the
-    // variant: external-engine.js); games against Kairos: the browser's.
-    this.engine = app && (table.host && app.pages.analysis && app.pages.analysis.engine ? app.pages.analysis.engine : app.engine);
+    // variant: external-engine.js); games against Kairos: the standard games' (app.playEngine: the
+    // desktop app's when the game dialog's Desktop engine switch is on and it plays the variant).
+    this.engine = app && (table.host && app.pages.analysis && app.pages.analysis.engine ? app.pages.analysis.engine
+      : !table.analysis && table.rec.engine && app.playEngine ? app.playEngine : app.engine);
     this.plays = enginePlays(table.v.id, table.rs) && !!this.engine;
     this.seat = table.rec.engine ? table.rec.engine.seat : null;
     this.level = table.rec.engine ? table.rec.engine.level : 8;
@@ -48,8 +50,14 @@ export class TableEngine {
     this.reqId = null;
     if (table.analysis) this.buildAnalysis();
     else if (this.plays && this.seat != null) {
-      this.panel = el('div', { class: 'vr-engine' });
-      table.dom.tools.after(this.panel);
+      // A game on this page only (no server): a line on who plays. Online, the status says it, as
+      // the standard game's ("Kairos is thinking…").
+      if (!table.online) {
+        this.panel = el('div', { class: 'vr-engine' });
+        table.dom.tools.after(this.panel);
+      }
+      // The desktop app coming or going: the next turn's search runs there, and the bar says so.
+      this.off = this.engine.on((m) => { if ((m.type === 'switch' || m.type === 'status') && !this.stopped && !this.t.stopped) this.t.render(); });
     }
   }
 
@@ -76,7 +84,14 @@ export class TableEngine {
     if (t.live && !t.over && t.seat === this.seat && t.viewAt == null && !t.draft.length) this.playTurn();
   }
 
+  /** The desktop app, when it plays this game's Kairos (the Native tag by its name), else null. */
+  get native() {
+    const ext = this.seat != null && this.engine && this.engine.external;
+    return ext && ext.playsVariant && ext.playsVariant(this.t.v.id) ? ext : null;
+  }
+
   drawGame() {
+    if (!this.panel) return;
     const t = this.t;
     const thinking = this.busy && t.seat === this.seat && !t.over;
     this.panel.replaceChildren(el('div', { class: 'vr-engine-line muted', text: thinking ? `Kairos (level ${this.level}) is thinking…` : `Kairos plays ${t.rs.seats[this.seat].name} at level ${this.level}.` }));

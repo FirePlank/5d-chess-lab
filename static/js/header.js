@@ -154,6 +154,19 @@ function sideText(c) {
   return c.color === 1 ? 'You play Black' : 'You play White';
 }
 
+/** A challenge's line: rated or casual, the clock, the variant (a rule variant's name, with its start), the side. */
+function challengeProps(c, tc) {
+  const words = (name) => `${c.rated ? 'Rated' : 'Casual'} · ${c.base_ms == null ? 'Unlimited' : tcLabel(tc)} · ${name} · ${sideText(c)}`;
+  const start = c.variant.replace(/^Standard - /, '');
+  const line = el('div', { class: 'challenge-props muted', text: words(c.rules ? (c.variant === 'Standard' ? c.rules : `${c.rules} · ${start}`) : start) });
+  if (c.rules) {
+    import('./variants/registry.js').then((m) => m.loadVariant(c.rules)).then((v) => {
+      if (v) line.textContent = words(c.variant === 'Standard' ? v.meta.name : `${v.meta.name} · ${start}`);
+    }, () => {});
+  }
+  return line;
+}
+
 function renderChallenges() {
   const d = $('#challenge-drop');
   if (!incoming.length) {
@@ -167,7 +180,7 @@ function renderChallenges() {
       el('div', { class: 'challenge-who' },
         c.owner_user ? el('a', { href: profileHref(c.owner_user), text: c.owner_name, onclick: () => close() }) : el('strong', { text: c.owner_name }),
         c.owner_rating != null ? el('span', { class: 'muted', text: ` ${ratingText(c.owner_rating, c.owner_provisional)}` }) : null),
-      el('div', { class: 'challenge-props muted', text: `${c.rated ? 'Rated' : 'Casual'} · ${c.base_ms == null ? 'Unlimited' : tcLabel(tc)} · ${c.variant.replace(/^Standard - /, '')} · ${sideText(c)}` }),
+      challengeProps(c, tc),
       // In a game: Accept waits until it is over (leaving the game for the challenge's page would
       // forfeit time); Decline works.
       c.ingame ? el('div', { class: 'challenge-busy' }, 'Finish your game first. ',
@@ -177,6 +190,8 @@ function renderChallenges() {
           onclick: () => {
             // It stays listed until the server has accepted it (the game page refreshes the list).
             close();
+            // A rule variant's challenge: its room's ticket, accepted at once (variants/online.js).
+            if (c.rules) { sessionStorage.setItem('variantAccept', c.id); location.hash = `#/variants/online/${c.id}`; return; }
             location.hash = `#/game/${c.id}?accept=1`;
           } }, svg('i-check'), 'Accept'),
         el('button', { type: 'button', class: 'btn sm', onclick: async (e) => {

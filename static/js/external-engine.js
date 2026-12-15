@@ -398,6 +398,7 @@ export class EngineSwitch {
   }
   /** A rule variant's search: on the desktop engine when it plays the variant, else the browser's. */
   vsearch(req, onInfo) {
+    if (this.play) this.route(true);
     const ext = this.external;
     const e = ext && ext.playsVariant(req.variant) ? ext : this.browser;
     this.vcur = e;

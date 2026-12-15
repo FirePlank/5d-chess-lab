@@ -79,7 +79,7 @@ function spellIcon(id, color) {
 
 /** The words for a finished game. */
 /** Why a game ended, in words (the result line and the analysis game card). */
-const WHY_TEXT = { hill: 'king of the hill', explosion: 'king blown up', last: 'last player standing', claim: 'claimed win', royal: 'king captured', checkmate: 'checkmate', stalemate: 'stalemate', exiled: 'stalemate, the other side exiled', resign: 'resignation', flag: 'time out', agreement: 'agreement', abandoned: 'abandoned' };
+const WHY_TEXT = { hill: 'king of the hill', explosion: 'king blown up', last: 'last player standing', claim: 'claimed win', royal: 'king captured', checkmate: 'checkmate', stalemate: 'stalemate', exiled: 'stalemate, the other side exiled', resign: 'resignation', flag: 'time out', agreement: 'agreement', abandoned: 'abandoned', disconnect: 'abandonment' };
 
 export function resultText(st, names) {
   const o = st.over;
@@ -867,9 +867,16 @@ export class Table {
       return;
     }
     const bar = this.dom.bars.children[this.seat];
+    // Low time as the standard game's: under an eighth of the start, and one warning sound a game
+    // (on a player's clock, not Kairos's).
+    const low = left < this.rec.tc.base / 8;
     if (bar) {
       bar.querySelector('.clock').textContent = fmtClock(left);
-      bar.classList.toggle('low', left < 20000);
+      bar.classList.toggle('lowtime', low);
+    }
+    if (low && !this.lowtimePlayed && this.rec.tc.base >= 60000 && !(this.rec.engine && this.rec.engine.seat === this.seat)) {
+      this.lowtimePlayed = true;
+      sounds.play('end', { volume: 0.7 });
     }
   }
 
@@ -1173,7 +1180,8 @@ export class Table {
       const live = st.alive[i] || this.n === 2;
       // Free-for-all: each player's own timelines made, by the score.
       const mineTl = tlc.bySeat ? tlc.bySeat[i] : null;
-      const bar = el('div', { class: 'player-bar vr-bar' + (playing && i === this.seat ? ' running' : '') + (live ? '' : ' out') },
+      // The seat to move: the standard bars' mark; its clock runs (a game with clocks).
+      const bar = el('div', { class: 'player-bar vr-bar' + (playing && i === this.seat ? ` tempo${this.rec.clocks ? ' running' : ''}` : '') + (live ? '' : ' out') },
         el('span', { class: 'side-dot', style: `background:${live ? s.color : '#8d8d8d'}` }),
         el('span', { class: 'pname', text: names[i] }),
         st.teams ? el('span', { class: 'vr-team muted', text: st.teams[i] === 0 ? 'A' : 'B' }) : null,

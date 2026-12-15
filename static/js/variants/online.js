@@ -7,10 +7,38 @@ import * as R from './core/rules.js';
 import { stateFromView } from './core/view.js';
 import { loadVariant } from './registry.js';
 import { sounds } from '../sound.js';
-import { el, store, confirmDialog } from '../util.js';
+import { el, svg, store, confirmDialog } from '../util.js';
 import { account, profileHref } from '../account.js';
 import { CHAT_PRESETS } from '../online.js'; // the standard game's chat: the same quick messages
-import { edge, rpc, query, live, sb, pid, tab, serverNow, syncClock, report } from '../net.js';
+import { edge, rpc, query, live, sb, pid, tab, serverNow, syncClock, report, setPresence, onConnection } from '../net.js';
+import { gameView, setGameView } from '../prefs.js';
+import { tcLabel, tcText, speed } from '../tc.js';
+import { refreshChallenges } from '../header.js';
+import { showRules } from './table.js';
+import { variantPreview } from './previews.js';
+
+/** As the standard game (online.js): a block that just appeared ignores clicks this long. */
+const GRACE_MS = 667;
+/** Offer draw and Resign need a second click within this long. */
+const CONFIRM_MS = 3000;
+const samePoint = (a, b) => a && b && a.every((c, i) => c === b[i]);
+
+/** A button that needs a second click within 3 s (the standard game's Resign and Offer draw). */
+function confirmable(btn, fn) {
+  btn.onclick = () => {
+    if (btn.disabled) return;
+    if (btn.classList.contains('confirming')) {
+      btn.classList.remove('confirming');
+      clearTimeout(btn.confirmTimer);
+      fn();
+    } else {
+      btn.classList.add('confirming');
+      btn.title = 'Click again to confirm';
+      btn.confirmTimer = setTimeout(() => { btn.classList.remove('confirming'); btn.title = btn.dataset.title || ''; }, CONFIRM_MS);
+    }
+  };
+  btn.dataset.title = btn.title;
+}
 
 /** The Variants page's online part: `page` is the VariantsPage, `deps` what it shares (its Table). */
 export class OnlineVariants {
@@ -144,6 +172,9 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot }) {
       // A game against Kairos: its creator's page plays Kairos's seat (kairos-play.js's TableEngine).
       const k = kairosSeat(row);
       if (k >= 0 && seat >= 0 && row.owner === me) rec.engine = { seat: k, level: row.engines[k] };
+      // Blindfold (the game dialog's View, kept in this browser by game id): while you play.
+      const gv = gameView(row.id);
+      if (gv && gv.mode === 'blindfold' && seat >= 0 && row.status !== 'over') { rec.blind = true; rec.peeks = gv.peeks || 0; }
       super(page, v, rec, {
         live: true,
         online: { id: row.id, row, me, seat, pending: null, viewPly: view ? view.ply : null },
@@ -152,10 +183,19 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot }) {
       const d = this.dom;
       d.room = el('div', { class: 'vr-room hidden' });
       d.bars.after(d.room);
+      this.revealAt = 0;
+      this.buildStandard();
+      // The players' and the watchers' pages on the game (the watcher count; whether the opponent
+      // is still here after the game, for the rematch).
       this.off = live(`variant:${row.id}`, {
         table: 'variant_games', filter: `id=eq.${row.id}`,
-        onChange: (p) => { if (p.new && p.new.id) this.onRow(p.new); },
+        onChange: (p) => {
+          if (p.new && p.new.id) this.onRow(p.new);
+          else if (p.eventType === 'DELETE') this.roomGone();
+        },
         onSync: () => this.refresh(),
+        presence: { key: tab, state: { pid: me } },
+        onPresence: (s) => this.onPresence(s),
       });
       syncClock();
       this.startTurn(false);
@@ -164,6 +204,246 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot }) {
       this.syncTeam();
       this.buildChat();
       this.loadChat();
+      d.live.after(d.info);
+      this.syncPresence();
+      // As the standard game: leaving a game in progress asks first; the tab's title calls you
+      // back when it is your move; the connection's state shows.
+      this.onUnload = (e) => { if (!this.stopped && this.online.seat >= 0 && this.online.row.status === 'playing') e.preventDefault(); };
+      window.addEventListener('beforeunload', this.onUnload);
+      this.onVisible = () => this.flashTitle();
+      document.addEventListener('visibilitychange', this.onVisible);
+      this.offConnection = onConnection((on) => this.onConnection(on));
+      this.metaTimer = setInterval(() => this.renderInfo(), 30000);
+      this.render();
+    }
+
+    /**
+     * The standard game's parts (index.html #side-game, online.js): Offer draw and Resign with a
+     * second click, Abort, the draw offer's Accept/Decline, Rematch, the opponent's absence (claim
+     * victory or call a draw), your own connection, and the game's info under the panel.
+     */
+    buildStandard() {
+      const d = this.dom;
+      const act = (icon, text, cls = '') => el('button', { class: 'ctrl-text ' + cls, type: 'button', title: text }, svg(icon), el('span', { text }));
+      // The table's Draw and Resign, without its handlers (a dialog each): a second click instead.
+      for (const k of ['drawBtn', 'resign']) { const b = d[k].cloneNode(true); d[k].replaceWith(b); d[k] = b; }
+      d.drawBtn.querySelector('span').textContent = 'Offer draw';
+      d.drawBtn.title = 'Offer draw';
+      d.drawBtn.classList.add('vr-draw');
+      confirmable(d.drawBtn, () => this.offerDraw());
+      d.resign.title = 'Resign';
+      confirmable(d.resign, () => this.resign());
+      d.abort = act('i-x', 'Abort');
+      d.abort.onclick = () => this.abort();
+      d.rematch = act('i-redo', 'Rematch', 'vr-rematch');
+      d.rematch.onclick = (e) => this.graced(e) || this.rematch();
+      d.actions.prepend(d.drawBtn, d.abort, d.resign);
+      d.newGame.before(d.rematch);
+      const yes = el('button', { class: 'ctrl-text', type: 'button', title: 'Accept', onclick: (e) => this.graced(e) || this.answerDraw(true) }, svg('i-check'));
+      const no = el('button', { class: 'ctrl-text', type: 'button', title: 'Decline', onclick: (e) => this.graced(e) || this.answerDraw(false) }, svg('i-x'));
+      d.drawBar = el('div', { class: 'og-actions og-draw-offer vr-actions hidden' }, el('span', { class: 'og-draw-q', text: 'Accept draw offer?' }), yes, no);
+      d.actions.after(d.drawBar);
+      d.oppText = el('p');
+      d.claimWin = el('button', { class: 'btn', type: 'button', text: 'Claim victory', onclick: () => this.claimAbsent(false) });
+      d.claimDraw = el('button', { class: 'btn', type: 'button', text: 'Call a draw', onclick: () => this.claimAbsent(true) });
+      d.claims = el('div', { class: 'og-claims hidden' }, d.claimWin, d.claimDraw);
+      d.opp = el('div', { class: 'disconnect-status vr-opp hidden' }, d.oppText, d.claims);
+      d.bars.after(d.opp);
+      d.self = el('div', { class: 'self-disconnect vr-self hidden' });
+      d.bars.before(d.self);
+      d.ogMeta = el('div', { class: 'og-meta' });
+      d.watchersN = el('span');
+      d.watchers = el('div', { class: 'og-watchers hidden', title: 'Spectators' }, svg('i-eye'), d.watchersN);
+      d.info = el('div', { class: 'panel og-info vr-info' }, d.ogMeta, d.watchers);
+      // Blindfold's peeks are counted in this browser's record of the game, as the standard game's.
+      d.peek.addEventListener('pointerdown', () => { if (this.rec.blind) setGameView(this.online.id, { mode: 'blindfold', peeks: this.rec.peeks || 0 }); this.renderInfo(); });
+    }
+
+    /** A game of two players on one board: the standard game's shape (draws, abort, rematch, claims). */
+    get duel() {
+      const r = this.online.row;
+      return r.seats === 2 && !r.match && !r.boards && !this.v.meta.roles && !this.v.meta.room;
+    }
+
+    /** Kairos's seat in a game against it, or -1. */
+    get kairos() { return kairosSeat(this.online.row); }
+
+    /** The turns of this game (a game from a position: from where it started). */
+    get played() { const r = this.online.row; return r.ply - (r.start_ply || 0); }
+
+    /** A click on a block that only just appeared is ignored. */
+    graced(e) {
+      if (performance.now() - this.revealAt < GRACE_MS) { e.preventDefault(); return true; }
+      return false;
+    }
+
+    // ---- the standard game's actions
+    /** A player's call to the database, then the game read again. */
+    act(fn, args = {}) {
+      return rpc(fn, { p_id: this.online.id, ...args }).then(() => this.refresh(), (e) => { report(e); this.refresh(); });
+    }
+
+    drawOffered() {
+      const o = this.online, r = o.row;
+      return this.duel && r.status === 'playing' && o.seat >= 0 && r.draw_offer != null && r.draw_offer === 1 - o.seat;
+    }
+
+    /** Not against Kairos, not before the second turn, not with an offer open, and two turns after your last. */
+    canOfferDraw() {
+      const o = this.online, r = o.row;
+      if (!this.duel || r.status !== 'playing' || o.seat < 0 || r.engines || r.draw_offer != null || this.played < 2) return false;
+      const last = r.offer_plys ? r.offer_plys[o.seat] : null;
+      return last == null || r.ply - last >= 2;
+    }
+
+    offerDraw() { if (this.canOfferDraw()) this.act('variant_offer_draw'); }
+
+    /** Accept (the core's 'draw' event, through the edge function) or decline the other player's offer. */
+    answerDraw(accept) {
+      if (!this.drawOffered()) return;
+      if (accept) this.sendEvent('draw'); else this.act('variant_decline_draw');
+    }
+
+    abort() {
+      const o = this.online;
+      if (o.row.status === 'playing' && o.seat >= 0 && this.duel && this.played <= 2) this.act('variant_abort');
+    }
+
+    claimAbsent(draw) { this.act('variant_claim', { p_draw: draw }); }
+
+    async rematch() {
+      const b = this.dom.rematch;
+      if (b.disabled) return;
+      b.disabled = true;
+      try {
+        const r = await rpc('variant_rematch', { p_tab: tab, p_id: this.online.id });
+        if (r && r.id) this.goRematch(r.id); else this.refresh();
+      } catch (e) {
+        report(e);
+        b.disabled = false;
+      }
+    }
+
+    /** The rematch started: there, keeping this game's view (blindfold) with no peeks yet. */
+    goRematch(id) {
+      if (this.leftFor === id) return;
+      this.leftFor = id;
+      const view = gameView(this.online.id);
+      if (view) setGameView(id, { mode: view.mode, peeks: 0 });
+      sounds.play('start');
+      location.hash = `#/variants/online/${id}`;
+    }
+
+    /** "You are watching this game" and the like, for a click that can't move (the standard game's). */
+    blockedHint() {
+      const o = this.online, r = o.row;
+      if (o.seat < 0) toast('You are watching this game');
+      else if (r.status !== 'playing') toast('The game is over');
+      else if (this.viewAt != null) toast('Go to the latest position to move');
+      else if (r.to_move === this.kairos) toast('Kairos is thinking…');
+      else toast("It is your opponent's turn");
+    }
+
+    // ---- presence: the server's (claims), the channel's (watchers, the opponent after the game)
+    /** Ping the server from this game's page while this player has a seat in it. */
+    syncPresence() {
+      const o = this.online;
+      const want = !this.stopped && o.seat >= 0 && o.row.status !== 'open';
+      if (want === !!this.pinging) return;
+      this.pinging = want;
+      setPresence(want ? 'vgame' : null, want ? o.id : null);
+    }
+
+    onPresence(state) {
+      this.members = Object.values(state || {}).flat();
+      this.here = new Set(this.members.map((m) => m.pid));
+      if (!this.stopped) this.render();
+    }
+
+    /** The pages watching: on the game's channel, not a player's. */
+    get watchers() {
+      const players = this.online.row.players;
+      return (this.members || []).filter((m) => !players.includes(m.pid)).length;
+    }
+
+    onConnection(on) {
+      const o = this.online;
+      if (this.stopped || o.seat < 0 || o.row.status !== 'playing') return;
+      const self = this.dom.self;
+      clearTimeout(this.selfTimer);
+      if (!on) {
+        self.textContent = 'You have disconnected.';
+        self.className = 'self-disconnect vr-self lost';
+      } else {
+        this.refresh();
+        if (!self.classList.contains('hidden')) {
+          self.textContent = 'Reconnected.';
+          self.className = 'self-disconnect vr-self';
+          this.selfTimer = setTimeout(() => self.classList.add('hidden'), 2000);
+        }
+      }
+      this.render();
+    }
+
+    /** The opponent's absence: a countdown to the claim, then Claim victory / Call a draw. */
+    renderOpponent() {
+      const d = this.dom, o = this.online, r = o.row;
+      const opp = o.seat >= 0 && this.duel ? 1 - o.seat : null;
+      const claimAt = opp != null && !r.engines && r.status === 'playing' && r.claim_at ? r.claim_at[opp] : null;
+      this.oppClaimAt = claimAt;
+      const lost = d.self.classList.contains('lost');
+      d.opp.classList.toggle('hidden', !claimAt || lost);
+      if (!claimAt || lost) return;
+      const voluntary = r.claim_voluntary && r.claim_voluntary[opp];
+      const lead = voluntary ? 'Opponent disconnected.' : 'Opponent lost connection.';
+      let text = lead;
+      let claimable = false;
+      if (this.played >= 2) {
+        const secs = Math.ceil((Date.parse(claimAt) - serverNow()) / 1000);
+        if (secs > 0) text = `${lead} You can claim victory in ${secs} second${secs === 1 ? '' : 's'}.`;
+        else { text = `${lead} You may claim victory, call a draw, or wait.`; claimable = true; }
+      }
+      d.oppText.textContent = text;
+      d.claims.classList.toggle('hidden', !claimable);
+    }
+
+    // ---- the tab's title: YOUR MOVE while away on your turn, and one reminder after 20 s
+    flashTitle() {
+      const ours = !this.stopped && this.myTurn;
+      if (!document.hidden || !ours) { this.restoreTitle(); return; }
+      if (this.titleTimer) return;
+      this.baseTitle = this.baseTitle || document.title;
+      let on = false;
+      this.titleTimer = setInterval(() => { on = !on; document.title = on ? 'YOUR MOVE' : this.baseTitle; }, 1500);
+      if (this.online.row.ply >= 2) this.reminder = setTimeout(() => sounds.play('move'), 20000);
+    }
+
+    restoreTitle() {
+      clearInterval(this.titleTimer);
+      clearTimeout(this.reminder);
+      this.titleTimer = null;
+      if (this.baseTitle) document.title = this.baseTitle;
+    }
+
+    /** The game's info, as the standard #og-info: variant · speed and clock · Casual · Private; started; watchers. */
+    renderInfo() {
+      const d = this.dom, o = this.online, r = o.row;
+      if (!d.ogMeta || this.stopped) return;
+      const tc = { base_ms: r.base_ms, inc_ms: r.inc_ms, delay_ms: r.tl_delay ? 0 : r.delay_ms, tl_delay_ms: r.tl_delay ? r.delay_ms : 0 };
+      const mins = Math.round((Date.now() - Date.parse(r.created_at)) / 60000);
+      const ago = mins < 1 ? 'just now' : mins < 60 ? `${mins} minute${mins === 1 ? '' : 's'} ago` : `${Math.round(mins / 60)} h ago`;
+      const mode = this.v.meta.modes ? this.v.meta.modes.find((m) => m.id === r.mode) : null;
+      const view = o.seat >= 0 ? gameView(r.id) : null;
+      const peeks = view && view.peeks ? ` · ${view.peeks} peek${view.peeks === 1 ? '' : 's'}` : '';
+      d.ogMeta.replaceChildren(
+        el('div', { class: 'og-meta-line' }, el('b', { text: this.v.meta.name }), mode ? ` · ${mode.name}` : '',
+          r.start ? ` · ${r.start.name.replace(/^Standard - /, '')}` : '', ` · ${speed(tc)} ${tcLabel(tc)}`,
+          this.kairos >= 0 ? ' · Against Kairos' : ' · Casual', r.private ? ' · Private' : '',
+          view && view.mode === 'blindfold' ? ` · Blindfold${peeks}` : '', ' ',
+          el('button', { class: 'vr-help', type: 'button', title: 'Rules', 'aria-label': 'Rules', text: '?', onclick: () => showRules(this.v) })),
+        el('div', { class: 'og-meta-line muted', title: tcText(tc), text: `Started ${ago}` }));
+      d.watchers.classList.toggle('hidden', !this.watchers);
+      d.watchersN.textContent = this.watchers || '';
     }
 
     /** Teams: be on the channel of this player's team (a seat taken or changed after loading too). */
@@ -216,8 +496,9 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot }) {
     }
 
     static names(v, row) {
+      // Kairos as the standard game names it: its level below full strength.
       return v.ruleset.seats.map((s, i) => row.names[i] || (row.players[i] ? s.name
-        : row.engines && row.engines[i] != null ? `Kairos · Level ${row.engines[i]}` : 'Open seat'));
+        : row.engines && row.engines[i] != null ? `Kairos${row.engines[i] < 8 ? ` · Level ${row.engines[i]}` : ''}` : 'Open seat'));
     }
 
     /** A game against Kairos: whether Kairos may play its turn now (the server has the record so far). */
@@ -242,6 +523,13 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot }) {
     stop() {
       super.stop();
       this.stopped = true;
+      if (this.pinging) { this.pinging = false; setPresence(null); }
+      this.restoreTitle();
+      window.removeEventListener('beforeunload', this.onUnload);
+      document.removeEventListener('visibilitychange', this.onVisible);
+      if (this.offConnection) { this.offConnection(); this.offConnection = null; }
+      clearInterval(this.metaTimer);
+      clearTimeout(this.selfTimer);
       if (this.off) { this.off(); this.off = null; }
       if (this.teamOff) { this.teamOff(); this.teamOff = null; }
       if (this.board) this.board.onMarks = null;
@@ -267,6 +555,15 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot }) {
       o.row = row;
       o.seat = row.players.indexOf(o.me);
       this.syncTeam();
+      this.syncPresence();
+      // The rematch started: both players go there (as the standard game's rematch_id).
+      if (row.rematch_id && !prev.rematch_id && o.seat >= 0) { this.goRematch(row.rematch_id); return; }
+      // The other player's draw offer: shown with a sound; its block ignores a click meant for the one before.
+      if (o.seat >= 0 && row.draw_offer != null && row.draw_offer === 1 - o.seat && prev.draw_offer !== row.draw_offer) {
+        this.revealAt = performance.now();
+        sounds.play('start', { volume: 0.6 });
+      }
+      if (row.status === 'over' && prev.status !== 'over') { this.revealAt = performance.now(); this.rec.blind = false; }
       if (o.pending != null && (row.ply > o.pending || row.status !== 'playing')) o.pending = null;
       this.rec.names = this.constructor.names(this.v, row);
       this.rec.clocks = row.clocks ? row.clocks.map(Number) : null;
@@ -278,7 +575,7 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot }) {
         }
       }
       if (prev.status !== row.status) {
-        if (row.status === 'playing') { sounds.play('move'); toast('The game starts'); }
+        if (row.status === 'playing') { sounds.play(this.duel ? 'start' : 'move'); if (!this.duel) toast('The game starts'); }
         if (row.status === 'over') sounds.play('end');
         this.startTurn(false);
       }
@@ -470,9 +767,25 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot }) {
 
     // ---- input: this player's seat only
     canDrag(p) { return this.myTurn && super.canDrag(p); }
+    /**
+     * As the standard board: not your turn, a click on a piece shows where it could go; stepping
+     * back (or a finished game), a click on your piece says why it can't move.
+     */
     click(p) {
-      if (!this.myTurn) { if (this.viewAt != null) this.go(null); return; }
-      super.click(p);
+      if (this.myTurn) { super.click(p); return; }
+      if (!p) { this.select(null); return; }
+      const o = this.online, r = o.row;
+      const pc = R.pieceAt(this.shown, ...p);
+      if (this.viewAt != null || this.over || r.status !== 'playing' || this.curtain) {
+        if (pc && pc.s >= 0 && (pc.s === o.seat || this.viewAt != null) && o.seat >= 0) this.blockedHint();
+        this.select(null);
+        return;
+      }
+      if (this.peekSel && samePoint(this.peekSel, p)) { this.select(null); return; }
+      const moves = pc && pc.s >= 0 && !(this.hidden && !this.revealed) ? R.movesFrom(this.cur, pc.s, ...p) : [];
+      this.select(null);
+      if (moves.length) { this.peekSel = p; this.render(); return; }
+      if (pc && pc.s === o.seat) this.blockedHint();
     }
     submit() { if (this.myTurn) super.submit(); }
 
@@ -501,13 +814,11 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot }) {
       }, (e) => { o.pending = null; report(e); if (kairos && this.engine) this.engine.played = null; this.refresh(); });
     }
 
+    /** Resign (its button asks for a second click, as the standard game's). */
     resign() {
       const o = this.online;
       if (o.row.status !== 'playing' || o.seat < 0 || !this.committed.alive[o.seat]) return;
-      const others = this.n > 2 && !this.committed.teams;
-      confirmDialog('Resign?', { text: others ? 'You are out; the others play on.' : '', ok: 'Resign', danger: true }).then((ok) => {
-        if (ok) this.sendEvent('resign');
-      });
+      this.sendEvent('resign');
     }
 
     claim() {
@@ -536,12 +847,64 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot }) {
     }
 
     // ---- the clocks: the server's
-    clockOf(s) {
+    /** Seat s's clock now, as the server runs it. */
+    liveClock(s) {
       const r = this.online.row;
       if (!r.clocks) return null;
       let ms = Number(r.clocks[s]);
       if (r.status === 'playing' && r.ticking && r.to_move === s) ms -= Math.max(0, serverNow() - Date.parse(r.turn_started_at) - (r.turn_delay_ms ?? r.delay_ms ?? 0));
       return ms;
+    }
+    /** The clock shown: as it was at the turn shown (stepping back), else the live one. */
+    clockOf(s) {
+      const past = this.pastClocks();
+      return past ? past[s] : this.liveClock(s);
+    }
+
+    /**
+     * The clocks as they were at the turn shown, as the standard game's (lila's replay): each
+     * seat's time when it last played by then (`clk`, its time after the turn), the start time
+     * before; null at the live end.
+     */
+    pastClocks() {
+      const r = this.online && this.online.row;
+      if (!r || this.viewAt == null || !r.base_ms) return null;
+      const out = Array.from({ length: this.n }, () => r.base_ms);
+      for (const t of this.rec.turns.slice(0, this.viewAt)) if (t.clk != null && t.seat < this.n) out[t.seat] = Number(t.clk);
+      return out;
+    }
+
+    /** The delay left in the running turn (5D's per active timeline), ms. */
+    delayLeft(s) {
+      const r = this.online.row;
+      if (!(r.status === 'playing' && r.ticking && r.to_move === s)) return 0;
+      return Math.max(0, (r.turn_delay_ms ?? 0) - (serverNow() - Date.parse(r.turn_started_at)));
+    }
+
+    /** The bars' clocks as the standard game's: running or delaying ("3 TL · 2.4s"), low time at an eighth of the start. */
+    paintClocks() {
+      const o = this.online, r = o.row;
+      if (!r.clocks || !this.dom.bars) return;
+      const past = this.pastClocks();
+      [...this.dom.bars.children].forEach((child, s) => {
+        const b = child.classList.contains('player-bar') ? child : child.querySelector('.player-bar');
+        const c = b && b.querySelector('.clock');
+        if (!c || s >= this.n) return;
+        const ms = past ? past[s] : this.liveClock(s);
+        const running = !past && r.status === 'playing' && r.ticking && r.to_move === s;
+        const dl = running ? this.delayLeft(s) : 0;
+        c.textContent = fmtClock(ms);
+        const delay = b.querySelector('.clock-delay');
+        if (delay) delay.textContent = dl > 0 ? `${r.tl_delay && r.delay_ms ? `${Math.round(r.turn_delay_ms / r.delay_ms)} TL · ` : ''}${(dl / 1000).toFixed(1)}s` : '';
+        b.classList.toggle('running', running && dl <= 0);
+        b.classList.toggle('delaying', running && dl > 0);
+        b.classList.toggle('lowtime', ms < r.base_ms / 8);
+        // Your clock below an eighth of the start: one sound a game.
+        if (running && s === o.seat && !this.lowtimePlayed && ms < r.base_ms / 8 && r.base_ms >= 60000) {
+          this.lowtimePlayed = true;
+          sounds.play('end', { volume: 0.7 });
+        }
+      });
     }
     chargeClock() {}
     saveCurrent() {}
@@ -549,13 +912,12 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot }) {
 
     tick() {
       const r = this.online.row;
-      if (!r || r.status !== 'playing' || !r.clocks || r.to_move == null) return;
-      const s = r.to_move;
-      const left = this.clockOf(s);
-      const bar = this.dom.bars.children[s];
-      const c = bar && bar.querySelector('.clock');
-      if (c) { c.textContent = fmtClock(left); bar.classList.toggle('low', left < 20000); }
+      if (!r || this.stopped) return;
+      if (this.oppClaimAt) this.renderOpponent();
+      if (r.status !== 'playing' || !r.clocks || r.to_move == null) return;
+      this.paintClocks();
       // A flag past its grace: the server lets it fall (any page may ask; the sweep does too).
+      const left = this.liveClock(r.to_move);
       if (r.ticking && left < -2200 && Date.now() - (this.checkedAt || 0) > 3000) {
         this.checkedAt = Date.now();
         query('variant_check', { p_id: r.id }).catch(() => {});
@@ -584,42 +946,203 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot }) {
       const r = o.row;
       const open = r.status === 'open';
       const mine = o.seat >= 0;
-      d.room.classList.toggle('hidden', !open);
+      // Two players: the room is the standard game's challenge ticket.
+      const ticket = open && this.duel;
+      d.room.classList.toggle('hidden', !open || ticket);
+      this.showTicket(ticket);
       // While the room fills it is the panel: no status, timelines or (empty) move list under it.
       for (const x of [d.status, d.tl, d.moves, d.nav]) x.classList.toggle('vr-room-off', open);
       d.bars.classList.toggle('hidden', open && !!this.v.meta.room); // Bughouse: the room lists the four seats
       // Phones: a small board while the room fills, so its seats come first.
       const game = this.page.root.querySelector('.vr-game');
       if (game) game.classList.toggle('vr-waiting', open);
-      if (open) this.renderRoom();
+      if (open && !ticket) this.renderRoom();
       // As the standard game's: only once the turn has a move (blindfolded, also for the peek).
       d.draft.classList.toggle('hidden', !this.myTurn || (!this.draft.length && !this.rec.blind));
-      d.resign.classList.toggle('hidden', !(r.status === 'playing' && mine && this.committed.alive[o.seat]));
-      d.claim.classList.toggle('hidden', !(r.status === 'playing' && mine && R.canClaim(this.committed, o.seat)));
-      d.drawBtn.classList.add('hidden');
+      // The standard game's actions: Offer draw, Abort until both sides have moved, then Resign;
+      // the other player's draw offer in their place; Rematch at the end.
+      const playing = r.status === 'playing', over = r.status === 'over';
+      const offered = this.drawOffered();
+      const early = this.duel && this.played < 2;
+      d.actions.classList.toggle('hidden', offered);
+      d.drawBar.classList.toggle('hidden', !offered);
+      d.resign.classList.toggle('hidden', !(playing && mine && this.committed.alive[o.seat] && !early));
+      d.abort.classList.toggle('hidden', !(playing && mine && early));
+      d.claim.classList.toggle('hidden', !(playing && mine && R.canClaim(this.committed, o.seat)));
+      d.drawBtn.classList.toggle('hidden', !(playing && mine && this.duel && !r.engines));
+      d.drawBtn.disabled = !this.canOfferDraw();
+      const rematch = over && mine && this.duel && !this.leftFor;
+      d.rematch.classList.toggle('hidden', !rematch);
+      if (rematch) {
+        const asked = !!(r.rematch && r.rematch[o.seat]), theirs = !!(r.rematch && r.rematch[1 - o.seat]);
+        const gone = !r.engines && !!this.here && !this.here.has(r.players[1 - o.seat]);
+        d.rematch.disabled = asked || (gone && !theirs) || !!r.rematch_id;
+        d.rematch.classList.toggle('rematch-offered', theirs && !asked);
+        d.rematch.title = asked ? 'Waiting for your opponent' : theirs ? 'Your opponent wants a rematch: accept' : gone ? 'Your opponent left' : 'Rematch';
+      }
       // The finished game on the analysis board (a hidden game once its record is revealed).
       d.newGame.classList.toggle('hidden', !(r.status === 'over' && this.rec.turns.length && (!this.hidden || this.revealed)));
       d.review.classList.toggle('hidden', !(r.status === 'over' && this.rec.turns.length && (!this.hidden || this.revealed) && this.kairosPlays()));
-      [...d.bars.children].forEach((b, i) => {
-        b.classList.toggle('me', i === o.seat);
-        b.classList.toggle('running', r.status === 'playing' && i === r.to_move);
+      // The player bars as the standard game's: the name links to the profile, the seat to move
+      // has the `tempo` mark, Kairos on the desktop app is "Native" (more than two players: your
+      // own bar is lit too, standard having no such panel).
+      const native = this.engine && this.engine.native;
+      [...d.bars.children].forEach((child, i) => {
+        const b = child.classList.contains('player-bar') ? child : child.querySelector('.player-bar');
+        if (!b || i >= r.seats) return;
+        b.classList.toggle('me', i === o.seat && !this.duel);
+        b.classList.toggle('tempo', playing && i === r.to_move);
         const n = b.querySelector('.pname');
-        if (n && i === o.seat) n.textContent = `${this.rec.names[i]} (you)`;
+        if (n && n.tagName !== 'A') {
+          // A guest is "You" or "Anonymous", as the standard game names them (two players).
+          const guest = this.duel && r.players[i] && !r.names[i] ? (r.players[i] === o.me ? 'You' : 'Anonymous') : null;
+          const a = el('a', { class: 'pname', text: guest || n.textContent });
+          if (r.users && r.users[i]) a.href = profileHref(r.users[i]);
+          if (i === this.kairos && native) a.append(' ', el('i', { class: 'engine-tech', text: 'Native', title: `${native.info.name}: Kairos on your computer` }));
+          n.replaceWith(a);
+        }
+        const c = b.querySelector('.clock');
+        if (c && !b.querySelector('.clock-delay')) c.before(el('span', { class: 'clock-delay' }));
       });
+      this.paintClocks();
+      // The status line as the standard game's.
+      d.title.classList.add('hidden');
       if (open) {
         d.status.textContent = `Waiting for players (${r.players.filter(Boolean).length}/${r.seats})`;
         d.status.style.color = '';
-      } else if (r.status === 'playing' && this.viewAt == null) {
-        const s = this.seat;
-        d.status.textContent = o.pending != null ? 'Sending your turn…' : this.myTurn ? 'Your turn' : s != null ? `${this.rec.names[s]} to move` : '';
+      } else if (playing) {
+        const s = r.to_move;
+        let text = '';
+        if (s != null && s === this.kairos) text = 'Kairos is thinking…'; // until the server has its turn
+        else if (o.pending != null) text = 'Sending…';
+        else if (mine && s === o.seat) text = 'Your move';
+        else if (mine && this.n === 2) text = "Opponent's move";
+        else if (s != null) text = `${mine ? this.rec.names[s] : this.rs.seats[s].name} to move`;
+        d.status.textContent = text;
         // Seat colours read on the dark panel only with more than two players (White and Black don't).
-        d.status.style.color = s != null && this.n > 2 ? this.rs.seats[s].color : '';
-      } else if (r.status === 'over') {
+        d.status.style.color = s != null && this.n > 2 && s !== o.seat ? this.rs.seats[s].color : '';
+      } else {
         d.status.textContent = '';
+        d.status.style.color = '';
       }
+      d.status.classList.toggle('yours', playing && this.myTurn);
       d.spectating.classList.toggle('hidden', mine || r.status !== 'playing');
+      this.renderOpponent();
+      if (!mine || !playing) d.self.classList.add('hidden');
+      else if (d.self.classList.contains('lost')) d.self.classList.remove('hidden');
+      this.renderInfo();
+      this.flashTitle();
       this.showResult(r.status === 'over' ? this.resultText() : '', r.result);
       this.renderChat();
+    }
+
+    /** As the standard list: a turn on its way to the server is shown faded until it is acknowledged. */
+    renderMoves() {
+      super.renderMoves();
+      const o = this.online;
+      if (!o || o.pending == null || !this.dom.moves) return;
+      for (const m of [...this.dom.moves.querySelectorAll('.mv:not(.empty)')].slice(o.pending)) m.classList.add('pending');
+    }
+
+    // ---- a two-player room: the standard game's challenge ticket (index.html #challenge)
+    showTicket(on) {
+      const d = this.dom;
+      const game = this.page.root.querySelector('.vr-game');
+      if (game) game.classList.toggle('hidden', on);
+      if (!on) { if (d.ticket) d.ticket.classList.add('hidden'); return; }
+      if (!d.ticket) {
+        d.ticketTitle = el('h1', { class: 'ticket-title' });
+        d.ticketProps = el('p', { class: 'ticket-props' });
+        d.ticketWait = el('p');
+        d.ticketLink = el('span');
+        d.ticketOwner = el('div', { class: 'ticket-owner' }, d.ticketWait,
+          el('button', { class: 'copy-link', type: 'button', title: 'Copy link', onclick: () => this.copyLink() }, svg('i-copy'), d.ticketLink),
+          el('button', { class: 'btn', type: 'button', text: 'Cancel', onclick: () => this.cancelRoom() }));
+        d.ticketAccept = el('button', { class: 'btn primary', type: 'button', text: 'Accept', onclick: () => this.acceptRoom() });
+        d.ticketDecline = el('button', { class: 'btn hidden', type: 'button', text: 'Decline', onclick: () => this.declineRoom() });
+        d.ticketWhy = el('p', { class: 'ticket-reason hidden' });
+        d.ticketVisitor = el('div', { class: 'ticket-visitor' }, el('div', { class: 'ticket-btns' }, d.ticketAccept, d.ticketDecline), d.ticketWhy);
+        d.ticket = el('section', { class: 'challenge vr-challenge', 'aria-label': 'Challenge' },
+          el('div', { class: 'ticket' }, el('div', { class: 'ticket-stub' }, variantPreview(this.v)),
+            el('div', { class: 'ticket-main' }, d.ticketTitle, d.ticketProps, d.ticketOwner, d.ticketVisitor)));
+        this.page.root.append(d.ticket);
+      }
+      d.ticket.classList.remove('hidden');
+      const o = this.online, r = o.row;
+      const owner = o.seat >= 0;
+      const ownerSeat = r.players.findIndex((x) => x != null);
+      const ownerName = ownerSeat >= 0 ? r.names[ownerSeat] : null;
+      const free = r.players.findIndex((x) => x == null);
+      const to = r.to_user ? r.to_name : null;
+      d.ticketTitle.textContent = to ? (owner ? `Challenge to ${to}` : `Challenge from ${ownerName || 'Anonymous'}`) : owner ? 'Challenge a friend' : 'Open challenge';
+      d.ticketWait.textContent = to ? `Waiting for ${to} to accept. They see your challenge at the top of every page; you can also send them this link:`
+        : 'Send this link to your friend to play:';
+      const tc = { base_ms: r.base_ms, inc_ms: r.inc_ms, delay_ms: r.tl_delay ? 0 : r.delay_ms, tl_delay_ms: r.tl_delay ? r.delay_ms : 0 };
+      const side = owner ? o.seat : free;
+      d.ticketProps.replaceChildren(...[
+        el('span', { text: this.v.meta.name + (r.start ? ` · ${r.start.name.replace(/^Standard - /, '')}` : '') }), ' · ',
+        el('span', { title: tcText(tc), text: `${speed(tc)} ${tcLabel(tc)}` }), ' · ', el('span', { text: 'Casual' }),
+        side >= 0 ? ' · ' : null, side >= 0 ? el('span', { text: `You play ${this.rs.seats[side].name}` }) : null,
+        !owner && ownerName ? el('span', { text: ` · from ${ownerName}` }) : null,
+      ].filter((x) => x != null));
+      if (!owner) d.ticketLink.textContent = '';
+      else if (!d.ticketLink.dataset.copied) d.ticketLink.textContent = this.link();
+      d.ticketOwner.classList.toggle('hidden', !owner);
+      d.ticketVisitor.classList.toggle('hidden', owner);
+      const me = account.profile && account.profile.user_id;
+      const mineToTake = !r.to_user || me === r.to_user;
+      d.ticketAccept.disabled = !mineToTake || !!this.accepting;
+      d.ticketDecline.classList.toggle('hidden', !(r.to_user && mineToTake));
+      d.ticketWhy.classList.toggle('hidden', mineToTake);
+      if (!mineToTake) d.ticketWhy.textContent = `This challenge is for ${to}.`;
+      // Accept from the header's challenges: accepted at once.
+      if (!owner && sessionStorage.getItem('variantAccept') === r.id) {
+        sessionStorage.removeItem('variantAccept');
+        if (mineToTake) this.acceptRoom();
+      }
+    }
+
+    link() { return `${location.origin}${location.pathname}#/variants/online/${this.online.id}`; }
+
+    async copyLink() {
+      const label = this.dom.ticketLink;
+      try { await navigator.clipboard.writeText(this.link()); } catch (e) { toast(this.link()); return; }
+      label.textContent = '✓ Copied';
+      label.dataset.copied = '1';
+      setTimeout(() => { delete label.dataset.copied; if (!this.stopped) label.textContent = this.link(); }, 1500);
+    }
+
+    cancelRoom() {
+      this.cancelled = true;
+      rpc('variant_leave', { p_id: this.online.id }).then(() => { location.hash = '#/'; }, (e) => { this.cancelled = false; report(e); });
+    }
+
+    async acceptRoom() {
+      if (this.accepting) return;
+      this.accepting = true;
+      this.dom.ticketAccept.disabled = true;
+      const ok = await this.page.onlinePlay.join(this.online.id);
+      if (ok) { refreshChallenges(); this.refresh(); }
+      this.accepting = false;
+      if (!this.stopped) this.render();
+    }
+
+    async declineRoom() {
+      this.cancelled = true;
+      try {
+        await query('challenge_decline', { p_id: this.online.id });
+        refreshChallenges();
+        toast('Challenge declined.');
+        location.hash = '#/';
+      } catch (e) { this.cancelled = false; report(e); }
+    }
+
+    /** The room went (its owner cancelled, the challenge was declined, or it expired). */
+    roomGone() {
+      const o = this.online, r = o.row;
+      if (this.stopped || this.cancelled || r.status !== 'open') return;
+      toast(o.seat >= 0 && r.to_user ? `${r.to_name} declined your challenge.` : 'The challenge was cancelled.');
+      location.hash = '#/';
     }
 
     renderRoom() {

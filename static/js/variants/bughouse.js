@@ -241,7 +241,7 @@ export function makeBughouseTable(OnlineTable, { toast, fmtClock, seatRot, resul
         const rs = ob * 2 + c;
         const name = bh.room.names[rs] || r.names[c] || (c === 0 ? 'White' : 'Black');
         const hand = this.rs.hooks.hand(st, c);
-        return el('div', { class: 'player-bar vr-bar' + (r.status === 'playing' && r.to_move === c ? ' running' : '') + (rs === partner ? ' me' : '') },
+        return el('div', { class: 'player-bar vr-bar' + (r.status === 'playing' && r.to_move === c ? ' tempo' : '') + (rs === partner ? ' me' : '') },
           el('span', { class: 'side-dot', style: `background:${c === 0 ? '#f0f0f0' : '#202020'}` }),
           el('span', { class: 'pname', text: name + (rs === partner ? ' (partner)' : '') }),
           el('span', { class: 'vr-team muted', text: teamOf(ob, c) === 0 ? 'A' : 'B' }),
