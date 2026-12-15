@@ -9,22 +9,22 @@ Modes: A analysis, K against Kairos, O online, L local (one device). Variant gam
 run on the online table, so O items apply to K too.
 
 ## High
-- [ ] Auto-submit: standard's `#tool-autosubmit` (on by default in analysis) sends a lone move; variants always need Submit. A, O.
-- [ ] E key does nothing on variant analysis, though the engine card says "press E". A. (bug)
-- [ ] Engine keeps the old lines after switching to a sibling variation at the same ply (position key is the ply count). A. (bug)
-- [ ] No eval bar. A.
-- [ ] No eval graph. A.
-- [ ] No game review (Review card, Review after a game). A, O, K.
-- [ ] No check sounds (standard `sounds.action` on moves, submits, stepping). All.
-- [ ] No win/loss/draw end sounds (`sounds.end`); variants play a generic one. O, K, L.
+- [x] Auto-submit: standard's `#tool-autosubmit` (on by default in analysis) sends a lone move; variants always need Submit. A, O.
+- [x] E key does nothing on variant analysis, though the engine card says "press E". A. (bug)
+- [x] Engine keeps the old lines after switching to a sibling variation at the same ply (position key is the ply count). A. (bug)
+- [x] No eval bar. A.
+- [x] No eval graph. A.
+- [x] No game review (Review card, Review after a game). A, O, K.
+- [x] ~~No check sounds~~: not a difference: the site has no check sound file, and standard plays none either.
+- [x] ~~No win/loss/draw end sounds~~: not a difference: win, loss, draw and end are all the same GenericNotify sound.
 - [ ] No rematch. O, K.
 - [ ] No draw offers (button always hidden). O.
 - [ ] No Abort before the second move. O, K.
-- [ ] No promotion choice: always a queen. All.
-- [ ] No per-move engine scores in the move list; stepping back searches again. A.
+- [x] ~~No promotion choice~~: accepted (variants promote to a queen).
+- [x] No per-move engine scores in the move list; stepping back searches again. A.
 - [ ] No disconnect handling (claim victory / call a draw, "You have disconnected"). O.
 - [ ] A two-player friend challenge shows the seat room, not standard's challenge ticket. O.
-- [ ] No opening name or book hint. A, K.
+- [x] ~~No opening name or book hint~~: variants have no opening book (the standard book hint is now hidden on variant boards).
 
 ## Medium
 - [ ] Clock delay (per timeline) not shown. O.
@@ -38,18 +38,23 @@ run on the online table, so O items apply to K too.
 - [ ] Can't click pieces to see their moves when it isn't your turn. O, K.
 - [ ] Clicking a past position jumps to the live one (standard: a toast). O, K.
 - [ ] The Desktop engine switch is ignored for variants against Kairos. K.
-- [ ] Keyboard: no WASD panning, ArrowUp/Down, `?` help, Ctrl+C copy. A, O, K.
-- [ ] A finished game opened in analysis loses its resignation/flag result and Black's orientation. A.
-- [ ] Notation settings (full / lone) ignored. All.
-- [ ] Auto-flip setting ignored. A.
+- [x] Keyboard: no WASD panning, ArrowUp/Down, `?` help, Ctrl+C copy. A, O, K.
+- [x] A finished game opened in analysis loses its resignation/flag result and Black's orientation. A.
+- [x] Notation settings (full / lone) ignored. All.
+- [x] Auto-flip setting ignored. A.
 
 ## Low
-- [ ] While building a turn only one check arrow is drawn; no phantom boards; no "!" badges when stepping back online. All.
-- [ ] Draft bar hint and button titles worded differently ("turn" vs "action", no F key). All.
-- [ ] Nav buttons never disable at the start or end. All.
-- [ ] Input: right-click doesn't deselect; clicking the selected piece re-selects; moving doesn't clear arrows. All.
-- [ ] Coordinate chip format differs ("L0 T3w · e4" vs "(0T3) e4"). All.
-- [ ] Move list: empty text, tooltips (name vs LAN), no pending style, no LAN tooltip on engine lines.
+- [ ] While building a turn: every check is drawn now and past positions have their "!" badges; still no phantom boards (the faded boards checks come from).
+- [x] Draft bar hint and button titles worded differently ("turn" vs "action", no F key). All.
+- [x] Nav buttons never disable at the start or end. All.
+- [x] Input: right-click doesn't deselect; clicking the selected piece re-selects; moving doesn't clear arrows. All.
+- [x] Coordinate chip format differs ("L0 T3w · e4" vs "(0T3) e4"). All.
+- [ ] Move list: empty text, long-form tooltips and engine-line tooltips done; the pending style of an unsent turn is still missing (online).
 - [ ] Resign confirmation: modal instead of click twice. O, K.
 - [ ] Game dialog: no Blindfold view, can't challenge a specific player to a variant. O, K.
-- [ ] Saved game's name not shown in the variant analysis game card. A.
+- [x] Saved game's name not shown in the variant analysis game card. A.
+
+
+## Found later
+- [x] Two-player games greyed the loser's pieces and struck out their name ("out"): now only with four players.
+- [x] Variant checkmates drew no check lines: every mating check is drawn now, as on the standard board.

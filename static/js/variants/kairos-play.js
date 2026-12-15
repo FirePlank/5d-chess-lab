@@ -304,6 +304,8 @@ export class TableEngine {
           if (!after) return;
           const num = R.turnOf(s, R.presentV(s));
           const span = el('span', { class: 'line-move' }, (i === 0 || seat === 0) ? el('span', { class: 'num', text: seat === 1 ? `${num}…` : `${num}.` }) : null, R.turnText(s, { seat, moves: turn }, after, textOpts(s)));
+          // Its long form as the tooltip (the standard lines' LAN).
+          try { span.title = R.turnText(s, { seat, moves: turn }, after, { full: true, lone: false }); } catch { /* none */ }
           span.addEventListener('pointerdown', (e) => { e.preventDefault(); this.playLine(line.pv, i + 1); });
           moves.append(span);
           s = after;
