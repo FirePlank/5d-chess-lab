@@ -1014,6 +1014,21 @@ export function passChecks(st, seat = toMove(st)) {
   return all.map((c) => ({ ...c, from: real(c.from), to: real(c.to) }));
 }
 
+/**
+ * At a checkmate that ended the game, the checks that made it (as the standard board draws them
+ * then): every royal capture the mated seat faced, from the position as it was judged. [] otherwise.
+ */
+export function mateChecks(st) {
+  if (!st.over || st.over.reason !== 'checkmate') return [];
+  const out = st.events.findLast((e) => e.type === 'out' && e.how === 'checkmate');
+  const seat = out ? out.seat : toMove(st);
+  const s0 = cloneState(st);
+  s0.over = null;
+  s0.alive = st.alive.slice();
+  s0.alive[seat] = true;
+  return passChecks(s0, seat);
+}
+
 /** Whether `seat` is in check at the start of its turn: if it passed, the next player could take a royal. */
 export function inCheck(st, seat = toMove(st)) {
   if (st.rs.check === 'none') return null;
