@@ -253,7 +253,7 @@ export class VariantsPage {
       ? { ...analysisFrom(v, saved.record, saved.id), name: saved.name || null, viewSeat: saved.human === 'black' ? 1 : saved.human === 'white' ? 0 : null }
       : kept);
     // A new board (or an empty one left from before Turn Zero was the default) starts at Turn Zero.
-    if (!rec || (!rec.turns.length && !rec.start && !(rec.tree && rec.tree.length > 1))) rec = analysisRecord(v, { start: await defaultStart(v) });
+    if (!rec || (!rec.turns.length && !rec.start && !(rec.tree && rec.tree.length > 1))) rec = analysisRecord(v, { start: await defaultStart(v), mode: rec ? rec.mode : undefined }); // (the mode chosen stays)
     // The analysis board plays by today's rules: a board left from before a rule changed moves
     // to them when its turns are still legal (a game opened from its record keeps its own).
     if (!rec.fromGame && rec.date && rulesetOf(v, rec) !== rulesetOf(v, { ...rec, date: Date.now() })) {
