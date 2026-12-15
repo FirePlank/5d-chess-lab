@@ -51,6 +51,7 @@ export const NOTICES = {
   reconnected: ['You reconnected.', 'Opponent reconnected.'],
   'postgame-left': ['You left.', 'Opponent left.'],
   'postgame-returned': ['You returned.', 'Opponent returned.'],
+  'drawback-revealed': ['You revealed your drawback.', 'Opponent revealed their drawback.'],
 };
 
 /** "White wins by checkmate." and the like, for a finished game. */

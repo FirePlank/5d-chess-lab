@@ -151,6 +151,7 @@ jobs:
           node tests/variants-crazyhouse.mjs
           node tests/variants-spell.mjs
           node tests/variants-hex.mjs
+          node tests/variants-drawback.mjs
           node tests/variants-bughouse.mjs
           node tests/variants-handbrain.mjs
           node tests/variants-classic.mjs
@@ -244,6 +245,7 @@ jobs:
           node tests/variants-crazyhouse.mjs
           node tests/variants-spell.mjs
           node tests/variants-hex.mjs
+          node tests/variants-drawback.mjs
           node tests/variants-bughouse.mjs
           node tests/variants-handbrain.mjs
           node tests/variants-classic.mjs

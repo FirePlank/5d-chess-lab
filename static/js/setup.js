@@ -21,7 +21,7 @@ export const RATED_VARIANTS = ['Standard', 'Standard - Turn Zero'];
 
 const SUBMIT = { online: 'Create online game', friend: 'Challenge a friend', computer: 'Play against computer' };
 const TL_TITLE = 'Each turn the clock first waits this long per active timeline; unused delay is lost (the 5D tournament format: 5 minutes and 3 s per timeline)';
-const DEFAULTS = { variant: 'Standard - Turn Zero', timed: true, minutes: 5, inc: 0, tl: 3, side: 'r', level: 4, book: true, rated: true, view: 'normal', rules: 'standard', vmode: 'ffa', seat: -1 };
+const DEFAULTS = { dbMine: 3, dbTheirs: 3, variant: 'Standard - Turn Zero', timed: true, minutes: 5, inc: 0, tl: 3, side: 'r', level: 4, book: true, rated: true, view: 'normal', rules: 'standard', vmode: 'ffa', seat: -1 };
 /** Whether rule variant v is a game of two players on one board (a standard game's shape). */
 const twoPlayers = (v) => v.ruleset.seats.length === 2 && !v.meta.roles && !v.meta.room;
 /** A king in each seat's colour for the 4-player seat buttons. */
@@ -138,6 +138,20 @@ export class GameSetup {
     if (modes) {
       if (!modes.some((m) => m.id === this.o.vmode)) this.o.vmode = modes[0].id;
       $('#setup-mode').replaceChildren(...modes.map((m) => el('button', { type: 'button', class: m.id === this.o.vmode ? 'on' : '', title: m.note || '', text: m.name, onclick: () => { this.o.vmode = m.id; this.save(); } })));
+    }
+    // Drawback 5D: each side's level (0 none, 1-5, 'r' random); the drawbacks are dealt in secret.
+    const dbRow = !!(rv && rv.meta.drawbacks);
+    $('#setup-drawback-row').classList.toggle('hidden', !dbRow);
+    if (dbRow) {
+      const LV = ['None', 'Light', 'Mild', 'Medium', 'Heavy', 'Brutal'];
+      const seg = (key) => [0, 1, 2, 3, 4, 5, 'r'].map((lv) => el('button', {
+        type: 'button', class: this.o[key] === lv ? 'on' : '', title: lv === 'r' ? 'A random level (1 to 5), shown when the game starts' : lv ? `${LV[lv]} (level ${lv})` : 'No drawback',
+        text: lv === 'r' ? '?' : lv ? String(lv) : '–', onclick: () => { this.o[key] = lv; this.save(); },
+      }));
+      $('#setup-db-mine').replaceChildren(...seg('dbMine'));
+      $('#setup-db-theirs').replaceChildren(...seg('dbTheirs'));
+      const word = (lv) => (lv === 'r' ? 'a random level' : lv ? `${LV[lv]} (${lv})` : 'no drawback');
+      $('#setup-db-note').textContent = `You: ${word(this.o.dbMine)} · Opponent: ${word(this.o.dbTheirs)}. Each drawback is dealt at random from its level when the game starts.`;
     }
     // Sides: more than two seats pick a seat by its colour.
     // (Hand and Brain: the four roles, a brain and a hand per side.)
@@ -279,7 +293,8 @@ export class GameSetup {
         // (variants/online.js); where the server can't be reached, a game on this page only.
         const kairos = this.mode === 'computer' ? { level: this.o.level } : undefined;
         try {
-          r = await edge('variant_create', { variant: rv.id, mode: opening ? opening.mode : rv.meta.modes ? this.o.vmode : undefined, base_ms: tc.base_ms, inc_ms: tc.base_ms ? tc.inc_ms : 0, delay_ms: tc.base_ms ? tc.delay_ms : 0, private: this.mode === 'friend' || this.mode === 'challenge', seat, start, kairos, turns: opening ? opening.turns : undefined });
+          r = await edge('variant_create', { variant: rv.id, mode: opening ? opening.mode : rv.meta.modes ? this.o.vmode : undefined, base_ms: tc.base_ms, inc_ms: tc.base_ms ? tc.inc_ms : 0, delay_ms: tc.base_ms ? tc.delay_ms : 0, private: this.mode === 'friend' || this.mode === 'challenge', seat, start, kairos, turns: opening ? opening.turns : undefined,
+            drawbacks: rv.meta.drawbacks ? { levels: seat === 0 ? [this.o.dbMine, this.o.dbTheirs] : [this.o.dbTheirs, this.o.dbMine] } : undefined });
         } catch (e) {
           if (!kairos || !e.network) throw e;
           toast('Online play is not reachable: playing on this page only');
