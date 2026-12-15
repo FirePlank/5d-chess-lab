@@ -16,6 +16,7 @@ import { prefs, togglePerspective, boardViewTitle } from '../prefs.js';
 import { $, el, toast, store, confirmDialog, fmtClock, fmtScore, svg } from '../util.js';
 import { drawEvalGraph, graphIndexAt } from '../eval-graph.js';
 import { VariantReview } from './review.js';
+import { pieceImg } from './room-ui.js';
 import { LAPSE } from '../review-stats.js';
 
 export const CURRENT = 'variantCurrent'; // the game played on this page (#/variants/local)
@@ -1298,8 +1299,8 @@ export class Table {
           hand.length ? hand.map(({ k, n }) => el('button', {
             class: 'vr-hand-pc' + (this.dropKind === k && mine ? ' on' : ''), type: 'button', disabled: !mine,
             title: mine ? `Drop a ${{ p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' }[k]}` : '',
-            style: `color:${this.n === 2 ? (i === 0 ? '#f4f4f0' : '#1c1c1c') : s.color}`, onclick: () => this.pickDrop(k),
-          }, el('span', { class: 'g', text: GLYPH[k] }), n > 1 ? el('span', { class: 'n', text: String(n) }) : null))
+            onclick: () => this.pickDrop(k),
+          }, pieceImg(k, this.rs.seats[i].letter !== 'b'), n > 1 ? el('span', { class: 'n', text: String(n) }) : null))
             : null)); // an empty hand takes no room (.vr-hand:empty)
       }
       return bar;
