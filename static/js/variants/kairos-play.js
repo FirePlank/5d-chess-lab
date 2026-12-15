@@ -8,7 +8,7 @@
 import { textOpts } from './notation.js';
 import * as R from './core/rules.js';
 import { enginePlays, engineState } from './engine.js';
-import { $, el, toast, store, fmtScore, fmtNodes } from '../util.js';
+import { $, el, toast, store, fmtScore, fmtNodes, winChance } from '../util.js';
 import { threadsSupported } from '../kairos.js';
 
 /** Thinking time per level (ms): the engine's own level weakens it further (noise, depth). */
@@ -119,6 +119,9 @@ export class TableEngine {
     if (!card) { this.plays = false; return; }
     // Found in the card: it is out of the document while the board is rebuilt.
     const q = (id) => card.querySelector('#' + id);
+    // The standard board's opening book hint: variants have no book.
+    const bookHint = q('book-hint');
+    if (bookHint) bookHint.classList.add('hidden');
     const d = this.dom = {
       card, toggle: q('engine-toggle'), eval: q('engine-eval'), where: q('engine-where'), tech: q('engine-tech'),
       stats: q('engine-stats'), deeper: q('engine-deeper'), linesBox: q('engine-lines'), progress: q('engine-progress'),
@@ -157,6 +160,26 @@ export class TableEngine {
 
   restart() { this.key = null; this.analyse(); }
 
+  // Per position (posKey): the best score known {score, depth} (the move list, the graph, the eval
+  // bar), and the finished search (shown again without searching, as the standard board's cache).
+  get scores() { return (this._scores ||= new Map()); }
+  get finished() { return (this._finished ||= new Map()); }
+
+  /** The analysis board's node `id`: its best known score for White, or null. */
+  scoreAt(id) { const s = this.scores.get(`n${id}`); return s ? s.score : null; }
+
+  /** Keep what search `info` of position `pk` says, and redraw the scores shown (at most every 250 ms). */
+  remember(pk, info) {
+    const best = info.lines && info.lines[0];
+    if (!best || info.seat == null) return;
+    const old = this.scores.get(pk);
+    if (old && old.depth > info.depth) return;
+    this.scores.set(pk, { score: this.score(best, info.seat), depth: info.depth });
+    if (info.done) this.finished.set(pk, info);
+    clearTimeout(this.evalTimer);
+    this.evalTimer = setTimeout(() => { if (!this.stopped && this.t.renderEvals) this.t.renderEvals(); }, 250);
+  }
+
   analyse() {
     const st = this.shownPos();
     const key = `${this.posKey()}|${this.lines}|${this.targetDepth()}`;
@@ -171,6 +194,16 @@ export class TableEngine {
     if (this.key === key) return;
     this.key = key;
     this.info = null;
+    // Searched to this depth with enough lines already: shown again without searching.
+    const done = this.finished.get(this.posKey());
+    if (done && done.depth >= this.targetDepth() && (done.lines || []).length >= this.lines) {
+      if (this.busy && this.engine) (this.engine.vengine || this.engine).stop();
+      this.busy = false;
+      this.info = done;
+      this.runSt = st;
+      this.renderEngine();
+      return;
+    }
     this.renderEngine();
     if (st.over) return;
     this.run(st, key);
@@ -179,10 +212,12 @@ export class TableEngine {
   async run(st, key) {
     this.busy = true;
     const deep = this.targetDepth() >= MAX_DEPTH;
+    const pk = this.posKey();
     const p = this.engine.vsearch({ variant: this.t.v.id, state: engineState(st), depth: this.targetDepth(), multiPV: this.lines, movetime: deep ? DEEPER_MS : ANALYSIS_MS, hashMb: this.engine.hashMb },
       (line) => {
         if (this.key !== key) return;
         try { this.info = JSON.parse(line.slice(6)); } catch { return; }
+        this.remember(pk, this.info);
         this.renderEngine();
       });
     this.runSt = st;
@@ -191,6 +226,7 @@ export class TableEngine {
     this.busy = false;
     if (this.stopped || !r) { this.renderEngine(); return; }
     this.info = { depth: r.depth, nodes: r.nodes, nps: r.time ? Math.round((r.nodes * 1000) / r.time) : 0, seat: r.seat, lines: r.lines, done: true };
+    this.remember(pk, this.info);
     this.renderEngine();
   }
 
@@ -214,7 +250,20 @@ export class TableEngine {
     const running = this.on && this.busy && !(info && info.done);
     d.card.classList.toggle('computing', !!running);
     const lines = info && info.lines ? info.lines.slice(0, this.lines) : [];
-    d.eval.textContent = this.on && lines.length ? fmtScore(this.score(lines[0], info.seat)) : '-';
+    // The search's score, else the best known for this position (as the standard card).
+    const known = this.scores.get(this.posKey());
+    const score = this.on && lines.length ? this.score(lines[0], info.seat) : known ? known.score : null;
+    d.eval.textContent = score ? fmtScore(score) : '-';
+    // The eval bar beside the board (two players: White's chances), as the standard board's.
+    const bar = document.getElementById('eval-bar');
+    if (bar && t.analysis) {
+      const show = !!score && t.n === 2 && this.plays;
+      bar.classList.toggle('hidden', !show);
+      if (show) {
+        document.getElementById('eval-bar-black').style.height = `${50 - winChance(score) * 50}%`;
+        bar.classList.toggle('flipped', !!(t.board && t.board.rot === 2));
+      }
+    }
     let stats = null;
     if (!this.plays) stats = 'Kairos does not play this variant yet';
     else if (!this.on) stats = 'Off · press E';

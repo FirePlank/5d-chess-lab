@@ -428,10 +428,12 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
 #workspace.ruled .vr-host-area { display: block; position: absolute; inset: 0; z-index: 1; }
 #workspace.ruled .vr-host-area > .vr-area { position: absolute; inset: 0; }
 #workspace.ruled #board-area > :not(.vr-host-area),
-#workspace.ruled #eval-bar,
 #workspace.ruled #side-analysis > .game-info,
 #workspace.ruled #side-analysis > #engine-card,
 #workspace.ruled #side-analysis > .moves-panel,
 #workspace.ruled #side-analysis > .review-card { display: none !important; }
 /* The engine card on a rule variant's board: no casting of its analysis to the stream overlay. */
 #workspace.ruled #engine-cast { display: none !important; }
+
+/* The evaluation graph under a variant analysis board's moves (the standard #graph's). */
+.vr-graph { width: 100%; height: 100%; display: block; cursor: pointer; }

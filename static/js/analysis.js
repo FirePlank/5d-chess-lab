@@ -21,6 +21,7 @@ import { EngineSwitch, externalEngines, engineChoice, setEngineChoice, removeEng
 import { Review, LEVELS, LEVEL, CHUNK, reviewKey, loadReview, saveReview, nodesFor, reviewEngines } from './review.js';
 import { summarize, LAPSES, LAPSE, judgmentText } from './review-stats.js';
 import { showStatus, isOver } from './game-status.js';
+import { drawEvalGraph } from './eval-graph.js';
 
 const THROTTLE_MS = 70;
 /** "Go deeper" searches the current position to this depth. */
@@ -593,6 +594,8 @@ export class Analysis {
    */
   renderBook() {
     const box = $('#book-hint');
+    // A rule variant's board is shown (its engine card has this box): variants have no book.
+    if (this.rulesId) { box.classList.add('hidden'); return; }
     let moves = [], opening = null;
     try { ({ moves, opening } = this.rules.call({ cmd: 'book', node: this.cur })); } catch (e) { /* No theory here. */ }
     renderOpening($('#analysis-opening'), opening, openingLink(this.tree, opening, this.variants));
@@ -761,68 +764,13 @@ export class Analysis {
     wrap.classList.toggle('hidden', line.length < 3 || !hasData);
     wrap.classList.toggle('reviewed', !!this.review);
     if (wrap.classList.contains('hidden')) return;
-    const dpr = window.devicePixelRatio || 1;
-    const W = cv.clientWidth, H = cv.clientHeight;
-    cv.width = W * dpr; cv.height = H * dpr;
-    const ctx = cv.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const css = getComputedStyle(document.documentElement);
-    const text = css.getPropertyValue('--muted').trim();
-    const accent = css.getPropertyValue('--accent').trim();
-    const dark = document.documentElement.dataset.theme === 'dark';
-    const n = line.length;
-    const X = (i) => 6 + (W - 12) * (i / Math.max(1, n - 1));
-    const Y = (w) => H / 2 - (H / 2 - 6) * w;
-    this.graphGeom = { X, n, line };
-    // Book region.
     let book = 0;
-    while (book + 1 < n && this.node(line[book + 1]).book) book++;
-    if (book > 0) {
-      ctx.fillStyle = css.getPropertyValue('--warn').trim();
-      ctx.globalAlpha = 0.09;
-      ctx.fillRect(0, 0, X(book), H);
-      ctx.globalAlpha = 1;
-    }
-    // Area under the curve.
-    const pts = line.map((id, i) => [X(i), scoreOf(id)]).filter((p) => p[1]);
-    if (pts.length) {
-      ctx.beginPath();
-      ctx.moveTo(pts[0][0], Y(0));
-      for (const [x, s] of pts) ctx.lineTo(x, Y(winChance(s)));
-      ctx.lineTo(pts[pts.length - 1][0], Y(0));
-      ctx.closePath();
-      ctx.save();
-      ctx.clip();
-      ctx.fillStyle = dark ? 'rgba(235,235,245,.85)' : 'rgba(255,255,255,1)';
-      ctx.fillRect(0, 0, W, H / 2);
-      ctx.fillStyle = dark ? 'rgba(0,0,0,.55)' : 'rgba(40,40,52,.85)';
-      ctx.fillRect(0, H / 2, W, H / 2);
-      ctx.restore();
-      ctx.strokeStyle = accent;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      pts.forEach(([x, s], i) => (i ? ctx.lineTo(x, Y(winChance(s))) : ctx.moveTo(x, Y(winChance(s)))));
-      ctx.stroke();
-    }
-    ctx.strokeStyle = text;
-    ctx.globalAlpha = 0.35;
-    ctx.beginPath(); ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); ctx.stroke();
-    ctx.globalAlpha = 1;
-    // The review's lapses, as dots in their colours (lichess's chart points).
-    line.forEach((id, i) => {
-      const j = this.judgmentAt(id), s = scoreOf(id);
-      if (!j || !s) return;
-      ctx.fillStyle = css.getPropertyValue(`--c-${j.kind}`).trim();
-      ctx.beginPath();
-      ctx.arc(X(i), Y(winChance(s)), j.kind === 'inaccuracy' ? 2.5 : 3.2, 0, Math.PI * 2);
-      ctx.fill();
+    while (book + 1 < line.length && this.node(line[book + 1]).book) book++;
+    const { X, n } = drawEvalGraph(cv, {
+      scores: line.map((id) => scoreOf(id) || null), book,
+      marks: line.map((id) => { const j = this.judgmentAt(id); return j ? j.kind : null; }), cur: line.indexOf(this.cur),
     });
-    const ci = line.indexOf(this.cur);
-    if (ci >= 0) {
-      ctx.strokeStyle = '#e8590c';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(X(ci), 0); ctx.lineTo(X(ci), H); ctx.stroke();
-    }
+    this.graphGeom = { X, n, line };
   }
 
   // ---------------------------------------------------------------- engine

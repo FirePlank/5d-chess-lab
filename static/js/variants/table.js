@@ -13,7 +13,8 @@ import { rulesetOf, analysisRecord, analysisFrom, readRecord } from './record-io
 import { Rules } from '../kairos.js';
 import { sounds } from '../sound.js';
 import { prefs, togglePerspective, boardViewTitle } from '../prefs.js';
-import { $, el, toast, store, confirmDialog, fmtClock, svg } from '../util.js';
+import { $, el, toast, store, confirmDialog, fmtClock, fmtScore, svg } from '../util.js';
+import { drawEvalGraph, graphIndexAt } from '../eval-graph.js';
 
 export const CURRENT = 'variantCurrent'; // the game played on this page (#/variants/local)
 export const RULES_SEEN = 'variantRulesSeen';
@@ -435,10 +436,26 @@ export class Table {
     d.moves.setAttribute('tabindex', '0');
     d.moves.setAttribute('aria-label', 'Actions');
     d.nav.className = 'controls';
+    // The evaluation graph (the standard board's, under the moves): a click goes there, hovering names it.
+    d.graph = el('canvas', { class: 'vr-graph', 'aria-label': 'Evaluation graph' });
+    d.graphTip = el('div', { class: 'graph-tip hidden', role: 'tooltip' });
+    d.graphWrap = el('div', { class: 'graph-wrap hidden' }, d.graph, d.graphTip);
+    const at = (e) => (this.graphGeom ? graphIndexAt(d.graph, this.graphGeom.n, e.clientX) : null);
+    d.graph.addEventListener('click', (e) => { const i = at(e); if (i != null) this.gotoNode(this.graphGeom.line[i]); });
+    d.graph.addEventListener('mousemove', (e) => {
+      const i = at(e);
+      if (i == null) return;
+      const id = this.graphGeom.line[i], s = this.engine && this.engine.scoreAt(id);
+      d.graphTip.textContent = [id ? this.nodeLabel(id) : 'Start', s ? fmtScore(s) : null].filter(Boolean).join(' · ');
+      d.graphTip.classList.remove('hidden');
+      const x = this.graphGeom.X(i);
+      d.graphTip.style.left = `${Math.max(0, Math.min(d.graph.clientWidth - d.graphTip.offsetWidth, x - d.graphTip.offsetWidth / 2))}px`;
+    });
+    d.graph.addEventListener('mouseleave', () => d.graphTip.classList.add('hidden'));
     return [
       el('div', { class: 'panel game-info' }, d.players, d.meta, d.bars, d.status, d.tl, d.note, d.tools),
       d.engineSlot,
-      el('div', { class: 'panel moves-panel' }, d.moves, d.nav),
+      el('div', { class: 'panel moves-panel' }, d.moves, d.graphWrap, d.nav),
     ];
   }
 
@@ -905,6 +922,45 @@ export class Table {
     if (!p.must.length && !p.may.length) this.submit();
   }
 
+  // ---- the engine's scores on the analysis board: the move list's and the graph (the standard board's)
+
+  /** The move list and the graph again, as new scores come in. */
+  renderEvals() {
+    if (!this.analysis || !this.dom || this.stopped) return;
+    this.renderMoves();
+    this.renderGraph();
+  }
+
+  /** The graph of the line shown (its main line to the end), once two or more scores are known. */
+  renderGraph() {
+    const d = this.dom;
+    if (!d.graphWrap) return;
+    const line = [0];
+    for (const id of this.lineTo(this.node)) line.push(id);
+    for (let c = this.node; this.tree[c].children.length;) { c = this.tree[c].children[0]; line.push(c); }
+    const scores = line.map((id) => (this.engine && this.engine.scoreAt(id)) || null);
+    const show = line.length >= 3 && scores.some(Boolean);
+    d.graphWrap.classList.toggle('hidden', !show);
+    if (!show) { this.graphGeom = null; return; }
+    const { X, n } = drawEvalGraph(d.graph, { scores, cur: line.indexOf(this.node) });
+    this.graphGeom = { X, n, line };
+  }
+
+  /** "12… (0T12)Nf3": node `id`'s number and action, as the graph's tooltip names it. */
+  nodeLabel(id) {
+    const T = this.tree, first = R.toMove(this.positions[0] || this.committed);
+    let round = 0, black = false;
+    for (const c of [...this.lineTo(id)]) {
+      const { parent, turn } = T[c];
+      const starts = !parent || turn.seat <= T[parent].turn.seat || (this.n === 2 && turn.seat === first);
+      if (starts) round++;
+      black = this.n === 2 && turn.seat !== first;
+    }
+    let text = '?';
+    try { const b = this.posOf(T[id].parent); text = R.turnText(b, T[id].turn, this.posOf(id), textOpts(b)); } catch { /* ? */ }
+    return `${round}${black ? '…' : '.'} ${text}`;
+  }
+
   /** Analysis: the sibling variation `d` (-1 above, 1 below) of the node shown. */
   sibling(d) {
     const p = this.tree[this.node].parent;
@@ -1172,6 +1228,7 @@ export class Table {
     d.note.textContent = note;
     d.note.classList.toggle('hidden', !note);
     this.renderMoves();
+    if (this.analysis) this.renderGraph();
     // As the standard nav: First and Previous off at the start, Next and Last at the end.
     const atStart = this.analysis ? this.tree[this.node].parent == null : (this.viewAt ?? this.positions.length - 1) === 0;
     const atEnd = this.analysis ? !this.tree[this.node].children.length : this.viewAt == null;
@@ -1445,7 +1502,9 @@ export class Table {
         if (black) row.append(el('div', { class: 'mv empty', text: '…' }));
         if (n > 2) row.append(el('div', { class: 'vr-cell' }));
       }
-      const mv = hook(el('div', { class: 'mv' + (id === this.node ? ' cur' : ''), title: tip(id) }, dot(id), textOf(id)), id);
+      const s = this.engine && this.engine.scoreAt(id);
+      const mv = hook(el('div', { class: 'mv' + (id === this.node ? ' cur' : ''), title: tip(id) }, dot(id), textOf(id),
+        s ? el('span', { class: 'mv-eval', text: fmtScore(s) }) : null), id);
       (n > 2 ? row.lastChild : row).append(mv);
       if (n === 2 && black) row = null;
       const sibs = T[T[id].parent].children;
