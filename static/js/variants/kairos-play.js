@@ -185,7 +185,17 @@ export class TableEngine {
   get finished() { return (this._finished ||= new Map()); }
 
   /** The analysis board's node `id`: its best known score for White, or null. */
-  scoreAt(id) { const s = this.scores.get(`n${id}`); return s ? s.score : null; }
+  scoreAt(id) { if (!this.fixedSide()) return null; const s = this.scores.get(`n${id}`); return s ? s.score : null; }
+
+  /**
+   * Whether scores have a fixed "+" side: two players (the first seat), or Teams (Red and Yellow's
+   * team). In a free-for-all a score is the side to move's standing against the other three, so
+   * the move list, the graph and the eval bar (one side's chances) show none.
+   */
+  fixedSide() {
+    const st = this.shownPos();
+    return this.t.n === 2 || !!(st && st.teams);
+  }
 
   /** Keep what search `info` of position `pk` says, and redraw the scores shown (at most every 250 ms). */
   remember(pk, info) {
@@ -259,7 +269,10 @@ export class TableEngine {
 
   /** A line's score for White, as the standard board writes it. */
   score(line, seat) {
-    const sign = seat === 0 ? 1 : -1;
+    // Two players: the first seat's view; Teams: the first seat's team's; free-for-all: the side to
+    // move's (its standing against the field, shown in its colour).
+    const st = this.shownPos();
+    const sign = this.t.n === 2 ? (seat === 0 ? 1 : -1) : st && st.teams ? (st.teams[seat] === st.teams[0] ? 1 : -1) : 1;
     return line.mate != null ? { mate: line.mate * sign } : { cp: line.score * sign };
   }
 
@@ -281,10 +294,14 @@ export class TableEngine {
     const known = this.scores.get(this.posKey());
     const score = this.on && lines.length ? this.score(lines[0], info.seat) : known ? known.score : null;
     d.eval.textContent = score ? fmtScore(score) : '-';
+    // Free-for-all: the score is the side to move's, in its colour.
+    const own = !this.fixedSide() && info && info.seat != null && t.rs.seats[info.seat];
+    d.eval.style.color = own && score ? own.color : '';
+    d.eval.title = own ? `${own.name}'s standing against the other players (points and material)` : '';
     // The eval bar beside the board (two players: White's chances), as the standard board's.
     const bar = document.getElementById('eval-bar');
     if (bar && t.analysis) {
-      const show = !!score && t.n === 2 && this.plays;
+      const show = !!score && this.fixedSide() && this.plays;
       bar.classList.toggle('hidden', !show);
       if (show) {
         document.getElementById('eval-bar-black').style.height = `${50 - winChance(score) * 50}%`;
