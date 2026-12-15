@@ -3,7 +3,7 @@
 // board, the game table, the records and the viewer are shared. See docs/design/rule_variants.md.
 
 export const VARIANTS = [
-  { id: 'four', path: './four/ruleset.js', tags: ['4 players', 'Teams', 'Online'] },
+  { id: 'four', path: './four/ruleset.js', tags: ['4 players', 'Teams', 'Kairos', 'Online'] },
   { id: 'duck', path: './duck/ruleset.js', tags: ['2 players', 'Kairos', 'Online'] },
   { id: 'fog', path: './fog/ruleset.js', tags: ['2 players', 'Hidden info', 'Online'] },
   { id: 'koth', path: './koth/ruleset.js', tags: ['2 players', 'Online'] },
