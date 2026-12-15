@@ -19,9 +19,10 @@ import * as fairplay from './fairplay.js';
 import { CastLink, validRoom, positionPacket, enginePacket } from './cast.js';
 import { EngineSwitch, externalEngines, engineChoice, setEngineChoice, removeEngine, addEngine, engineFromParams, APP_URL } from './external-engine.js';
 import { Review, LEVELS, LEVEL, CHUNK, reviewKey, loadReview, saveReview, nodesFor, reviewEngines } from './review.js';
-import { summarize, LAPSES, LAPSE, judgmentText } from './review-stats.js';
+import { summarize, LAPSE, judgmentText } from './review-stats.js';
 import { showStatus, isOver } from './game-status.js';
 import { drawEvalGraph } from './eval-graph.js';
+import { renderReviewSummary } from './review-summary.js';
 
 const THROTTLE_MS = 70;
 /** "Go deeper" searches the current position to this depth. */
@@ -377,7 +378,7 @@ export class Analysis {
         this.ruledControls(true);
       }
       this.rulesKey = key;
-      const host = { area: $('#vr-host-area'), side: $('#vr-host-side'), engineCard: (this.engineCard ||= $('#engine-card')), sync: (t) => this.syncRuled(t), load: () => this.openLoad() };
+      const host = { area: $('#vr-host-area'), side: $('#vr-host-side'), engineCard: (this.engineCard ||= $('#engine-card')), reviewCard: (this.reviewCard ||= $('#review-card')), reviewLevel: () => this.reviewLevel, setReviewLevel: (id) => this.setReviewLevel(id), sync: (t) => this.syncRuled(t), load: () => this.openLoad() };
       const v = await variants.hostAnalysis(id, host, { game: game != null ? +game : null, record, fresh });
       if (this.rulesKey !== key) return;
       if (!v) { toast('That variant has no analysis board', { error: true }); location.replace('#/analysis'); return; }
@@ -402,7 +403,11 @@ export class Analysis {
     // The engine card: the variant board takes it into its panel; standard 5D's again after.
     this.engineCard ||= $('#engine-card'); // held: the variant board's rebuilds take it out of the page
     this.engineCard.querySelector('#set-review-level').closest('.setting').classList.toggle('hidden', on);
+    this.reviewCard ||= $('#review-card');
     if (!on) {
+      // The variant board's eval bar goes; the standard board's shows when it has a score.
+      $('#eval-bar').classList.add('hidden');
+      $('#side-analysis > .moves-panel').after(this.reviewCard);
       $('#side-analysis > .game-info').after(this.engineCard);
       this.engineCard.querySelector('#engine-toggle').disabled = false;
     }
@@ -459,6 +464,7 @@ export class Analysis {
     $('#workspace').classList.remove('ruled');
     this.ruledControls(false);
     this.renderEngine();
+    this.renderReview();
     $('#variant-selector').classList.remove('hidden');
     $('#rules-position-selector').classList.add('hidden');
     if (this.rulesPicker) this.rulesPicker.setValue('Standard 5D');
@@ -1162,6 +1168,9 @@ export class Analysis {
 
   /** Review the main line at `levelId` (a review in progress is replaced). */
   startReview(levelId) {
+    // A rule variant's board is shown: its own review (variants/review.js).
+    const t = this.hosted();
+    if (t) { if (t.reviewer) t.reviewer.start(levelId); return; }
     const level = LEVEL[levelId] || LEVEL.normal;
     const ml = this.mainline();
     if (ml.length < 2) return;
@@ -1230,6 +1239,8 @@ export class Analysis {
 
   /** Stop a review in progress (the review shown before it, if any, comes back). */
   cancelReview() {
+    const t = this.hosted();
+    if (t && t.reviewer) t.reviewer.cancel();
     const rv = this.review;
     if (!rv || !rv.running) return;
     rv.run.cancel();
@@ -1340,6 +1351,7 @@ export class Analysis {
   }
 
   renderReview() {
+    if (this.rulesId) return; // the review card is the rule variant board's (variants/review.js)
     const card = $('#review-card');
     const rv = this.review;
     $('#side-analysis').classList.toggle('reviewed', !!rv);
@@ -1385,6 +1397,8 @@ export class Analysis {
   setReviewLevel(id) {
     this.reviewLevel = id;
     store('reviewLevel', id);
+    const t = this.hosted();
+    if (t && t.reviewer) { t.reviewer.render(); return; }
     this.renderLevels();
   }
 
@@ -1406,27 +1420,7 @@ export class Analysis {
 
   /** Per player: accuracy, lapses (each a link to the next one) and average loss (lichess's advice summary). */
   renderSummary(rv) {
-    const box = $('#review-summary');
-    const sum = rv.summary;
-    if (!sum) return box.replaceChildren();
-    const names = [this.meta.white || 'White', this.meta.black || 'Black'];
-    box.replaceChildren(...[0, 1].map((side) => {
-      const p = sum.players[side];
-      const acc = p.accuracy == null ? '–' : `${Math.round(p.accuracy)}%`;
-      const rows = LAPSES.map((l) => {
-        const n = p[l.kind];
-        return el('button', {
-          type: 'button', class: `advice-summary__error ${l.kind}${n ? '' : ' none'}`, disabled: !n,
-          title: n ? `Go to ${names[side]}'s next ${l.name.toLowerCase()}` : null,
-          onclick: () => this.jumpToLapse(side, l.kind),
-        }, el('strong', { text: String(n) }), el('span', { class: 'symbol', text: l.glyph }), n === 1 ? l.name : l.plural);
-      });
-      return el('div', { class: 'advice-summary__side' },
-        el('div', { class: 'advice-summary__player' }, el('i', { class: `side-dot ${side ? 'black' : 'white'}` }), el('span', { text: names[side] })),
-        el('div', { class: 'advice-summary__accuracy', title: "Accuracy (lichess's formula: how much of the winning chances each action kept)" }, el('strong', { text: acc }), 'accuracy'),
-        ...rows,
-        el('div', { class: 'advice-summary__acpl', title: 'Average centipawn loss' }, el('strong', { text: p.acpl == null ? '–' : String(p.acpl) }), 'Avg. centipawn loss'));
-    }));
+    renderReviewSummary($('#review-summary'), rv.summary, [this.meta.white || 'White', this.meta.black || 'Black'], (side, kind) => this.jumpToLapse(side, kind));
   }
 
   bindReview() {

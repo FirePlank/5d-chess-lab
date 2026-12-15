@@ -15,6 +15,8 @@ import { sounds } from '../sound.js';
 import { prefs, togglePerspective, boardViewTitle } from '../prefs.js';
 import { $, el, toast, store, confirmDialog, fmtClock, fmtScore, svg } from '../util.js';
 import { drawEvalGraph, graphIndexAt } from '../eval-graph.js';
+import { VariantReview } from './review.js';
+import { LAPSE } from '../review-stats.js';
 
 export const CURRENT = 'variantCurrent'; // the game played on this page (#/variants/local)
 export const RULES_SEEN = 'variantRulesSeen';
@@ -156,6 +158,13 @@ export class Table {
     this.board.setState(this.cur);
     // Kairos: its seat in a game against it, the analysis board's engine (kairos-play.js).
     this.engine = new TableEngine(this);
+    // The analysis board's game review (the standard review card).
+    if (this.analysis && this.host && this.host.reviewCard) {
+      this.reviewer = new VariantReview(this);
+      this.reviewer.attach(this.dom.reviewSlot);
+      // Opened by a game's Review: reviewed at once (unless a review of it is kept here).
+      if (rec.review) { delete rec.review; this.reviewer.find(); if (!this.reviewer.rv) setTimeout(() => { if (!this.stopped) this.reviewer.start(); }, 0); }
+    }
     this.render();
 
   }
@@ -398,10 +407,13 @@ export class Table {
     // Analysis and New game at the end; Spectating for those watching.
     d.newGame = act('i-search', 'Analysis', () => this.analyse());
     d.newGame.title = 'Open in the analysis board';
+    // Game review (the standard game's): the game on the analysis board, reviewed at once.
+    d.review = act('i-sparkle', 'Review', () => this.analyse({ review: true }));
+    d.review.title = 'Game review: Kairos judges every action';
     d.newLink = el('a', { class: 'ctrl-text', href: '#/', title: 'Back to the lobby' }, svg('i-plus'), el('span', { text: 'New game' }));
     d.spectating = el('span', { class: 'og-spectating hidden' }, svg('i-eye'), 'Spectating');
     d.tools = el('div', { class: 'vr-tools' });
-    d.actions = el('div', { class: 'og-actions vr-actions' }, d.resign, d.claim, d.drawBtn, d.newGame, d.newLink, d.spectating);
+    d.actions = el('div', { class: 'og-actions vr-actions' }, d.resign, d.claim, d.drawBtn, d.newGame, d.review, d.newLink, d.spectating);
     d.live = el('div', { class: 'panel play-live vr-live' }, d.title, d.tools, d.bars, d.status, d.tl, d.note, d.moves, d.nav, d.result, d.actions);
     const side = this.analysis ? this.buildAnalysisSide() : el('aside', { class: 'vr-side' }, d.live);
     if (this.analysis) this.buildTools();
@@ -432,6 +444,7 @@ export class Table {
     d.title.classList.add('hidden');
     d.result.classList.add('hidden');
     d.engineSlot = el('div', { class: 'hidden' });
+    d.reviewSlot = el('div', { class: 'hidden' });
     d.moves.className = 'moves';
     d.moves.setAttribute('tabindex', '0');
     d.moves.setAttribute('aria-label', 'Actions');
@@ -456,6 +469,7 @@ export class Table {
       el('div', { class: 'panel game-info' }, d.players, d.meta, d.bars, d.status, d.tl, d.note, d.tools),
       d.engineSlot,
       el('div', { class: 'panel moves-panel' }, d.moves, d.graphWrap, d.nav),
+      d.reviewSlot,
     ];
   }
 
@@ -645,7 +659,7 @@ export class Table {
   }
 
   /** This game on the analysis board: step back to any turn and play on from there. */
-  async analyse() {
+  async analyse({ review = false } = {}) {
     // Hand and Brain is standard 5D chess played another way: its games go to the standard
     // analysis board (the engine there analyses them), as a 5D PGN.
     if (this.v.meta.format === true) {
@@ -661,7 +675,7 @@ export class Table {
     }
     // The board turned to the side this player had (Black's game opens from Black's side).
     const viewSeat = this.online ? (this.online.seat >= 0 ? this.online.seat : null) : this.rec.engine ? 1 - this.rec.engine.seat : null;
-    this.page.keepAnalysis(this.v.id, { ...analysisFrom(this.v, this.rec), viewSeat });
+    this.page.keepAnalysis(this.v.id, { ...analysisFrom(this.v, this.rec), viewSeat, review });
     location.hash = `#/analysis?rules=${encodeURIComponent(this.v.id)}`;
   }
 
@@ -938,11 +952,15 @@ export class Table {
     const line = [0];
     for (const id of this.lineTo(this.node)) line.push(id);
     for (let c = this.node; this.tree[c].children.length;) { c = this.tree[c].children[0]; line.push(c); }
-    const scores = line.map((id) => (this.engine && this.engine.scoreAt(id)) || null);
+    // A reviewed position's score is the review's (one budget for every position), else the best known.
+    const rv = this.reviewer;
+    const scores = line.map((id) => (rv && rv.scoreAt(id)) || (this.engine && this.engine.scoreAt(id)) || null);
     const show = line.length >= 3 && scores.some(Boolean);
     d.graphWrap.classList.toggle('hidden', !show);
+    d.graphWrap.classList.toggle('reviewed', !!(rv && rv.rv));
     if (!show) { this.graphGeom = null; return; }
-    const { X, n } = drawEvalGraph(d.graph, { scores, cur: line.indexOf(this.node) });
+    const marks = line.map((id) => { const j = rv && rv.judgmentAt(id); return j ? j.kind : null; });
+    const { X, n } = drawEvalGraph(d.graph, { scores, marks, cur: line.indexOf(this.node) });
     this.graphGeom = { X, n, line };
   }
 
@@ -1229,6 +1247,7 @@ export class Table {
     d.note.classList.toggle('hidden', !note);
     this.renderMoves();
     if (this.analysis) this.renderGraph();
+    if (this.reviewer) this.reviewer.render();
     // As the standard nav: First and Previous off at the start, Next and Last at the end.
     const atStart = this.analysis ? this.tree[this.node].parent == null : (this.viewAt ?? this.positions.length - 1) === 0;
     const atEnd = this.analysis ? !this.tree[this.node].children.length : this.viewAt == null;
@@ -1241,6 +1260,7 @@ export class Table {
     // Variants without an analysis board (Bughouse) have nowhere to open a game.
     d.newGame.classList.toggle('hidden', (!this.analysis && this.live && !this.over) || (!this.analysis && !!this.v.meta.format && this.v.meta.format !== true));
     d.newLink.classList.toggle('hidden', this.analysis || !this.over);
+    d.review.classList.toggle('hidden', this.analysis || !this.over || !this.rec.turns.length || !this.kairosPlays());
     d.tools.classList.toggle('hidden', !this.analysis);
     // The action bar.
     // As the standard game's: only once the turn has a move (or, blindfolded, for the peek).
@@ -1339,6 +1359,7 @@ export class Table {
     // A turn being built shows the boards the eliminated seats after it will pass on (4 players).
     this.board.setState(playing && this.draft.length ? R.withPasses(st) : st);
     if (this.engine && this.engine.pvArrows) overlay.pv = this.engine.pvArrows();
+    overlay.best = this.reviewer ? this.reviewer.lapseArrows() : [];
     this.board.setOverlay(overlay);
     if (this.engine) this.engine.update();
     if (this.host && this.host.sync) this.host.sync(this);
@@ -1502,11 +1523,16 @@ export class Table {
         if (black) row.append(el('div', { class: 'mv empty', text: '…' }));
         if (n > 2) row.append(el('div', { class: 'vr-cell' }));
       }
-      const s = this.engine && this.engine.scoreAt(id);
-      const mv = hook(el('div', { class: 'mv' + (id === this.node ? ' cur' : ''), title: tip(id) }, dot(id), textOf(id),
+      const rv = this.reviewer, j = rv && rv.judgmentAt(id);
+      const s = (rv && rv.scoreAt(id)) || (this.engine && this.engine.scoreAt(id));
+      const mv = hook(el('div', { class: 'mv' + (j ? ` review-${j.kind}` : '') + (id === this.node ? ' cur' : ''), title: tip(id) + (j ? `  (${LAPSE[j.kind].name.toLowerCase()})` : '') }, dot(id), textOf(id),
+        j ? el('span', { class: 'review-glyph', text: LAPSE[j.kind].glyph }) : null,
         s ? el('span', { class: 'mv-eval', text: fmtScore(s) }) : null), id);
       (n > 2 ? row.lastChild : row).append(mv);
       if (n === 2 && black) row = null;
+      // A lapse's comment under its row, as the standard list.
+      const advice = rv && rv.adviceEl(id);
+      if (advice) { closeRow(); rows.push(advice); }
       const sibs = T[T[id].parent].children;
       if (sibs.length > 1) {
         closeRow();
