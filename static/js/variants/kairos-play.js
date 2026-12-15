@@ -23,7 +23,8 @@ const DEEPER_MS = 300_000;
 
 /** The "Play Kairos" button of a variant's card (null if Kairos does not play it): the site's game dialog, against Kairos. */
 export function kairosButton(page, v) {
-  if (!enginePlays(v.id, v.ruleset)) return null;
+  // (4-player 5D: Kairos takes seats in a room, by its creator.)
+  if (!enginePlays(v.id, v.ruleset) || v.ruleset.seats.length !== 2) return null;
   return el('button', { class: 'btn', type: 'button', text: 'Play Kairos', title: 'A game against the engine, at the level you choose',
     onclick: () => page.playOnline(v, 'computer') });
 }
@@ -43,8 +44,11 @@ export class TableEngine {
     this.engine = app && (table.host && app.pages.analysis && app.pages.analysis.engine ? app.pages.analysis.engine
       : !table.analysis && table.rec.engine && app.playEngine ? app.playEngine : app.engine);
     this.plays = enginePlays(table.v.id, table.rs) && !!this.engine;
-    this.seat = table.rec.engine ? table.rec.engine.seat : null;
-    this.level = table.rec.engine ? table.rec.engine.level : 8;
+    // Kairos's seats and levels: one in a game against it, any of four with four players.
+    const e = table.rec.engine;
+    this.levels = e ? e.levels || { [e.seat]: e.level } : {};
+    this.seat = e ? e.seat : null;
+    this.level = e ? e.level : 8;
     this.key = null;
     this.info = null;
     this.reqId = null;
@@ -63,7 +67,7 @@ export class TableEngine {
 
   /** Whether the player may not move now (Kairos is to move in a game against it). */
   blocks() {
-    return this.plays && this.seat != null && this.t.live && !this.t.over && this.t.seat === this.seat;
+    return this.plays && this.seat != null && this.t.live && !this.t.over && this.levels[this.t.seat] != null;
   }
 
   stop() {
@@ -81,7 +85,7 @@ export class TableEngine {
     this.drawGame();
     // An online game waits for the server to have the record so far (online.js).
     if (t.engineMayPlay && !t.engineMayPlay()) return;
-    if (t.live && !t.over && t.seat === this.seat && t.viewAt == null && !t.draft.length) this.playTurn();
+    if (t.live && !t.over && this.levels[t.seat] != null && t.viewAt == null && !t.draft.length) this.playTurn();
   }
 
   /** The desktop app, when it plays this game's Kairos (the Native tag by its name), else null. */
@@ -93,7 +97,7 @@ export class TableEngine {
   drawGame() {
     if (!this.panel) return;
     const t = this.t;
-    const thinking = this.busy && t.seat === this.seat && !t.over;
+    const thinking = this.busy && this.levels[t.seat] != null && !t.over;
     this.panel.replaceChildren(el('div', { class: 'vr-engine-line muted', text: thinking ? `Kairos (level ${this.level}) is thinking…` : `Kairos plays ${t.rs.seats[this.seat].name} at level ${this.level}.` }));
   }
 
@@ -104,8 +108,8 @@ export class TableEngine {
     if (this.busy || this.played === key) return;
     this.busy = true;
     this.drawGame();
-    const st = t.committed, seat = this.seat;
-    const r = await this.engine.vsearch({ variant: t.v.id, state: engineState(st), movetime: LEVEL_MS[this.level] || 1000, skillLevel: this.level });
+    const st = t.committed, seat = t.seat, level = this.levels[seat] ?? this.level;
+    const r = await this.engine.vsearch({ variant: t.v.id, state: engineState(st), movetime: LEVEL_MS[level] || 1000, skillLevel: level });
     this.busy = false;
     if (this.stopped || t.positions.length !== Number(key) || t.over) return;
     this.played = key;

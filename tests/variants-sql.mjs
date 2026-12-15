@@ -196,7 +196,7 @@ const anon = Object.fromEntries(grants.map((x) => [x.proname, x.anon]));
 assert.deepEqual(anon, { variant_create: false, variant_create_kairos: false, variant_get: false, variant_apply: false, variant_join: true, variant_leave: true, variant_rooms: true, variant_check: true,
   variant_hb_engine: true, variant_hb_swap: true, variant_hb_start: true, variant_hb_step: false,
   variant_chat: true, variant_say: true, variant_chat_report: true,
-  variant_offer_draw: true, variant_decline_draw: true, variant_abort: true, variant_claim: true, variant_rematch: true, variant_challenge: true });
+  variant_offer_draw: true, variant_decline_draw: true, variant_abort: true, variant_claim: true, variant_rematch: true, variant_challenge: true, variant_room_engine: true, variant_room_start: true });
 assert.equal((await one(`select has_table_privilege('anon', 'private.variant_turns', 'select') as x`)).x, false);
 rooms = await call('variant_rooms', {});
 assert.ok(!rooms.some((x) => x.id === h || x.id === a), 'finished games are not in the lobby');

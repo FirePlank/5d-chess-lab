@@ -17,8 +17,8 @@ const Db = {
     return r.rows[0].r;
   },
 };
-const T = ['tokenKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'tokenKBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB'];
-const tabs = ['ktabA', 'ktabB'];
+const T = ['tokenKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'tokenKBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', 'tokenKCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC', 'tokenKDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD'];
+const tabs = ['ktabA', 'ktabB', 'ktabC', 'ktabD'];
 const refuse = (m) => { throw new Error(m); };
 const tc = (b) => ({ base_ms: b.base_ms ?? null, inc_ms: b.inc_ms ?? 0, delay_ms: b.delay_ms ?? 0 });
 const vh = (who, body) => handleVariant(body, Db, T[who], tabs[who], tc, refuse);
@@ -49,5 +49,30 @@ assert.ok((await vh(0, { action: 'variant_turn', id: g.id, ply: 2, turn: { seat:
 r = await row(g.id);
 assert.equal(r.status, 'over');
 assert.deepEqual(r.result.winners, [1]);
-console.log('variants-kairos-fn: games against Kairos created, played from the creator\'s page and listed');
+
+// 4 players: the room's creator seats Kairos (seats 1 and 2) and starts; another person sits in 3.
+const f = await vh(2, { action: 'variant_create', variant: 'four', mode: 'ffa', seat: 0 });
+const eng = (who, seat, level) => Db.rpc('variant_room_engine', { p_token: T[who], p_id: f.id, p_seat: seat, p_level: level });
+await fails(eng(3, 1, 4), /creator/);
+await eng(2, 1, 4);
+await eng(2, 2, 6);
+await fails(eng(2, 0, 3), /taken/);
+await fails(Db.rpc('variant_room_start', { p_token: T[2], p_id: f.id }), /Fill every seat/);
+await Db.rpc('variant_join', { p_token: T[3], p_tab: tabs[3], p_id: f.id, p_seat: 3 });
+assert.equal((await row(f.id)).status, 'open', 'a room with Kairos waits for its creator');
+await fails(Db.rpc('variant_room_start', { p_token: T[3], p_id: f.id }), /creator/);
+await Db.rpc('variant_room_start', { p_token: T[2], p_id: f.id });
+r = await row(f.id);
+assert.equal(r.status, 'playing');
+assert.deepEqual(r.engines, [null, 4, 6, null]);
+const fturn = (who, ply, seat, moves) => vh(who, { action: 'variant_turn', id: f.id, ply, turn: { seat, moves } });
+assert.ok((await fturn(2, 0, 0, [[0, 0, 6, 1, 0, 0, 6, 3]])).ok, 'Red (the creator)');
+// Blue (Kairos): from its runner, the creator, at once; not from another player yet.
+{ const x = await fturn(3, 1, 1, [[0, 1, 1, 5, 0, 1, 3, 5]]); assert.ok(x.error, 'refused from another player before the wait: ' + JSON.stringify(x)); }
+assert.ok((await fturn(2, 1, 1, [[0, 1, 1, 5, 0, 1, 3, 5]])).ok, "Kairos's turn from the creator's page");
+// Yellow (Kairos): its runner away 20 s, the other player's page takes it over.
+await db.query("update public.variant_games set turn_started_at = now() - interval '20 seconds' where id = $1", [f.id]);
+{ const x = await fturn(3, 2, 2, [[0, 2, 5, 12, 0, 2, 5, 10]]); assert.ok(x.ok, "Kairos's turn taken over by another player: " + JSON.stringify(x)); }
+assert.equal((await row(f.id)).ply, 3);
+console.log('variants-kairos-fn: games against Kairos created, played from the creator\'s page and listed; 4-player Kairos seats');
 await db.close();

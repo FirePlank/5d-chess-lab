@@ -7,11 +7,39 @@
 import { onBoard } from './core/rules.js';
 
 /** The variants Kairos plays. */
-export const ENGINE_VARIANTS = new Set(['atomic', 'duck', 'hex']);
+export const ENGINE_VARIANTS = new Set(['atomic', 'duck', 'hex', 'four']);
 
-/** Whether Kairos plays variant `id` (with this ruleset: two seats, no hidden information). */
+/** Whether Kairos plays variant `id` (with this ruleset: two seats, or 4-player 5D's four). */
 export function enginePlays(id, rs) {
-  return ENGINE_VARIANTS.has(id) && (!rs || rs.seats.length === 2);
+  return ENGINE_VARIANTS.has(id) && (!rs || rs.seats.length === (id === 'four' ? 4 : 2));
+}
+
+/** 4-player 5D's board as Kairos reads it: per square '.' or kind letter + seat digit, '*' if
+ * unmoved, '+' if a promoted queen (variant/four_api.rs). */
+function fourTokens(b) {
+  let s = '';
+  for (const pc of b.sq) {
+    if (!pc) { s += '.'; continue; }
+    s += pc.k + pc.s + (pc.m ? '' : '*') + (pc.pr ? '+' : '');
+  }
+  return s;
+}
+
+/** 4-player 5D's position as Kairos's state (variant/four_api.rs `parse_state`). */
+function fourState(st) {
+  const lines = [...st.lines.values()].sort((a, b) => a.l - b.l)
+    .map((line) => ({ l: line.l, start: line.start, creator: line.creator, boards: line.boards.map(fourTokens) }));
+  return {
+    mode: st.teams ? 'teams' : 'ffa',
+    lines,
+    alive: st.alive.slice(),
+    points: st.points.slice(),
+    outOrder: st.outOrder.slice(),
+    outs: st.outs,
+    over: st.over ? { winners: st.over.winners.slice().sort((a, b) => a - b), draw: !!st.over.draw } : null,
+    sleeping: (st.sleeping || []).filter((d) => d.pts).map((d) => ({ seat: d.seat, pts: d.pts, l: d.l })),
+    pending: [],
+  };
 }
 
 /** One board as the engine reads it: per square '.', '@' (the duck) or a letter, '*' if unmoved. */
@@ -29,6 +57,7 @@ function boardTokens(b) {
 /** The core's position `st` as the engine's state (Kairos's variant/mod.rs `parse_state`). */
 export function engineState(st) {
   const rs = st.rs;
+  if (rs.id === 'four') return fourState(st);
   const w = rs.width, h = rs.height;
   let mask = '';
   const promo = ['', ''], home = ['', ''];
@@ -63,7 +92,8 @@ export function stateKey(e) {
     lines: e.lines.map((l) => [l.l, l.start, l.creator, l.boards]),
     alive: e.alive,
     over: e.over && (e.over.draw ? 'draw' : e.over.winners),
-    sleeping: e.sleeping.map((d) => [d.seat, d.by, d.l]),
+    sleeping: e.sleeping.map((d) => [d.seat, d.by ?? d.pts, d.l]),
     pending: e.pending,
+    points: e.points,
   });
 }

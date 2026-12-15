@@ -18,6 +18,7 @@ import { tcLabel, tcText, speed } from '../tc.js';
 import { refreshChallenges } from '../header.js';
 import { showRules } from './table.js';
 import { variantPreview } from './previews.js';
+import { enginePlays } from './engine.js';
 
 /** As the standard game (online.js): a block that just appeared ignores clicks this long. */
 const GRACE_MS = 667;
@@ -145,6 +146,17 @@ function kairosSeat(row) {
   return row.engines.findIndex((e, i) => e != null && row.players[i] == null);
 }
 
+/** 4-player 5D: Kairos's seats ({seat: level}: empty seats the room's creator gave it), or null. */
+function fourEngines(row) {
+  if (row.variant !== 'four' || !row.engines) return null;
+  const out = {};
+  row.engines.forEach((e, i) => { if (e != null && row.players[i] == null) out[i] = e; });
+  return Object.keys(out).length ? out : null;
+}
+
+/** After this long on Kairos's turn another player's page takes it over (the server's KAIROS_TAKEOVER_MS). */
+const KAIROS_TAKEOVER_MS = 15_000;
+
 let OnlineTableClass = null;
 let HandBrainClass = null;
 let BughouseClass = null;
@@ -178,6 +190,9 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
       // A game against Kairos: its creator's page plays Kairos's seat (kairos-play.js's TableEngine).
       const k = kairosSeat(row);
       if (k >= 0 && seat >= 0 && row.owner === me) rec.engine = { seat: k, level: row.engines[k] };
+      // 4 players: every player's page may run Kairos's seats (runsKairos says which, when).
+      const fe = fourEngines(row);
+      if (fe && seat >= 0) { const s0 = Number(Object.keys(fe)[0]); rec.engine = { seat: s0, level: fe[s0], levels: fe }; }
       // Blindfold (the game dialog's View, kept in this browser by game id): while you play.
       const gv = gameView(row.id);
       if (gv && gv.mode === 'blindfold' && seat >= 0 && row.status !== 'over') { rec.blind = true; rec.peeks = gv.peeks || 0; }
@@ -512,7 +527,34 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
     /** A game against Kairos: whether Kairos may play its turn now (the server has the record so far). */
     engineMayPlay() {
       const o = this.online, r = o.row;
-      return o.pending == null && r.status === 'playing' && r.ply === this.rec.turns.length && r.to_move === this.seat;
+      return o.pending == null && r.status === 'playing' && r.ply === this.rec.turns.length && r.to_move === this.seat && this.runsKairos(this.seat);
+    }
+
+    /**
+     * Whether this page plays Kairos's seat `seat` now. In a game against Kairos its creator's page.
+     * With four players its runner's: its teammate's in Teams when a person, else the room's
+     * creator's (out of the game or not). When the runner is away (not on the game's page), the
+     * first other player here takes over, in seat order from Kairos's teammate, once the turn has
+     * waited KAIROS_TAKEOVER_MS (the server accepts it from then on); a timer redraws then.
+     */
+    runsKairos(seat) {
+      const o = this.online, r = o.row;
+      if (r.variant !== 'four') return r.owner === o.me;
+      if (o.seat < 0) return false;
+      const mateSeat = (seat + 2) % 4;
+      const runner = r.mode === 'teams' && r.players[mateSeat] != null ? r.players[mateSeat] : r.owner;
+      if (runner === o.me) return true;
+      const here = this.here;
+      if (!here || here.has(runner)) return false;
+      const order = [mateSeat, 0, 1, 2, 3].map((i) => r.players[i]).filter((p) => p != null && p !== runner && here.has(p));
+      if (order[0] !== o.me) return false;
+      const wait = Date.parse(r.turn_started_at) + KAIROS_TAKEOVER_MS + 1000 - serverNow();
+      if (wait > 0) {
+        clearTimeout(this.takeoverTimer);
+        this.takeoverTimer = setTimeout(() => { if (!this.stopped) this.render(); }, wait);
+        return false;
+      }
+      return true;
     }
 
     loadPositions(rec) {
@@ -537,6 +579,7 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
       document.removeEventListener('visibilitychange', this.onVisible);
       if (this.offConnection) { this.offConnection(); this.offConnection = null; }
       clearInterval(this.metaTimer);
+      clearTimeout(this.takeoverTimer);
       clearTimeout(this.selfTimer);
       if (this.off) { this.off(); this.off = null; }
       if (this.teamOff) { this.teamOff(); this.teamOff = null; }
@@ -562,6 +605,14 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
       if (row.boards && !prev.boards && !this.bh) { this.page.onlinePlay.openOnline(row.id); return; }
       o.row = row;
       o.seat = row.players.indexOf(o.me);
+      // 4 players: Kairos's seats as the room has them (its creator sets them before the start).
+      if (this.engine && row.variant === 'four') {
+        const fe = o.seat >= 0 ? fourEngines(row) : null;
+        const e = this.engine;
+        e.levels = fe || {};
+        e.seat = fe ? Number(Object.keys(fe)[0]) : null;
+        if (fe) e.level = fe[e.seat];
+      }
       this.syncTeam();
       this.syncPresence();
       // The rematch started: both players go there (as the standard game's rematch_id).
@@ -870,7 +921,7 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
     /** Kairos resigns (it found no turn): its seat's event, from its creator's page. */
     leave(seat, how) {
       const o = this.online;
-      if (how !== 'resign' || !this.engine || seat !== this.engine.seat) return;
+      if (how !== 'resign' || !this.engine || this.engine.levels[seat] == null) return;
       edge('variant_turn', { id: o.id, ply: o.row.ply, turn: { seat, event: 'resign' } }).then(() => this.refresh(), (e) => { report(e); this.refresh(); });
     }
 
@@ -1055,7 +1106,7 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
       } else if (playing) {
         const s = r.to_move;
         let text = '';
-        if (s != null && s === this.kairos) text = 'Kairos is thinking…'; // until the server has its turn
+        if (s != null && (s === this.kairos || (r.engines && r.engines[s] != null && r.players[s] == null))) text = 'Kairos is thinking…'; // until the server has its turn
         else if (o.pending != null) text = 'Sending…';
         else if (mine && s === o.seat) text = 'Your move';
         else if (mine && this.n === 2) text = "Opponent's move";
@@ -1189,16 +1240,22 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
 
     renderRoom() {
       const o = this.online, r = o.row, seats = this.v.meta.room || this.rs.seats;
+      // 4-player 5D: the room's creator can put Kairos in any open seat, then starts the game.
+      const kairosRoom = this.v.id === 'four' && enginePlays(this.v.id, this.rs);
+      const owner = r.owner === o.me;
+      const level = (i) => (r.engines && r.players[i] == null ? r.engines[i] ?? null : null);
       const card = (i) => {
-        const s = seats[i], taken = r.players[i] != null, me = r.players[i] === o.me;
+        const s = seats[i], taken = r.players[i] != null, me = r.players[i] === o.me, lv = level(i);
         return seatCard({
-          color: s.color, role: s.name, name: r.names[i] || 'Guest', me, empty: !taken,
+          color: s.color, role: s.name, name: lv != null ? 'Kairos' : r.names[i] || 'Guest', me, empty: !taken && lv == null,
+          kairos: lv, host: owner && kairosRoom, onKairos: kairosRoom ? (n) => this.seatKairos(i, n) : null,
           sitText: o.seat >= 0 ? 'Move here' : 'Sit here',
           onSit: () => this.page.onlinePlay.join(r.id, i).then((ok) => ok && this.refresh()),
         });
       };
       const mode = this.v.meta.modes ? this.v.meta.modes.find((m) => m.id === r.mode) : null;
-      const taken = r.players.filter((x) => x != null).length;
+      const taken = seats.filter((_, i) => r.players[i] != null || level(i) != null).length;
+      const withKairos = seats.some((_, i) => level(i) != null);
       // Teams (Bughouse's room, 4 players in Teams): a column per team.
       const teamOf = (i) => (seats[i].team != null ? seats[i].team : r.mode === 'teams' && this.rs.teams ? this.rs.teams[i] : null);
       const teams = teamOf(0) != null ? [0, 1] : null;
@@ -1208,16 +1265,25 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
       const levels = this.v.meta.drawbacks ? (r.settings && r.settings.levels ? r.settings.levels : [3, 3]) : null;
       const LV = ['None', 'Light', 'Mild', 'Medium', 'Heavy', 'Brutal'];
       this.dom.room.replaceChildren(...roomPanel({
-        title: 'Waiting for players', state: 'waiting', filled: taken, total: seats.length,
-        note: o.seat >= 0 ? `The game starts when every seat is taken: ${open} open. Share the link to invite someone.` : `Pick an open seat to play. The game starts when every seat is taken.`,
+        title: 'Waiting for players', state: withKairos && taken === seats.length ? 'ready' : 'waiting', filled: taken, total: seats.length,
+        note: withKairos ? (owner ? (open ? `Fill every seat (a person or Kairos): ${open} open. Then start the game.` : 'Ready: start the game when everyone is seated.') : 'Waiting for the room\'s creator to start the game.')
+          : o.seat >= 0 ? `The game starts when every seat is taken: ${open} open. Share the link to invite someone.` : `Pick an open seat to play. The game starts when every seat is taken.`,
         facts: roomFacts(r, {
           start: r.start ? r.start.name.replace(/^Standard - /, '') : 'Standard', mode: mode ? mode.name : null,
           clock: r.base_ms ? `${r.base_ms / 60000}+${r.inc_ms / 1000}${r.delay_ms ? ` · ${r.delay_ms / 1000}s${r.tl_delay ? '/TL' : ' delay'}` : ''}` : 'Unlimited',
           extra: levels ? [['i-flag', `Drawbacks: ${levels.map((l, i) => `${this.rs.seats[i].name} ${LV[l]}`).join(', ')}`, 'Each side\'s drawback level; the drawbacks are dealt when the game starts']] : [],
         }),
-        link: location.href, groups, start: null,
+        link: location.href, groups,
+        // With Kairos in a seat the creator starts the game (a room of people starts when full).
+        start: withKairos && owner ? { ready: !open, onclick: () => rpc('variant_room_start', { p_id: r.id }).then(() => this.refresh(), report) } : null,
         leave: o.seat >= 0 ? () => rpc('variant_leave', { p_id: r.id }).then(() => { location.hash = '#/variants'; }, report) : null,
       }));
+    }
+
+    /** 4-player room, by its creator: Kairos at `level` in open seat `i`, or (null) out of it. */
+    async seatKairos(i, level) {
+      try { await rpc('variant_room_engine', { p_id: this.online.id, p_seat: i, p_level: level }); } catch (e) { report(e); }
+      this.refresh();
     }
   };
 }
