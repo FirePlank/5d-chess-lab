@@ -180,10 +180,18 @@ export class TableEngine {
     this.evalTimer = setTimeout(() => { if (!this.stopped && this.t.renderEvals) this.t.renderEvals(); }, 250);
   }
 
+  /** A game review runs (variants/review.js): live analysis waits for it (the engine is one worker). */
+  pause(on) {
+    this.paused = on;
+    if (on && this.busy && this.engine) (this.engine.vengine || this.engine).stop();
+    this.busy = false;
+    this.restart();
+  }
+
   analyse() {
     const st = this.shownPos();
     const key = `${this.posKey()}|${this.lines}|${this.targetDepth()}`;
-    if (!this.on || !this.plays) {
+    if (!this.on || !this.plays || this.paused) {
       if (this.busy && this.engine) (this.engine.vengine || this.engine).stop();
       this.busy = false;
       this.key = null;
@@ -267,6 +275,7 @@ export class TableEngine {
     let stats = null;
     if (!this.plays) stats = 'Kairos does not play this variant yet';
     else if (!this.on) stats = 'Off · press E';
+    else if (this.paused) stats = 'Paused during the game review';
     else if (st.over) stats = 'Game over';
     else if (!info) stats = running || this.busy ? 'Starting…' : 'Waiting';
     if (stats != null) { d.stats.textContent = stats; d.stats.title = stats; }

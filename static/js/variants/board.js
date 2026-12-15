@@ -202,6 +202,8 @@ export class VariantBoard extends MultiverseView {
       aim: o.aim || null, aimBoards: (o.aimBoards || []).map(([l, v]) => [l, v + n]),
       // Engine lines' arrows (Kairos on the analysis board): core points as the site's.
       pv: (o.pv || []).map((m) => { const [t, c] = tc(n, m.from[1]); const [t2] = tc(n, m.to[1]); return { from: [m.from[0], t, m.from[2], m.from[3]], to: [m.to[0], t2, m.to[2], m.to[3]], c, alpha: m.alpha }; }),
+      // A review's lapse: the best action's arrows (the standard board's green).
+      best: (o.best || []).map((m) => { const [t, c] = tc(n, m.from[1]); const [t2] = tc(n, m.to[1]); return { from: [m.from[0], t, m.from[2], m.from[3]], to: [m.to[0], t2, m.to[2], m.to[3]], c }; }),
     });
   }
 

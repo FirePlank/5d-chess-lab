@@ -599,6 +599,7 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot }) {
       d.drawBtn.classList.add('hidden');
       // The finished game on the analysis board (a hidden game once its record is revealed).
       d.newGame.classList.toggle('hidden', !(r.status === 'over' && this.rec.turns.length && (!this.hidden || this.revealed)));
+      d.review.classList.toggle('hidden', !(r.status === 'over' && this.rec.turns.length && (!this.hidden || this.revealed) && this.kairosPlays()));
       [...d.bars.children].forEach((b, i) => {
         b.classList.toggle('me', i === o.seat);
         b.classList.toggle('running', r.status === 'playing' && i === r.to_move);
