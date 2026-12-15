@@ -74,5 +74,15 @@ assert.ok((await fturn(2, 1, 1, [[0, 1, 1, 5, 0, 1, 3, 5]])).ok, "Kairos's turn 
 await db.query("update public.variant_games set turn_started_at = now() - interval '20 seconds' where id = $1", [f.id]);
 { const x = await fturn(3, 2, 2, [[0, 2, 5, 12, 0, 2, 5, 10]]); assert.ok(x.ok, "Kairos's turn taken over by another player: " + JSON.stringify(x)); }
 assert.equal((await row(f.id)).ply, 3);
+// The last person leaves: with a player's page pinging the game goes on, with none it is aborted.
+await db.query("update public.variant_games set turn_started_at = now() - interval '60 seconds' where id = $1", [f.id]);
+await db.query(`insert into private.presence (player, tab, page, ref, seen_at) values (private.pid($1), 'ptab', 'vgame', $2, now())`, [T[3], f.id]);
+await db.query('select private.variant_sweep()');
+assert.equal((await row(f.id)).status, 'playing', 'a player is on the page');
+await db.query(`update private.presence set seen_at = now() - interval '2 minutes' where ref = $1`, [f.id]);
+await db.query('select private.variant_sweep()');
+r = await row(f.id);
+assert.equal(r.status, 'over', 'nobody left to run Kairos');
+assert.equal(r.result.reason, 'aborted');
 console.log('variants-kairos-fn: games against Kairos created, played from the creator\'s page and listed; 4-player Kairos seats');
 await db.close();
