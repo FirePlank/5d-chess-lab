@@ -550,3 +550,26 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
 .rm-card-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 6px; }
 .rm-card-actions .btn { min-height: 30px; }
 .rm-add-kairos { white-space: nowrap; }
+
+/* The waiting room in the game panel: it scrolls rather than being cut, and each seat is one row. */
+.vr-live > .vr-room { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.rm-card { padding: 8px 10px; }
+.rm-card-side { flex-wrap: nowrap; }
+.rm-sit { white-space: nowrap; }
+.rm-kairos-add { border: 1px dashed var(--border); }
+@container (max-width: 340px) {
+  .rm-card { padding: 7px 8px; }
+  .rm-card-row { grid-template-columns: 26px minmax(0, 1fr) auto; gap: 7px; }
+  .rm-avatar { width: 26px; height: 26px; font-size: 12px; }
+  .rm-avatar svg { width: 14px; height: 14px; }
+  .rm-name { font-size: 13px; }
+  .rm-card-side { gap: 2px; }
+  .rm-card-side .btn.rm-sit { padding: 0 8px; min-height: 28px; font-size: 12.5px; }
+  .rm-icon { width: 26px; height: 26px; }
+  .rm-levels button { font-size: 11px; padding: 4px 0; }
+}
+@container (max-width: 270px) {
+  .rm-card-row { grid-template-columns: 26px minmax(0, 1fr); }
+  .rm-card-side { grid-column: 1 / -1; justify-content: flex-end; }
+  .rm-card-side:empty { display: none; }
+}

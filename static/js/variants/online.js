@@ -1045,7 +1045,7 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
       this.showTicket(ticket);
       // While the room fills it is the panel: no status, timelines or (empty) move list under it.
       for (const x of [d.status, d.tl, d.moves, d.nav]) x.classList.toggle('vr-room-off', open);
-      d.bars.classList.toggle('hidden', open && !!this.v.meta.room); // Bughouse: the room lists the four seats
+      d.bars.classList.toggle('hidden', open && !ticket); // the room's seat cards list the players
       // Phones: a small board while the room fills, so its seats come first.
       const game = this.page.root.querySelector('.vr-game');
       if (game) game.classList.toggle('vr-waiting', open);
