@@ -222,6 +222,7 @@ assert.equal(g.players[0], (await one('select private.pid($1) as p', [T[1]])).p,
 // Kairos can move to another team's seat, but never to its own teammate's.
 assert.ok((await call('variant_hb_swap', { p_token: T[0], p_id: hb, p_a: 1, p_b: 2 })).ok);
 assert.equal((await game(hb)).engines[2], 5);
+assert.equal((await game(hb)).vs_kairos, false, 'Kairos in one seat with people: a game with people (the profile)');
 await fails(call('variant_hb_swap', { p_token: T[0], p_id: hb, p_a: 3, p_b: 0 }).then(() => hbEngine(0, 0, 3)), /taken|team/);
 await call('variant_hb_swap', { p_token: T[0], p_id: hb, p_a: 3, p_b: 0 });
 await call('variant_hb_swap', { p_token: T[0], p_id: hb, p_a: 1, p_b: 2 });
@@ -366,6 +367,7 @@ const kg = (await kc(0)).id;
 let k = await game(kg);
 assert.equal(k.status, 'playing'); assert.equal(k.to_move, 0); assert.equal(k.seats, 2);
 assert.deepEqual(k.engines, [6, null]); assert.equal(k.players[0], null);
+assert.equal(k.vs_kairos, true, 'every other seat Kairos: a game against Kairos');
 let lobby = await call('variant_rooms', {});
 assert.ok(lobby.some((x) => x.id === kg && x.status === 'playing' && x.engines[0] === 6 && x.taken.join() === 'true,true'), 'listed with the games being played');
 const kmv = [[0, 0, 1, 1, 0, 0, 3, 1]];

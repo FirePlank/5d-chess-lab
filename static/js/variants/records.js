@@ -7,7 +7,7 @@ import { saveGame } from '../history.js';
 import { sb } from '../net.js';
 import { store } from '../util.js';
 
-const COLUMNS = 'id, variant, mode, seats, names, players, users, engines, result, created_at, ended_at, ply, base_ms, inc_ms, delay_ms, tl_delay, start, boards';
+const COLUMNS = 'id, variant, mode, seats, names, players, users, engines, vs_kairos, result, created_at, ended_at, ply, base_ms, inc_ms, delay_ms, tl_delay, start, boards';
 const WHY = { hill: 'King of the hill', explosion: 'King blown up', last: 'Last player standing', claim: 'Claimed win', royal: 'King captured', checkmate: 'Checkmate', stalemate: 'Stalemate', exiled: 'Exiled kings', resign: 'Resignation', flag: 'Time', agreement: 'Agreement', abandoned: 'Abandonment', aborted: 'Aborted', partner: 'On the other board' };
 
 /** {id: variant} of every rule variant (loaded once). */
@@ -53,7 +53,7 @@ export function opponentsOf(v, row, seat) {
 /**
  * Finished online variant games of a player (`player`: their player id) or an account (`user`),
  * newest first: the rows ended before `before` (ISO time), at most `limit`. `kairos`: only games
- * against Kairos (true), only against people (false), or both (null).
+ * against Kairos (true: every other seat Kairos's), only with other people (false), or both (null).
  */
 export async function finishedRows({ player = null, user = null, before = null, after = null, limit = 50, kairos = null }) {
   const c = sb();
@@ -63,8 +63,7 @@ export async function finishedRows({ player = null, user = null, before = null, 
     .order('ended_at', { ascending: false }).limit(limit);
   if (before) q = q.lt('ended_at', before);
   if (after) q = q.gte('ended_at', after);
-  if (kairos === true) q = q.not('engines', 'is', null);
-  if (kairos === false) q = q.is('engines', null);
+  if (kairos != null) q = q.eq('vs_kairos', kairos);
   const { data, error } = await q;
   if (error || !data) return [];
   return data;
@@ -75,7 +74,7 @@ export async function countRows(user) {
   const c = sb();
   if (!c || !user) return { people: 0, kairos: 0 };
   const base = () => c.from('variant_games').select('id', { count: 'exact', head: true }).eq('status', 'over').is('match', null).contains('users', [user]);
-  const [p, k] = await Promise.all([base().is('engines', null), base().not('engines', 'is', null)]);
+  const [p, k] = await Promise.all([base().eq('vs_kairos', false), base().eq('vs_kairos', true)]);
   return { people: p.count || 0, kairos: k.count || 0 };
 }
 
