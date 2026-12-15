@@ -18,14 +18,13 @@ import { Rules } from '../kairos.js';
 import { sounds } from '../sound.js';
 import { el, parseLan, confirmDialog } from '../util.js';
 import { edge, rpc, report, serverNow } from '../net.js';
+import { roomPanel, roomFacts, seatCard, pieceImg } from './room-ui.js';
 
 const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟', u: '♟', d: '♟', s: '♛', c: '♚' };
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const pieceName = (k) => H.PIECE_NAMES[k] || k;
 const same = (a, b) => a.length === b.length && a.every((c, i) => c === b[i]);
 /** Kairos's levels and the room's default. */
-const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8];
-const DEFAULT_LEVEL = 4;
 
 /** Seat i's occupant: a person's name, Kairos and its level, or open. */
 export function seatName(row, i) {
@@ -551,9 +550,9 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
         if (pn) {
           text = `Name the ${pieceName(pn.k)} on ${board(pn.l, pn.v)}?`;
           actions.push(...this.kinds(pn.l, pn.v).map((k) => el('button', {
-            class: 'btn sm vr-hb-kind' + (k === pn.k ? ' on' : ''), type: 'button', title: cap(pieceName(k)), text: GLYPH[k] || k,
+            class: 'vr-hb-kind' + (k === pn.k ? ' on' : ''), type: 'button', title: cap(pieceName(k)), 'aria-label': cap(pieceName(k)),
             onclick: () => { this.pendingName = { ...pn, k }; this.render(); },
-          })), el('button', { class: 'btn sm primary', type: 'button', text: 'Name it', title: 'Enter', onclick: () => this.confirmName() }),
+          }, pieceImg(k, side === 0))), el('button', { class: 'btn sm primary', type: 'button', text: 'Name it', title: 'Enter', onclick: () => this.confirmName() }),
           el('button', { class: 'btn sm', type: 'button', text: 'Cancel', onclick: () => this.clear() }));
         } else text = ph === 'choose' ? 'No board must move. Name a piece on another board, or end the turn.' : 'Click a piece to name its kind on that board.';
         if (ph === 'choose' && !pn) actions.push(el('button', { class: 'btn sm primary', type: 'button', text: 'End turn', onclick: () => this.endTurn() }));
@@ -615,51 +614,36 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
       const roles = H.ROLES;
       const filled = (i) => r.players[i] != null || !!(r.engines && r.engines[i]);
       const swapFrom = this.swapFrom;
-      const rows = roles.map((s, i) => {
-        const me = r.players[i] === o.me;
-        const lv = r.engines && r.engines[i];
-        const actions = [];
-        if (!filled(i)) {
-          actions.push(el('button', { class: 'btn sm', type: 'button', text: o.seat >= 0 ? 'Move here' : 'Sit here', onclick: () => this.page.onlinePlay.join(r.id, i).then((ok) => ok && this.refresh()) }));
-          const mate = i % 2 ? i - 1 : i + 1;
-          if (owner && !(r.engines && r.engines[mate])) actions.push(el('button', { class: 'btn sm', type: 'button', text: 'Add Kairos', onclick: () => this.seatKairos(i, DEFAULT_LEVEL) }));
-        }
-        if (lv && owner) {
-          const sel = el('select', { class: 'vr-hb-level', 'aria-label': 'Kairos level', onchange: (e) => this.seatKairos(i, Number(e.target.value)) },
-            LEVELS.map((n) => el('option', { value: n, text: `Level ${n}`, selected: n === lv })));
-          actions.push(sel, el('button', { class: 'btn sm', type: 'button', text: 'Remove', onclick: () => this.seatKairos(i, null) }));
-        }
-        if (owner) {
-          actions.push(el('button', {
-            class: 'btn sm' + (swapFrom === i ? ' primary' : ''), type: 'button', title: swapFrom == null ? 'Swap this seat with another' : swapFrom === i ? 'Cancel the swap' : 'Swap with the chosen seat',
-            text: swapFrom == null ? 'Swap' : swapFrom === i ? 'Cancel' : 'Swap here',
-            onclick: () => this.swapClick(i),
-          }));
-        }
-        return el('div', { class: 'vr-room-seat' + (me ? ' me' : '') },
-          el('i', { class: 'vr-dot', style: `background:${s.color}` }),
-          el('span', { class: 'vr-room-seat-name', text: s.name }),
-          el('span', { class: 'vr-room-player' + (filled(i) ? '' : ' muted'), text: seatName(r, i) + (me ? ' (you)' : '') }),
-          el('span', { class: 'vr-room-seat-actions' }, ...actions));
-      });
+      const card = (i) => {
+        const s = roles[i], me = r.players[i] === o.me, lv = (r.engines && r.engines[i]) || null;
+        const mate = i % 2 ? i - 1 : i + 1;
+        return seatCard({
+          color: s.color, role: s.name, roleTitle: s.role === 'brain' ? 'The brain names a kind of piece' : 'The hand moves a piece of the named kind',
+          name: lv ? 'Kairos' : r.names[i] || 'Guest', me, empty: !filled(i), kairos: lv, host: owner,
+          sitText: o.seat >= 0 ? 'Move here' : 'Sit here',
+          onSit: () => this.page.onlinePlay.join(r.id, i).then((ok) => ok && this.refresh()),
+          // Kairos takes one role of a team at most: its teammate is a person.
+          onKairos: lv || !(r.engines && r.engines[mate]) ? (level) => this.seatKairos(i, level) : null,
+          onSwap: owner ? () => this.swapClick(i) : null,
+          swap: swapFrom == null ? null : swapFrom === i ? 'from' : 'to',
+        });
+      };
       const ready = roles.every((_, i) => filled(i)) && [0, 1].every((side) => r.players[side * 2] != null || r.players[side * 2 + 1] != null);
-      const facts = [
-        ['Start', r.start ? r.start.name.replace(/^Standard - /, '') : 'Standard'],
-        ['Clock', r.base_ms ? `${r.base_ms / 60000} min + ${r.inc_ms / 1000} s per team${r.delay_ms ? `, ${r.delay_ms / 1000} s delay${r.tl_delay ? ' per active timeline' : ''}` : ''}` : 'Unlimited'],
-        ['Game', 'Casual'],
-        ['Room', r.private ? 'Private: only people with the link' : 'Open: listed in the lobby'],
-      ];
       const taken = roles.filter((_, i) => filled(i)).length;
-      const waiting = owner ? (ready ? 'Ready: start when everyone is in the right seat' : 'Fill every seat (each team needs a person), then start')
-        : `Waiting for players (${taken} of 4), then for the room's creator to start`;
-      this.dom.room.replaceChildren(
-        el('div', { class: 'vr-room-head' }, el('b', { text: this.v.meta.name }), el('span', { class: 'muted', text: waiting })),
-        el('dl', { class: 'vr-room-facts' }, facts.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])),
-        ...rows,
-        el('div', { class: 'vr-room-actions' },
-          owner ? el('button', { class: 'btn sm primary', type: 'button', text: 'Start the game', disabled: !ready, onclick: () => this.start() }) : null,
-          el('button', { class: 'btn sm', type: 'button', text: 'Copy link', onclick: () => navigator.clipboard.writeText(location.href).then(() => toast('Link copied'), () => toast(location.href)) }),
-          o.seat >= 0 ? el('button', { class: 'btn sm', type: 'button', text: 'Leave', onclick: () => rpc('variant_leave', { p_id: r.id }).then(() => { location.hash = '#/variants'; }, report) }) : null));
+      const missing = !roles.every((_, i) => filled(i)) ? `${4 - taken} seat${4 - taken > 1 ? 's' : ''} open`
+        : 'each team needs a person';
+      const note = swapFrom != null ? 'Choose the seat to swap with'
+        : ready ? (owner ? 'Everyone is seated: start when the seats are right' : 'Everyone is seated: the room\'s creator starts the game')
+          : owner ? `Fill every seat to start (${missing}). Add Kairos to an open seat, or share the link.` : `Waiting for players (${missing})`;
+      const clock = r.base_ms ? `${r.base_ms / 60000}+${r.inc_ms / 1000} per team${r.delay_ms ? ` · ${r.delay_ms / 1000}s${r.tl_delay ? '/TL' : ' delay'}` : ''}` : 'Unlimited';
+      this.dom.room.replaceChildren(...roomPanel({
+        title: this.v.meta.name, state: ready ? 'ready' : 'waiting', note, filled: taken, total: 4,
+        facts: roomFacts(r, { start: r.start ? r.start.name.replace(/^Standard - /, '') : 'Standard', clock }),
+        link: location.href,
+        groups: [0, 1].map((side) => ({ name: `${side ? 'Black' : 'White'} team`, color: roles[side * 2].color, cards: [card(side * 2), card(side * 2 + 1)] })),
+        start: owner ? { ready: ready && swapFrom == null, onclick: () => this.start() } : null,
+        leave: o.seat >= 0 ? () => rpc('variant_leave', { p_id: r.id }).then(() => { location.hash = '#/variants'; }, report) : null,
+      }));
     }
 
     async seatKairos(i, level) {
