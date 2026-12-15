@@ -62,6 +62,9 @@ export function seatCard(s) {
     }, svg('i-flip')));
   }
   if (s.kairos && s.host && s.onKairos) side.append(el('button', { class: 'rm-icon', type: 'button', title: 'Remove Kairos', 'aria-label': 'Remove Kairos', onclick: () => s.onKairos(null) }, svg('i-x')));
+  // An open seat: sit there, or (the room's owner) give it to Kairos, on the card's own row.
+  if (s.empty && s.host && s.onKairos) side.prepend(el('button', { class: 'rm-icon rm-kairos-add', type: 'button', title: 'Add Kairos', 'aria-label': 'Add Kairos', onclick: () => s.onKairos(KAIROS_DEFAULT) }, svg('i-chip')));
+  if (s.empty && s.onSit) side.prepend(el('button', { class: 'btn sm primary rm-sit', type: 'button', text: s.sitText || 'Sit here', onclick: s.onSit }));
   const card = el('div', { class: 'rm-card' + (s.me ? ' me' : '') + (s.empty ? ' empty' : '') + (s.swap ? ` swap-${s.swap}` : ''), style: `--seat:${s.color}` },
     el('div', { class: 'rm-card-row' }, avatar, who, side));
   if (s.kairos && s.host && s.onKairos) {
@@ -70,11 +73,6 @@ export function seatCard(s) {
         type: 'button', role: 'radio', 'aria-checked': String(n === s.kairos), class: n === s.kairos ? 'on' : '',
         title: n === 8 ? 'Level 8 · Full strength' : `Level ${n}`, text: String(n), onclick: () => n !== s.kairos && s.onKairos(n),
       }))));
-  } else if (s.empty && (s.onSit || (s.host && s.onKairos))) {
-    // An open seat: sit there, or (the room's owner) give it to Kairos.
-    card.append(el('div', { class: 'rm-card-actions' },
-      s.onSit ? el('button', { class: 'btn sm primary', type: 'button', text: s.sitText || 'Sit here', onclick: s.onSit }) : null,
-      s.host && s.onKairos ? el('button', { class: 'rm-add-kairos', type: 'button', onclick: () => s.onKairos(KAIROS_DEFAULT) }, svg('i-chip'), el('span', { text: 'Add Kairos' })) : null));
   }
   return card;
 }
