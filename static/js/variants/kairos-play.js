@@ -72,6 +72,8 @@ export class TableEngine {
 
   stop() {
     this.stopped = true;
+    // The score is the standard card's element: its free-for-all colour and title go with us.
+    if (this.dom && this.dom.eval) { this.dom.eval.style.color = ''; this.dom.eval.title = ''; }
     if (this.off) this.off();
     if (this.busy && this.engine) (this.engine.vengine || this.engine).stop();
   }
