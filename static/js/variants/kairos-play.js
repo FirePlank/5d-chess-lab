@@ -103,8 +103,8 @@ export class TableEngine {
 
   /**
    * The time for Kairos's turn (ms). With clocks: a 30th of what its clock has left, most of the
-   * increment and the delay (free time), never more than a quarter of the clock; levels below 8
-   * think no longer than their fixed time (they stay weaker). Without clocks: the level's time.
+   * increment and the delay (free time), never more than a quarter of the clock (every level: the
+   * levels weaken the search itself). Without clocks: the level's time.
    */
   turnTime(seat, level) {
     const t = this.t, fixed = LEVEL_MS[level] || 1000;
@@ -112,7 +112,6 @@ export class TableEngine {
     if (left == null || !tc) return fixed;
     const inc = tc.inc || 0, delay = tc.delay || 0;
     let ms = Math.min(left / 30 + inc * 0.8 + delay, left / 4 + delay * 0.8);
-    if (level < 8) ms = Math.min(ms, fixed);
     return Math.round(Math.max(50, Math.min(ms, 60000)));
   }
 
