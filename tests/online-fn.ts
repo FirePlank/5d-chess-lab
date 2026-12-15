@@ -124,6 +124,8 @@ assert(s2.id, 'private seek ' + JSON.stringify(s2));
   let g = await vrow(room.id);
   assert(g.seats === 4 && g.hidden === false && g.base_ms === 600000, 'room ' + JSON.stringify(g));
   for (let s = 1; s < 4; s++) await Db.rpc('variant_join', { p_token: T[s], p_tab: tabs[s], p_id: room.id, p_seat: s });
+  assert((await vrow(room.id)).status === 'open', 'a full room of four waits for its creator');
+  await Db.rpc('variant_room_start', { p_token: T[0], p_id: room.id });
   assert((await vrow(room.id)).status === 'playing', 'started');
   const random = rng(42);
   let st = R.beginTurn(R.initialState(VARIANTS.four.rs, 'ffa'));
