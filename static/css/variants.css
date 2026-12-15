@@ -185,8 +185,18 @@
 .vr-row > span:first-child { min-width: 48px; }
 .vr-row select { flex: 1; }
 
-.vr-bar.running { box-shadow: inset 3px 0 0 var(--accent); }
-.vr-bar.running .pname { color: var(--accent-text); }
+/* The seat to move: the standard bars' .tempo mark (app.css); .running is its clock's. */
+/* Online, as the standard game's panel (#side-game): the opponent's absence under their bar, your
+   connection over yours, the draw offer's block, Offer draw and Rematch lit, the info panel. */
+.vr-live.vr-split > .vr-opp { order: 1; }
+.vr-live.vr-split > .vr-self { order: 3; }
+.vr-actions .vr-draw.confirming { background: linear-gradient(180deg, #9c7a52, #7a5c38); }
+.vr-actions .vr-rematch.rematch-offered { color: #fff; background: var(--good); animation: attention-pulse 1.8s ease-in-out infinite; }
+.vr-actions.og-draw-offer .ctrl-text { flex: 1; }
+.vr-info { margin-top: var(--s2); flex: none; }
+.vr-info .vr-help { margin-left: 4px; }
+.vr-challenge.hidden { display: none; }
+.vr-challenge .ticket-stub .vp { width: 100%; height: 220px; }
 /* Online play: the lobby on the list, the room panel while seats are open. */
 .vr-online-btn { width: 100%; height: 32px; margin-top: var(--s2); }
 .vr-online { padding: var(--s4); }

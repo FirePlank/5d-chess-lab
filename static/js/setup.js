@@ -6,7 +6,7 @@
 // creates a lobby seek, a private challenge (and opens its page), a challenge to a player (from
 // their profile; they see it in their header), or a game against Kairos.
 import { VariantPicker } from './variant-picker.js';
-import { edge, report } from './net.js';
+import { edge, rpc, report } from './net.js';
 import { MINUTES, INCREMENTS, TL_DELAYS, PRESETS, tcLabel } from './tc.js';
 import { account } from './account.js';
 import { setGameView } from './prefs.js';
@@ -22,6 +22,8 @@ export const RATED_VARIANTS = ['Standard', 'Standard - Turn Zero'];
 const SUBMIT = { online: 'Create online game', friend: 'Challenge a friend', computer: 'Play against computer' };
 const TL_TITLE = 'Each turn the clock first waits this long per active timeline; unused delay is lost (the 5D tournament format: 5 minutes and 3 s per timeline)';
 const DEFAULTS = { variant: 'Standard - Turn Zero', timed: true, minutes: 5, inc: 0, tl: 3, side: 'r', level: 4, book: true, rated: true, view: 'normal', rules: 'standard', vmode: 'ffa', seat: -1 };
+/** Whether rule variant v is a game of two players on one board (a standard game's shape). */
+const twoPlayers = (v) => v.ruleset.seats.length === 2 && !v.meta.roles && !v.meta.room;
 /** A king in each seat's colour for the 4-player seat buttons. */
 const SEAT_ICON = (color) => `<span class="seat-king" style="--c:${color}"></span>`;
 
@@ -82,9 +84,13 @@ export class GameSetup {
     if (this.custom && list === this.variants) this.picker.setCustom('__custom', 'Custom position');
   }
 
-  /** The rule variants offered in this mode: all online and with a friend, those Kairos plays against it. */
+  /**
+   * The rule variants offered in this mode: all online and with a friend, those Kairos plays
+   * against it, the two-player ones to a player (from their profile).
+   */
   rulesOffered() {
     if (this.mode === 'computer') return this.rulesList.filter((v) => enginePlays(v.id, v.ruleset) && !v.meta.roles && !v.meta.room);
+    if (this.mode === 'challenge') return this.rulesList.filter((v) => twoPlayers(v));
     return this.mode === 'online' || this.mode === 'friend' ? this.rulesList : [];
   }
 
@@ -186,7 +192,8 @@ export class GameSetup {
     this.renderNative();
     const computer = this.mode === 'computer';
     $$('.setup-computer').forEach((n) => n.classList.toggle('hidden', !computer));
-    // A rule variant against Kairos: its strength only (no opening book; the browser's engine plays it).
+    // A rule variant against Kairos: its strength only (no opening book; the desktop app plays it
+    // when it can, as the switch below says, else the browser's engine).
     $('#setup-book').closest('.toggle-pair').classList.toggle('hidden', !computer || !!this.ruleVariant());
     $$('.setup-human').forEach((n) => n.classList.toggle('hidden', computer));
     const why = this.unratedReason();
@@ -196,7 +203,7 @@ export class GameSetup {
     $('#setup-submit').textContent = this.mode === 'challenge' ? `Challenge ${this.target.name}` : SUBMIT[this.mode] || SUBMIT.online;
     $('#setup-title').textContent = this.mode === 'challenge' ? `Challenge ${this.target.name}` : 'Game options';
     $('#setup-submit').title = timed ? tcLabel(this.timeControl()) : 'Unlimited time';
-    if (this.ruleVariant()) $('#setup-title').textContent = this.ruleVariant().meta.name + (this.opening ? ' · from the position on your board' : '');
+    if (this.ruleVariant() && this.mode !== 'challenge') $('#setup-title').textContent = this.ruleVariant().meta.name + (this.opening ? ' · from the position on your board' : '');
   }
 
   /**
@@ -231,8 +238,11 @@ export class GameSetup {
     return null;
   }
 
-  /** Whether the View choice applies: games against Kairos, and with a friend. */
-  viewable() { return (this.mode === 'computer' || this.mode === 'friend') && !this.ruleVariant(); }
+  /** Whether the View choice applies: games against Kairos, and with a friend (rule variants: two players). */
+  viewable() {
+    const rv = this.ruleVariant();
+    return (this.mode === 'computer' || this.mode === 'friend') && (!rv || twoPlayers(rv));
+  }
 
   /** Whether the game will be rated. */
   rated() { return this.mode !== 'computer' && !this.unratedReason() && this.o.rated !== false; }
@@ -269,7 +279,7 @@ export class GameSetup {
         // (variants/online.js); where the server can't be reached, a game on this page only.
         const kairos = this.mode === 'computer' ? { level: this.o.level } : undefined;
         try {
-          r = await edge('variant_create', { variant: rv.id, mode: opening ? opening.mode : rv.meta.modes ? this.o.vmode : undefined, base_ms: tc.base_ms, inc_ms: tc.base_ms ? tc.inc_ms : 0, delay_ms: tc.base_ms ? tc.delay_ms : 0, private: this.mode === 'friend', seat, start, kairos, turns: opening ? opening.turns : undefined });
+          r = await edge('variant_create', { variant: rv.id, mode: opening ? opening.mode : rv.meta.modes ? this.o.vmode : undefined, base_ms: tc.base_ms, inc_ms: tc.base_ms ? tc.inc_ms : 0, delay_ms: tc.base_ms ? tc.delay_ms : 0, private: this.mode === 'friend' || this.mode === 'challenge', seat, start, kairos, turns: opening ? opening.turns : undefined });
         } catch (e) {
           if (!kairos || !e.network) throw e;
           toast('Online play is not reachable: playing on this page only');
@@ -279,7 +289,16 @@ export class GameSetup {
           location.hash = '#/variants/local';
           return;
         }
+        // Blindfold is this browser's display of the game, kept by its id (variants/online.js reads it).
+        if (r && r.id && this.viewable() && this.o.view === 'blindfold') setGameView(r.id, { mode: 'blindfold', peeks: 0 });
         if (kairos) { this.dialog.close(); location.hash = `#/variants/online/${r.id}`; return; }
+        // A challenge to a player: the room is theirs to join, and shows in their header.
+        if (this.mode === 'challenge') {
+          try { await rpc('variant_challenge', { p_id: r.id, p_to: this.target.user_id }); } catch (e) {
+            rpc('variant_leave', { p_id: r.id }).catch(() => {});
+            throw e;
+          }
+        }
         store('variantMyRoom', r.id);
         this.dialog.close();
         if (n === 2 && this.mode === 'online') {
