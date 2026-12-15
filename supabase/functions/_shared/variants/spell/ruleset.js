@@ -14,7 +14,7 @@
 //
 // No check (as Atomic and Duck): spells could make a position whose checks the core can't judge
 // (a frozen king), so you may leave your king attacked and you win by capturing a king. A player
-// with no legal move at all draws. The core runs spells through the castOptions / cast /
+// with no legal move at all draws, unless the exiled-kings rule decides it. The core runs spells through the castOptions / cast /
 // castText hooks (core/rules.js); everything about them lives here.
 
 import { classic } from '../classic/ruleset.js';
@@ -241,7 +241,10 @@ export const spell = {
   ...classic,
   id: 'spell',
   check: 'none',
-  stalemate: 'draw',
+  // The standard game's exiled-kings rule (a stalemated side whose royals are all on inactive
+  // timelines loses); games created before exiledFrom draw every stalemate (core's rulesAt).
+  stalemate: 'exiled',
+  exiledFrom: '2026-12-15T11:10:00Z',
   freeSpells: ['frost', 'rift'], // spells that act on no board (the board leaves them out of the last move)
   initVars: (n) => ({
     mana: Array(n).fill(MANA_START), cd: Array.from({ length: n }, () => ({})), cast: Array(n).fill(false),
@@ -266,6 +269,6 @@ export const meta = {
     'Fireball (5 mana, cooldown 4): burn an enemy piece, not a king, standing within 2 squares of one of your pieces. It is that board\'s move. Frozen pieces can\'t be burnt.',
     'Echo (4 mana, cooldown 5): a piece of yours that stood on an empty square of this board up to two turns ago appears there again, an echo from the timeline\'s past (not a king). It is that board\'s move.',
     'Board spells (Blink, Fireball, Echo) go on your latest boards only, as moves do. Frost and Rift can target any timeline.',
-    'A player with no legal move at all draws.',
+    'A player with no legal move at all is stalemated: a draw, unless the exiled-kings rule decides it (the side whose kings are all on inactive timelines loses).',
   ],
 };

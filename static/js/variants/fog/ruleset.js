@@ -122,8 +122,11 @@ export const fog = {
   ...classic,
   id: 'fog',
   check: 'none',
-  // Without check a player always has some move in practice; a player with none draws.
-  stalemate: 'draw',
+  // Without check a player always has some move in practice; a player with none is stalemated.
+  // The standard game's exiled-kings rule (a stalemated side whose royals are all on inactive
+  // timelines loses); games created before exiledFrom draw every stalemate (core's rulesAt).
+  stalemate: 'exiled',
+  exiledFrom: '2026-12-15T11:10:00Z',
   hooks: { visibility },
 };
 
@@ -140,6 +143,7 @@ export const meta = {
     'Pawns see the squares they can advance to. A blocked pawn does not see what blocks it. A pawn sees a capture square only when there is an enemy piece on it, and sees an enemy pawn it can take en passant.',
     'On every board, past or present, you also see what your pieces on that board could reach from it, as when it was the latest board. Past boards keep the view you had of them.',
     'There is no check or checkmate: you may leave your king attacked, or move it into attack. You win by capturing the enemy king, on any timeline, active or inactive.',
+    'A player with no legal move at all is stalemated: a draw, unless the exiled-kings rule decides it (the side whose kings are all on inactive timelines loses).',
     'When the game ends, the fog lifts.',
   ],
 };

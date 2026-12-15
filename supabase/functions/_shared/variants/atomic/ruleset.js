@@ -15,8 +15,8 @@
 // Kings cannot capture (they would blow themselves up). A capture whose blast would reach one of
 // your own kings is illegal, so two kings side by side on one board cannot blow each other up.
 // A blast that reaches an enemy king wins. No check (v1): you may leave your king attacked, and
-// you win by exploding (or capturing, which explodes it too) the enemy king. Stalemate is a draw,
-// as on lichess.
+// you win by exploding (or capturing, which explodes it too) the enemy king. Stalemate is a draw
+// as on lichess, unless the standard game's exiled-kings rule decides it.
 //
 // A capture that branches (lands on a past board, so starts a timeline) still explodes, but it
 // cannot destroy a king: kings survive its blast, and such a move cannot capture a king. Without
@@ -115,7 +115,10 @@ export const atomic = {
   ...classic,
   id: 'atomic',
   check: 'none',
-  stalemate: 'draw',
+  // The standard game's exiled-kings rule (a stalemated side whose royals are all on inactive
+  // timelines loses); games created before exiledFrom draw every stalemate (core's rulesAt).
+  stalemate: 'exiled',
+  exiledFrom: '2026-12-15T11:10:00Z',
   branchSparesKings: true,
   branchSparesFrom: '2026-12-13T20:45:00Z',
   branchSparesTo: '2026-12-14T21:00:00Z',
@@ -141,6 +144,6 @@ export const meta = {
     'You may not make a capture whose explosion would destroy your own king, so kings standing next to each other cannot be blown up by a capture next to both.',
     'A capture that travels to a past board (and so starts a new timeline) explodes there like any other, and it can capture or blow up a king: a king that a time travel could take is in danger, as it would be in check in standard 5D chess.',
     'There is no check or checkmate: you may leave your king attacked. You win by blowing up the enemy king (capturing it explodes it too), on any board of any timeline, active or inactive.',
-    'A player with no legal move at all draws (stalemate).',
+    'A player with no legal move at all is stalemated: a draw, unless the exiled-kings rule decides it (the side whose kings are all on inactive timelines loses).',
   ],
 };

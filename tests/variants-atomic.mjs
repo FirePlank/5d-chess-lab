@@ -109,7 +109,7 @@ assert.equal(meta.players, 2);
 assert.ok(meta.rules.length >= 4);
 assert.equal(atomic.id, 'atomic');
 assert.equal(atomic.check, 'none');
-assert.equal(atomic.stalemate, 'draw');
+assert.equal(atomic.stalemate, 'exiled');
 
 // --- a capture explodes: capturer and captured gone, neighbours die, pawns survive
 {

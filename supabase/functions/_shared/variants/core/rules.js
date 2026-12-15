@@ -1367,7 +1367,8 @@ export function exiled(st, seat) {
   let any = false;
   for (const line of st.lines.values()) {
     const b = line.boards[line.boards.length - 1];
-    if (!b.sq.some((pc) => pc && pc.k === 'k' && pc.s === seat)) continue;
+    // Its royals: the pieces check and mate are about.
+    if (!royalsOf(b).some((i) => b.sq[i].s === seat)) continue;
     if (isActive(st, line.l)) return false;
     any = true;
   }
@@ -1433,6 +1434,8 @@ export function rulesAt(rs, created) {
   if (rs.plusBlast && rs.plusBlastFrom && created < Date.parse(rs.plusBlastFrom)) out = { ...out, plusBlast: false };
   // Crazyhouse games created before only active timelines' captures filled hands count them all.
   if (rs.activeHands && rs.activeHandsFrom && created < Date.parse(rs.activeHandsFrom)) out = { ...out, activeHands: false };
+  // Two-player variants: games created before the exiled-kings rule (rs.exiledFrom) draw every stalemate.
+  if (rs.stalemate === 'exiled' && rs.exiledFrom && created < Date.parse(rs.exiledFrom)) out = { ...out, stalemate: 'draw' };
   // 4-player games created before mates went to the latest checking mover credit the first checker after the mated seat.
   if (rs.mateByMover && rs.mateByMoverFrom && created < Date.parse(rs.mateByMoverFrom)) out = { ...out, mateByMover: false };
   return out;

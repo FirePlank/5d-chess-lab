@@ -75,6 +75,20 @@ assert.equal(crazyhouse.check, 'next');
   assert.equal(handStr(play(pos(old), 0, at(2, 0, 'a1'), at(2, 0, 'a8')), 0), 'n1', 'an older game counts every capture');
   assert.equal(R.rulesAt(crazyhouse, Date.parse(crazyhouse.activeHandsFrom)).activeHands, true);
 }
+// The exiled-kings rule (the core's verdict is checked against Kairos by variants-classic): from
+// exiledFrom on, in every two-player variant whose stalemate was a draw; older games keep the draw.
+{
+  const { atomic } = await import('../static/js/variants/atomic/ruleset.js');
+  const { fog } = await import('../static/js/variants/fog/ruleset.js');
+  const { koth } = await import('../static/js/variants/koth/ruleset.js');
+  const { spell } = await import('../static/js/variants/spell/ruleset.js');
+  const { bughouse } = await import('../static/js/variants/bughouse/ruleset.js');
+  for (const rs of [crazyhouse, atomic, fog, koth, spell, bughouse]) {
+    const t = Date.parse(rs.exiledFrom);
+    assert.equal(R.rulesAt(rs, t).stalemate, 'exiled', rs.id);
+    assert.equal(R.rulesAt(rs, t - 1).stalemate, 'draw', `${rs.id}: an older game`);
+  }
+}
 
 // --- captures fill the capturer's hand; a promoted piece goes in as a pawn
 {

@@ -76,6 +76,10 @@ const hooks = {
 export const koth = {
   ...classic,
   id: 'koth',
+  // The standard game's exiled-kings rule (a stalemated side whose royals are all on inactive
+  // timelines loses); games created before exiledFrom draw every stalemate (core's rulesAt).
+  stalemate: 'exiled',
+  exiledFrom: '2026-12-15T11:10:00Z',
   hooks,
 };
 
@@ -85,7 +89,7 @@ export const meta = {
   players: 2,
   tagline: 'Standard 5D chess, but a king that holds the centre for a round wins.',
   rules: [
-    'Standard 5D chess for two players: check, checkmate and stalemate as usual.',
+    'Standard 5D chess for two players: check, checkmate and stalemate (with the exiled-kings rule) as usual.',
     'The hill is the centre of every board: d4, e4, d5 and e5 on the standard board (the middle squares on other sizes).',
     'Reaching the hill is not enough: hold the hill for a round. If one of your kings is on the hill of the latest board of any active timeline when your turn starts, you win.',
     'So your opponent gets one whole turn to stop it: capture the king, drive it off, or give check (a player in check must answer it first and does not win by the hill that turn).',
