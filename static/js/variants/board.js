@@ -127,6 +127,8 @@ export function viewOf(st, o = {}) {
     boards, timelines, branches, present, player, noPresent: !!st.over,
     lines: [lmin, lmax], active: amin <= amax ? [amin, amax] : [0, 0],
     last, draft, checks, effects, status: st.over && st.over.reason === 'checkmate' ? 'checkmate' : null,
+    // The passed boards checks come from, drawn faded (the standard board's phantom boards).
+    phantom: (o.phantom || []).map(([l, v, b]) => [l, ...tc(n, v), squaresOf(st, b)]),
   };
 }
 

@@ -44,7 +44,7 @@ run on the online table, so O items apply to K too.
 - [x] Auto-flip setting ignored. A.
 
 ## Low
-- [ ] While building a turn: every check is drawn now and past positions have their "!" badges; still no phantom boards (the faded boards checks come from).
+- [x] While building a turn every check is drawn, past positions have their "!" badges, and checks come from faded phantom boards, as on the standard board.
 - [x] Draft bar hint and button titles worded differently ("turn" vs "action", no F key). All.
 - [x] Nav buttons never disable at the start or end. All.
 - [x] Input: right-click doesn't deselect; clicking the selected piece re-selects; moving doesn't clear arrows. All.

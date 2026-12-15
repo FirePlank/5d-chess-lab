@@ -575,7 +575,8 @@ export class MultiverseView {
     this.boomUntil = boomUntil;
     // Boards an action adds slide in (not in the editor, where boards are placed by hand).
     if (prev && prev.size[0] === w && prev.size[1] === h && !this.editor && prefs.animations) this.animateBoards(old, prev);
-    this.phantom = (view.phantom || []).map(([l, t, c, fen]) => ({ l, t, c, v: this.n * t + c, squares: parseFen(fen, w, h) }));
+    // A phantom board comes as FEN (Kairos's view) or as its squares (a rule variant's).
+    this.phantom = (view.phantom || []).map(([l, t, c, fen]) => ({ l, t, c, v: this.n * t + c, squares: Array.isArray(fen) ? fen : parseFen(fen, w, h) }));
     this.timelines = new Map(view.timelines.map((tl) => [tl.l, tl]));
     if (!prev || prev.size[0] !== w || prev.size[1] !== h || !this.fitted) {
       if (this.w) this.fit(false, true);

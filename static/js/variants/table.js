@@ -1270,7 +1270,8 @@ export class Table {
     d.undo.disabled = !this.draft.length;
     d.clear.disabled = !this.draft.length;
     d.peek.classList.toggle('hidden', !this.rec.blind);
-    const overlay = { must: new Set(), may: new Set(), checks: [], targets: [], draft: [], last: null };
+    // phantom: the passed boards checks start or end on, drawn faded (the standard board's phantom boards).
+    const overlay = { must: new Set(), may: new Set(), checks: [], targets: [], draft: [], last: null, phantom: [] };
     if (playing) {
       const ss = R.submitStatus(this.cur, this.seat);
       d.submit.disabled = !ss.ok;
@@ -1279,7 +1280,7 @@ export class Table {
         : /^Move on/.test(ss.reason || '') ? 'Play a move on every highlighted board on the present, then submit.' : ss.reason;
       d.hint.classList.toggle('bad', !!ss.check);
       // As the standard board: every check the turn being built leaves (else the first, from the status).
-      if (this.draft.length) for (const c of R.draftChecks(this.cur, this.seat)) overlay.checks.push({ from: c.from, to: c.to });
+      if (this.draft.length) for (const c of R.draftChecks(this.cur, this.seat, { phantoms: overlay.phantom })) overlay.checks.push({ from: c.from, to: c.to });
       else if (ss.check) overlay.checks.push({ from: ss.check.from, to: ss.check.to });
       const p = R.playable(this.cur, this.seat);
       overlay.must = new Set(p.must);
@@ -1290,7 +1291,7 @@ export class Table {
       overlay.badgeChecks = [];
       const own = (c) => [...new Set([c.from[0], c.to[0]])].filter((l) => overlay.must.has(l) || overlay.may.has(l));
       if (!this.draft.length && this.rs.check !== 'none') {
-        for (const c of R.passChecks(this.committed, this.seat)) {
+        for (const c of R.passChecks(this.committed, this.seat, { phantoms: overlay.phantom })) {
           const lines = [...new Set([c.from[0], c.to[0]])].filter((l) => overlay.must.has(l));
           if (lines.length) overlay.badgeChecks.push({ from: c.from, to: c.to, lines });
         }
@@ -1332,12 +1333,12 @@ export class Table {
     }
     // Checkmate (the game's end, or a viewed position at it): every check that made it, drawn as
     // the standard board draws them then (the board shows them all when the status is checkmate).
-    if (!playing && st.over && st.over.reason === 'checkmate') overlay.checks = R.mateChecks(st);
+    if (!playing && st.over && st.over.reason === 'checkmate') overlay.checks = R.mateChecks(st, { phantoms: overlay.phantom });
     // A past position (stepping back, or a game that is over): its "!" badges, as the standard board's.
     else if (!playing && !st.over && !(this.hidden && !this.over) && this.rs.check !== 'none') {
       const seat = R.toMove(st), must = new Set(R.playable(st, seat).must);
       overlay.badgeChecks = [];
-      for (const c of R.passChecks(st, seat)) {
+      for (const c of R.passChecks(st, seat, { phantoms: overlay.phantom })) {
         const lines = [...new Set([c.from[0], c.to[0]])].filter((l) => must.has(l));
         if (lines.length) overlay.badgeChecks.push({ from: c.from, to: c.to, lines });
       }
