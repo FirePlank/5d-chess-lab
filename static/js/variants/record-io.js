@@ -29,7 +29,7 @@ export async function defaultStart(v) {
 /** The ruleset a record is played with: the variant's, from the record's start position if any. */
 export function rulesetOf(v, rec) {
   const rs = rec && rec.start && rec.start.name !== 'Standard' ? withPosition(v.ruleset, rec.start.name, rec.start.text) || v.ruleset : v.ruleset;
-  return R.rulesAt(rs, rec ? rec.date : null);
+  return R.rulesAt(v.ruleset.forRecord ? v.ruleset.forRecord(rs, rec) : rs, rec ? rec.date : null);
 }
 
 /** A fresh analysis record of variant v (from start position `start`, in `mode`). */
@@ -100,5 +100,6 @@ export function analysisFrom(v, rec, saved = null) {
   let gameOver = null;
   try { gameOver = R.replay(rulesetOf(v, rec), rec).at(-1).over || null; } catch { /* a record the rules refuse */ }
   return { ...analysisRecord(v, { start: rec.start, mode: rec.mode }), names: rec.names.slice(), turns,
-    date: rec.date || Date.now(), fromGame: true, saved, result: rec.result || null, gameOver };
+    date: rec.date || Date.now(), fromGame: true, saved, result: rec.result || null, gameOver,
+    ...(rec.drawbacks ? { drawbacks: rec.drawbacks.slice() } : {}) };
 }

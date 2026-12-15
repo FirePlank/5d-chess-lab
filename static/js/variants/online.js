@@ -6,6 +6,7 @@
 import * as R from './core/rules.js';
 import { stateFromView } from './core/view.js';
 import { loadVariant } from './registry.js';
+import { rulesetOf } from './record-io.js';
 import { sounds } from '../sound.js';
 import { el, svg, store, confirmDialog } from '../util.js';
 import { account, profileHref } from '../account.js';
@@ -113,6 +114,10 @@ export class OnlineVariants {
     if (row.hidden && row.status !== 'open') {
       try { view = await edge('variant_view', { id }); } catch (e) { report(e); }
     }
+    // Drawback 5D: the drawbacks this page may see (its player's, the revealed ones, all at the end).
+    if (v.meta.drawbacks) {
+      try { row._drawbacks = await edge('variant_drawbacks', { id }); } catch (e) { report(e); }
+    }
     if (location.hash !== `#/variants/online/${id}`) return; // left while loading
     this.page.root.replaceChildren();
     const OnlineTable = onlineTable(this.deps);
@@ -180,6 +185,7 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot }) {
         online: { id: row.id, row, me, seat, pending: null, viewPly: view ? view.ply : null },
       });
       this.revealed = row.status === 'over';
+      this.drawbackInfo = row._drawbacks || null;
       const d = this.dom;
       d.room = el('div', { class: 'vr-room hidden' });
       d.bars.after(d.room);
@@ -492,6 +498,7 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot }) {
         clocks: row.clocks ? row.clocks.map(Number) : null,
         view: view && view.view ? view.view : null,
         date: Date.parse(row.created_at),
+        ...(row._drawbacks && row._drawbacks.drawbacks ? { drawbacks: row._drawbacks.drawbacks.slice() } : {}),
       };
     }
 
@@ -574,6 +581,8 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot }) {
           this.syncTurns(row.turns || []);
         }
       }
+      // Drawback 5D: the game starts (dealt), ends (all shown) or a player revealed theirs.
+      if (this.v.meta.drawbacks && (prev.status !== row.status || JSON.stringify(prev.settings) !== JSON.stringify(row.settings))) this.syncDrawbacks();
       if (prev.status !== row.status) {
         if (row.status === 'playing') { sounds.play(this.duel ? 'start' : 'move'); if (!this.duel) toast('The game starts'); }
         if (row.status === 'over') sounds.play('end');
@@ -715,6 +724,36 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot }) {
       });
       box.replaceChildren(...(lines.length ? lines : [el('div', { class: 'chat-empty', text: 'No messages yet.' })]));
       if (atBottom) box.scrollTop = box.scrollHeight;
+    }
+
+    /** Drawback 5D: what the server lets this page see now; new drawbacks replay the record with them. */
+    async syncDrawbacks(r = null) {
+      if (!r) {
+        try { r = await edge('variant_drawbacks', { id: this.online.id }); } catch (e) { return; }
+      }
+      if (!r || r.error || this.stopped) return;
+      this.drawbackInfo = r;
+      const known = JSON.stringify(this.rec.drawbacks || null), now = JSON.stringify(r.drawbacks || null);
+      if (known !== now) {
+        this.rec.drawbacks = r.drawbacks.slice();
+        this.rs = rulesetOf(this.v, this.rec);
+        this.positions = this.loadPositions(this.rec);
+        this.viewAt = null;
+        this.startTurn(false);
+        this.board.setState(this.cur);
+      }
+      this.render();
+    }
+
+    /** Drawback 5D: show this player's drawback to the opponent (a notice in the chat says so). */
+    async revealDrawback() {
+      const ok = await confirmDialog('Reveal your drawback to your opponent? Spectators still won\'t see it until the end.', { ok: 'Reveal' });
+      if (!ok || this.stopped) return;
+      let r;
+      try { r = await edge('variant_reveal', { id: this.online.id }); } catch (e) { report(e); return; }
+      if (r && r.error) { toast(r.message || r.error, { error: true }); return; }
+      this.syncDrawbacks(r);
+      this.loadChat();
     }
 
     /** Hidden information: this player's view, or the whole record once the game is over. */
@@ -1168,6 +1207,7 @@ function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot }) {
         r.base_ms ? `${r.base_ms / 60000}+${r.inc_ms / 1000}${r.delay_ms ? ` · ${r.delay_ms / 1000}s${r.tl_delay ? '/TL' : ' delay'}` : ''}` : 'Unlimited',
         'Casual',
         r.private ? 'Private' : 'Open',
+        this.v.meta.drawbacks ? `Drawbacks ${(r.settings && r.settings.levels ? r.settings.levels : [3, 3]).map((l, i) => `${this.v.ruleset.seats[i].name} ${['none', 'Light', 'Mild', 'Medium', 'Heavy', 'Brutal'][l]}`).join(', ')}` : null,
       ].filter(Boolean);
       this.dom.room.replaceChildren(
         el('div', { class: 'vr-room-head' }, el('b', { text: 'Waiting for players' }),

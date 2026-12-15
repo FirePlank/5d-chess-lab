@@ -86,7 +86,7 @@ export function resultText(st, names) {
   if (!o) return '';
   const nm = (s) => names[s] || st.rs.seats[s].name;
   const WHY = WHY_TEXT;
-  const why = WHY[o.reason] || o.reason;
+  const why = (st.rs && st.rs.reasonText && st.rs.reasonText[o.reason]) || WHY[o.reason] || o.reason;
   if (o.reason === 'aborted') return 'Aborted';
   if (o.reason === 'partner') {
     const on = `${WHY[o.why] || o.why || 'the end'} on the other board`;
@@ -389,6 +389,7 @@ export class Table {
     d.bars = el('div', { class: 'vr-bars' });
     d.status = el('div', { class: 'play-status' });
     d.tl = el('div', { class: 'tl-line vr-tl' });
+    d.db = el('div', { class: 'vr-db hidden' }); // Drawback 5D: each side's drawback
     d.note = el('div', { class: 'vr-note hidden' });
     d.moves = el('div', { class: 'moves play-moves vr-moves' });
     const ctrl = (icon, title, fn) => el('button', { class: 'ctrl', type: 'button', title, 'aria-label': title, onclick: fn }, svg(icon));
@@ -414,7 +415,7 @@ export class Table {
     d.spectating = el('span', { class: 'og-spectating hidden' }, svg('i-eye'), 'Spectating');
     d.tools = el('div', { class: 'vr-tools' });
     d.actions = el('div', { class: 'og-actions vr-actions' }, d.resign, d.claim, d.drawBtn, d.newGame, d.review, d.newLink, d.spectating);
-    d.live = el('div', { class: 'panel play-live vr-live' }, d.title, d.tools, d.bars, d.status, d.tl, d.note, d.moves, d.nav, d.result, d.actions);
+    d.live = el('div', { class: 'panel play-live vr-live' }, d.title, d.tools, d.bars, d.status, d.tl, d.db, d.note, d.moves, d.nav, d.result, d.actions);
     const side = this.analysis ? this.buildAnalysisSide() : el('aside', { class: 'vr-side' }, d.live);
     if (this.analysis) this.buildTools();
     if (this.host) {
@@ -466,7 +467,7 @@ export class Table {
     });
     d.graph.addEventListener('mouseleave', () => d.graphTip.classList.add('hidden'));
     return [
-      el('div', { class: 'panel game-info' }, d.players, d.meta, d.bars, d.status, d.tl, d.note, d.tools),
+      el('div', { class: 'panel game-info' }, d.players, d.meta, d.bars, d.status, d.tl, d.db, d.note, d.tools),
       d.engineSlot,
       el('div', { class: 'panel moves-panel' }, d.moves, d.graphWrap, d.nav),
       d.reviewSlot,
@@ -545,6 +546,84 @@ export class Table {
     this.dropKind = null;
     this.spellArm = null;
     this.spellFrom = null;
+    this.render();
+  }
+
+  /**
+   * Drawback 5D: each side's drawback, as this page may know it (online: its player's own, the
+   * revealed ones, both at the end; this.drawbackInfo has the levels), today's random draw for
+   * your own, Reveal (online.js), and on the analysis board a picker per side.
+   */
+  renderDrawbacks(names) {
+    const d = this.dom, h = this.rs.hooks;
+    if (!h || !h.drawback || !d.db) { if (d.db) d.db.classList.add('hidden'); return; }
+    const st = this.cur, info = this.drawbackInfo || null;
+    const broke = this.committed.vars.broke || null;
+    const LV = ['None', 'Light', 'Mild', 'Medium', 'Heavy', 'Brutal'];
+    const items = [0, 1].map((i) => {
+      const x = h.drawback(st, i);
+      const level = x ? x.def.level : info ? info.levels[i] : null;
+      const mine = this.online ? this.online.seat === i : false;
+      const head = el('div', { class: 'vr-db-head' },
+        el('span', { class: 'side-dot', style: `background:${this.rs.seats[i].color}` }),
+        el('span', { text: x && (this.analysis || !mine || this.over) ? x.def.name : mine ? `Your drawback${x ? `: ${x.def.name}` : ''}` : names[i] }),
+        x && x.def.five ? el('span', { class: 'vr-db-five', title: 'A drawback of 5D only', text: '5D' }) : null,
+        level != null ? el('span', { class: `vr-db-lv l${level}`, title: `Level ${level} of 5`, text: LV[level] }) : null);
+      const parts = [head];
+      if (this.analysis) {
+        const pick = el('select', { 'aria-label': `${names[i]}'s drawback`, onchange: (e) => this.setDrawback(i, e.target.value) },
+          el('option', { value: '', text: 'No drawback' }),
+          ...this.drawbackGroups().map(([lv, list]) => el('optgroup', { label: `${lv} · ${LV[lv]}` },
+            ...list.map((def) => el('option', { value: def.id, text: def.name, selected: !!x && x.id === def.id })))));
+        parts.push(pick);
+      }
+      if (x) {
+        parts.push(el('div', { class: 'vr-db-text', text: this.drawbackWords(x) }));
+        if (x.today && !this.over && (this.analysis || mine) && R.toMove(st) === i) parts.push(el('div', { class: 'vr-db-today', text: x.today }));
+        if (mine && this.online && !this.over && info && !info.revealed[i]) {
+          parts.push(el('button', { class: 'ctrl-text vr-db-reveal', type: 'button', title: 'Show your drawback to your opponent (it stays hidden from spectators until the end)', onclick: () => this.revealDrawback() }, 'Reveal to opponent'));
+        } else if (mine && info && info.revealed[i] && !this.over) parts.push(el('div', { class: 'vr-db-hidden', text: 'Revealed to your opponent' }));
+      } else if (!this.analysis) {
+        parts.push(el('div', { class: 'vr-db-hidden', text: level === 0 ? 'No drawback' : info && info.revealed[i] ? 'Revealed: loading…' : 'Hidden until the end of the game' }));
+      }
+      return el('div', { class: 'vr-db-item' + (broke && broke.seat === i ? ' broke' : '') }, ...parts);
+    });
+    d.db.replaceChildren(...items);
+    d.db.classList.toggle('broke', !!broke);
+    d.db.classList.remove('hidden');
+  }
+
+  /** A drawback's words with its random details (catalog's drawbackText), loaded with the ruleset. */
+  drawbackWords(x) {
+    return this.rs.drawbackText ? this.rs.drawbackText(x) : x.def.text;
+  }
+
+  drawbackGroups() {
+    const all = this.rs.drawbackList || [];
+    return [1, 2, 3, 4, 5].map((lv) => [lv, all.filter((def) => def.level === lv)]);
+  }
+
+  /** The analysis board: give side i drawback `id` ('' for none); the line is replayed with it. */
+  setDrawback(i, id) {
+    const was = this.rec.drawbacks || null;
+    const arr = (was || [null, null]).slice();
+    const def = id ? (this.rs.drawbackList || []).find((x) => x.id === id) : null;
+    arr[i] = def ? { id: def.id, p: def.params ? def.params(this.rs.drawbackSeeded((Date.now() ^ (i * 7919)) >>> 0)) : {} } : null;
+    this.rec.drawbacks = arr;
+    const rs = rulesetOf(this.v, this.rec);
+    let pos;
+    try { pos = R.replay(rs, this.rec); } catch (e) {
+      this.rec.drawbacks = was;
+      toast(`The line on the board breaks that drawback: ${e.message}`, { error: true });
+      this.render();
+      return;
+    }
+    this.rs = rs;
+    this.posCache = new Map();
+    this.positions = pos;
+    this.startTurn(false);
+    this.board.setState(this.cur);
+    this.saveCurrent();
     this.render();
   }
 
@@ -1249,6 +1328,7 @@ export class Table {
     if (this.analysis && this.over) status = resultText(this.committed, names);
     d.status.textContent = status;
     d.tl.replaceChildren(...this.timelineLine(st, tlc, names, seats));
+    this.renderDrawbacks(names);
     d.status.style.color = !this.over && !viewing && this.seat != null && this.n > 2 ? seats[this.seat].color : '';
     const note = !this.over && !viewing && this.rs.hooks && this.rs.hooks.note ? this.rs.hooks.note(this.committed, this.seat, names) : '';
     d.note.textContent = note;

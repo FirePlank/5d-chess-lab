@@ -13,6 +13,7 @@ export const VARIANTS = [
   { id: 'bughouse', path: './bughouse/ruleset.js', tags: ['4 players', 'Teams', 'Drops', 'Online'] },
   { id: 'spell', path: './spell/ruleset.js', tags: ['2 players', 'Spells', 'Online'] },
   { id: 'hex', path: './hex/ruleset.js', tags: ['2 players', 'Hexagons', 'Kairos', 'Online'] },
+  { id: 'drawback', path: './drawback/ruleset.js', tags: ['2 players', 'Hidden info', 'Online'] },
 ];
 
 const loaded = new Map();

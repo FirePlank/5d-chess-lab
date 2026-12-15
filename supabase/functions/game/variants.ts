@@ -11,6 +11,9 @@
 // POST {action: 'variant_turn', token, tab, id, ply, turn: {seat, moves} | {seat, event}, think_ms}
 //   (event: 'resign', 'claim', or 'draw': accepting the other player's draw offer, which must stand)
 // POST {action: 'variant_view', token, tab, id}   (hidden information: this player's view)
+// POST {action: 'variant_drawbacks', token, tab, id}   (Drawback 5D: the drawbacks this page may
+//   see: its player's, the revealed ones, all once the game is over; and each side's level)
+// POST {action: 'variant_reveal', token, tab, id}   (Drawback 5D: show yours to the opponent)
 // POST {action: 'variant_team', token, tab, id}   (teams: the team's private channel, for marks)
 // POST {action: 'variant_hb_step', token, tab, id, ply, n, step}   (Hand and Brain: one step of a turn,
 //   {kind: 'name', board, piece} | {kind: 'move', move} | {kind: 'end'} | {kind: 'resign'};
@@ -28,6 +31,7 @@ import { handbrain, meta as handbrainMeta, step as hbStep } from '../_shared/var
 import { bughouse, meta as bughouseMeta, replayBoard, giveOf } from '../_shared/variants/bughouse/ruleset.js';
 import { spell, meta as spellMeta } from '../_shared/variants/spell/ruleset.js';
 import { hex, meta as hexMeta } from '../_shared/variants/hex/ruleset.js';
+import { drawback, meta as drawbackMeta, deal, seeded } from '../_shared/variants/drawback/ruleset.js';
 
 type Json = Record<string, any>;
 
@@ -43,6 +47,7 @@ export const VARIANTS: Record<string, { rs: any; meta: any }> = {
   bughouse: { rs: bughouse, meta: bughouseMeta },
   spell: { rs: spell, meta: spellMeta },
   hex: { rs: hex, meta: hexMeta },
+  drawback: { rs: drawback, meta: drawbackMeta },
 };
 
 /** A variant's room seats: its players' (Hand and Brain: two per side, a brain and a hand; Bughouse: two per board). */
@@ -66,11 +71,49 @@ function remember(id: string, ply: number, st: any) {
   if (CACHE.size > CACHE_MAX) CACHE.delete(CACHE.keys().next().value!);
 }
 
-/** Game g's ruleset: its variant's, from the game's start position if it has one. */
+/**
+ * Game g's ruleset: its variant's, from the game's start position if it has one (Drawback 5D:
+ * with g.drawbacks, the drawbacks dealt to it, from drawbacksOf).
+ */
 export function rulesetOf(g: Json) {
   const v = VARIANTS[g.variant];
-  const rs = g.start ? withPosition(v.rs, g.start.name, g.start.text) : v.rs;
+  let rs = g.start ? withPosition(v.rs, g.start.name, g.start.text) : v.rs;
+  if (v.rs.forRecord && g.drawbacks) rs = v.rs.forRecord(rs, { drawbacks: g.drawbacks });
   return R.rulesAt(rs, g.created_at ? Date.parse(g.created_at) : null);
+}
+
+/** Drawback 5D: each side's level (0: none) from the game's settings; the default is Medium. */
+export function drawbackLevels(g: Json): number[] {
+  const l = g.settings && Array.isArray(g.settings.levels) ? g.settings.levels : null;
+  return [0, 1].map((i) => (l && Number.isInteger(l[i]) && l[i] >= 0 && l[i] <= 5 ? l[i] : 3));
+}
+
+/**
+ * Drawback 5D: the drawbacks of game g, dealt from its id, each side's level and a key only this
+ * function knows (no table holds them): [{id, p} | null] per seat.
+ */
+export async function drawbacksOf(g: Json, secret = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''): Promise<(Json | null)[]> {
+  const levels = drawbackLevels(g);
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret || 'drawback'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const out: (Json | null)[] = [];
+  for (let i = 0; i < 2; i++) {
+    if (!levels[i]) { out.push(null); continue; }
+    const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`drawback|${g.id}|${i}`)));
+    const seed = ((mac[0] << 24) | (mac[1] << 16) | (mac[2] << 8) | mac[3]) >>> 0;
+    out.push(deal(levels[i], seeded(seed)));
+  }
+  return out;
+}
+
+/** Drawback 5D's levels a page asks for: [0-5 | 'r' (random)] per seat, randoms drawn here. */
+export function levelsOf(x: unknown, refuse: (m: string) => never): number[] {
+  const l = x && typeof x === 'object' ? (x as Json).levels : null;
+  if (!Array.isArray(l) || l.length !== 2) refuse('Choose each side\'s drawback.');
+  return l.map((v: unknown) => {
+    if (v === 'r') return 1 + Math.floor(Math.random() * 5);
+    if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > 5) refuse('Choose each side\'s drawback.');
+    return v as number;
+  });
 }
 
 /** A start position a player asks for: {name, text} if the variant can be played from it, else null. */
@@ -178,6 +221,9 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
       const start = body.start == null ? null : startOf(v.rs, body.start);
       if (body.start != null && !start) refuse('That start position cannot be played in this variant.');
       const opening = body.turns == null ? null : openingOf(body.variant, seats, mode, start, body.turns, refuse);
+      const settings = v.meta.drawbacks ? { levels: levelsOf(body.drawbacks ?? { levels: [3, 3] }, refuse), revealed: [false, false] } : null;
+      // Drawbacks are dealt at the start: turns played before them could break one.
+      if (settings && opening) refuse('A Drawback game starts at the start position.');
       if (body.kairos != null) {
         if (opening) refuse('A game against Kairos from a position is played on your page.');
         const level = body.kairos && body.kairos.level;
@@ -191,7 +237,7 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
           ...(start ? { p_start: start } : {}),
         });
       }
-      return db.rpc('variant_create', {
+      const created = await db.rpc('variant_create', {
         p_token: token, p_tab: tab, p_variant: body.variant, p_mode: mode, p_seats: seats,
         p_hidden: !!(v.rs.hooks && v.rs.hooks.visibility), p_private: body.private === true,
         p_base_ms: tc.base_ms, p_inc_ms: tc.inc_ms, p_seat: seat,
@@ -199,6 +245,8 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
         ...(start ? { p_start: start } : {}),
         ...(opening ? { p_turns: opening.turns, p_to_move: opening.toMove } : {}),
       });
+      if (settings && created && created.id) await db.rpc('variant_drawback_set', { p_id: created.id, p_settings: settings });
+      return created;
     }
     case 'variant_turn': {
       // The turn's time is when it reached the server: its replay below isn't the player's.
@@ -225,6 +273,7 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
       if (t.event === 'draw' && !(g.seats === 2 && !g.match && !g.boards && !g.engines && g.draw_offer === 1 - seat)) {
         return { error: 'illegal', message: 'There is no draw offer to accept.' };
       }
+      if (VARIANTS[g.variant].rs.forRecord) g.drawbacks = await drawbacksOf(g);
       // Bughouse: this board's record with the other board's (what it sent), no cache.
       const other = g.match ? await db.rpc('variant_get', { p_id: g.partner }) : null;
       const st = other ? replayBoard(rulesetOf(g), g.turns, other.turns).at(-1) : positionOf(g);
@@ -318,6 +367,26 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
       const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${secret}|vteam|${g.id}|${team}`));
       const hex = [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
       return { channel: `vteam-${hex.slice(0, 40)}`, team, seat };
+    }
+    case 'variant_drawbacks':
+    case 'variant_reveal': {
+      if (typeof body.id !== 'string' || body.id.length > 16) refuse('Missing game id.');
+      let g = await db.rpc('variant_get', { p_id: body.id });
+      if (!g) return { error: 'gone' };
+      if (!VARIANTS[g.variant] || !VARIANTS[g.variant].meta.drawbacks) return { error: 'not drawback' };
+      const seat = (g.players as (string | null)[]).indexOf(await playerId(token));
+      if (body.action === 'variant_reveal') {
+        if (seat < 0 || g.status !== 'playing') return { error: 'illegal', message: 'Only a player can reveal their drawback, during the game.' };
+        const settings = await db.rpc('variant_drawback_reveal', { p_id: g.id, p_seat: seat });
+        g = { ...g, settings: settings || g.settings };
+      }
+      const levels = drawbackLevels(g);
+      const revealed = [0, 1].map((i) => !!(g.settings && Array.isArray(g.settings.revealed) && g.settings.revealed[i]));
+      // Dealt when the game starts: an open room shows the levels only.
+      if (g.status === 'open') return { levels, revealed, seat, drawbacks: [null, null] };
+      const all = await drawbacksOf(g);
+      const drawbacks = all.map((d, i) => (g.status === 'over' || i === seat || revealed[i] ? d : null));
+      return { levels, revealed, seat, drawbacks, over: g.status === 'over' };
     }
     case 'variant_view': {
       if (typeof body.id !== 'string' || body.id.length > 16) refuse('Missing game id.');

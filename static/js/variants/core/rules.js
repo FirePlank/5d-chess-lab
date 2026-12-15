@@ -25,6 +25,8 @@
 //   extraMoves(st, seat) -> [{from: null, to: [l, v, x, y], drop: kind, cap: null}]: moves
 //     that are not a piece's (Crazyhouse drops onto the seat's latest boards). A drop is that
 //     board's move; afterMove sees m.drop.
+//   turnOk(st, seat) -> bool: whether the turn built so far may be submitted (Drawback 5D: a
+//     turn that must include a capture); turnText(st, seat) says why not.
 //   turnStart(st, seat) mutates the position at the start of `seat`'s turn and may end the
 //     game (King of the Hill: a king that held the hill for a round wins).
 //   castOptions(st, seat) -> [{spell, at: [l, v, x, y], dest?: [l, v, x, y]}]: spells `seat`
@@ -1080,6 +1082,8 @@ export function submitStatus(st, seat) {
     const left = playable(st, seat).must.length;
     return { ok: false, reason: left === 1 ? 'Move on the board that must move' : `Move on ${left} more boards` };
   }
+  const h = st.rs.hooks;
+  if (h && h.turnOk && !h.turnOk(st, seat)) return { ok: false, reason: h.turnText ? h.turnText(st, seat) : 'This turn is not allowed' };
   const check = nextCaptures(st, seat);
   if (check) return { ok: false, reason: 'Your king would be in check', check };
   return { ok: true };
@@ -1216,6 +1220,7 @@ export function findLegalTurn(st, seat, { budget = SEARCH_BUDGET, random = null 
       return null;
     }
     if (toMove(s) !== seat) {
+      if (s.rs.hooks && s.rs.hooks.turnOk && !s.rs.hooks.turnOk(s, seat)) return null;
       if (!nextCaptures(s, seat)) return [];
       if (!canKill) return null;
       // A royal capture elsewhere may remove the checking player.
