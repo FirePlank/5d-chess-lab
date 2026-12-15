@@ -27,6 +27,8 @@ const record = async (id) => (await db.query('select turns from private.variant_
 const room = await vh(0, { action: 'variant_create', variant: 'bughouse', base_ms: 300000, inc_ms: 0 });
 assert.equal((await row(room.id)).seats, 4, 'a room of four');
 for (let s = 1; s < 4; s++) await Db.rpc('variant_join', { p_token: T[s], p_tab: tabs[s], p_id: room.id, p_seat: s });
+assert.equal((await row(room.id)).status, 'open', 'a full room waits for its creator');
+await Db.rpc('variant_room_start', { p_token: T[0], p_id: room.id });
 const [b1, b2] = (await row(room.id)).boards;
 assert.equal((await vh(0, { action: 'variant_turn', id: room.id, ply: 0, turn: { seat: 0, moves: [[0, 0, 4, 1, 0, 0, 4, 3]] } })).error, 'illegal', 'no turns in the room');
 

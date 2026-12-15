@@ -1244,18 +1244,22 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
       const kairosRoom = this.v.id === 'four' && enginePlays(this.v.id, this.rs);
       const owner = r.owner === o.me;
       const level = (i) => (r.engines && r.players[i] == null ? r.engines[i] ?? null : null);
+      // Rooms of four (4 players, Bughouse) wait for their creator's Start, who can swap seats first.
+      const ownerStarts = this.v.id === 'four' || this.v.id === 'bughouse';
+      const swapFrom = this.swapFrom;
       const card = (i) => {
         const s = seats[i], taken = r.players[i] != null, me = r.players[i] === o.me, lv = level(i);
         return seatCard({
           color: s.color, role: s.name, name: lv != null ? 'Kairos' : r.names[i] || 'Guest', me, empty: !taken && lv == null,
           kairos: lv, host: owner && kairosRoom, onKairos: kairosRoom ? (n) => this.seatKairos(i, n) : null,
+          onSwap: ownerStarts && owner ? () => this.swapClick(i) : null,
+          swap: swapFrom == null ? null : swapFrom === i ? 'from' : 'to',
           sitText: o.seat >= 0 ? 'Move here' : 'Sit here',
           onSit: () => this.page.onlinePlay.join(r.id, i).then((ok) => ok && this.refresh()),
         });
       };
       const mode = this.v.meta.modes ? this.v.meta.modes.find((m) => m.id === r.mode) : null;
       const taken = seats.filter((_, i) => r.players[i] != null || level(i) != null).length;
-      const withKairos = seats.some((_, i) => level(i) != null);
       // Teams (Bughouse's room, 4 players in Teams): a column per team.
       const teamOf = (i) => (seats[i].team != null ? seats[i].team : r.mode === 'teams' && this.rs.teams ? this.rs.teams[i] : null);
       const teams = teamOf(0) != null ? [0, 1] : null;
@@ -1265,8 +1269,8 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
       const levels = this.v.meta.drawbacks ? (r.settings && r.settings.levels ? r.settings.levels : [3, 3]) : null;
       const LV = ['None', 'Light', 'Mild', 'Medium', 'Heavy', 'Brutal'];
       this.dom.room.replaceChildren(...roomPanel({
-        title: 'Waiting for players', state: withKairos && taken === seats.length ? 'ready' : 'waiting', filled: taken, total: seats.length,
-        note: withKairos ? (owner ? (open ? `Fill every seat (a person or Kairos): ${open} open. Then start the game.` : 'Ready: start the game when everyone is seated.') : 'Waiting for the room\'s creator to start the game.')
+        title: 'Waiting for players', state: ownerStarts && taken === seats.length ? 'ready' : 'waiting', filled: taken, total: seats.length,
+        note: ownerStarts ? (owner ? (open ? `Fill every seat${kairosRoom ? ' (a person or Kairos)' : ''}: ${open} open. Then start the game.` : 'Ready: swap seats if you like, then start the game.') : open ? `Waiting for players: ${open} open. The room's creator starts the game.` : 'Waiting for the room\'s creator to start the game.')
           : o.seat >= 0 ? `The game starts when every seat is taken: ${open} open. Share the link to invite someone.` : `Pick an open seat to play. The game starts when every seat is taken.`,
         facts: roomFacts(r, {
           start: r.start ? r.start.name.replace(/^Standard - /, '') : 'Standard', mode: mode ? mode.name : null,
@@ -1274,10 +1278,19 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
           extra: levels ? [['i-flag', `Drawbacks: ${levels.map((l, i) => `${this.rs.seats[i].name} ${LV[l]}`).join(', ')}`, 'Each side\'s drawback level; the drawbacks are dealt when the game starts']] : [],
         }),
         link: location.href, groups,
-        // With Kairos in a seat the creator starts the game (a room of people starts when full).
-        start: withKairos && owner ? { ready: !open, onclick: () => rpc('variant_room_start', { p_id: r.id }).then(() => this.refresh(), report) } : null,
+        start: ownerStarts && owner ? { ready: !open, onclick: () => rpc('variant_room_start', { p_id: r.id }).then(() => this.refresh(), report) } : null,
         leave: o.seat >= 0 ? () => rpc('variant_leave', { p_id: r.id }).then(() => { location.hash = '#/variants'; }, report) : null,
       }));
+    }
+
+    /** A room of four, by its creator: the first click picks a seat, the second swaps it there. */
+    async swapClick(i) {
+      if (this.swapFrom == null) { this.swapFrom = i; this.render(); return; }
+      const a = this.swapFrom;
+      this.swapFrom = null;
+      if (a === i) { this.render(); return; }
+      try { await rpc('variant_room_swap', { p_id: this.online.id, p_a: a, p_b: i }); } catch (e) { report(e); }
+      this.refresh();
     }
 
     /** 4-player room, by its creator: Kairos at `level` in open seat `i`, or (null) out of it. */
