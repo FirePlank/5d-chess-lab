@@ -999,7 +999,7 @@ function nextCaptures(st, seat, all = null) {
  * Every check `seat` is in at the start of its turn (as the standard game's "!" badges): the
  * royal captures the next player would have if `seat` passed, on the boards as they stand.
  */
-export function passChecks(st, seat = toMove(st)) {
+export function passChecks(st, seat = toMove(st), { phantoms = null } = {}) {
   if (st.rs.check === 'none' || st.over) return [];
   const s1 = cloneState(st);
   passPresent(s1);
@@ -1009,7 +1009,21 @@ export function passChecks(st, seat = toMove(st)) {
   if (next === seat) return [];
   const all = [];
   nextCaptures(s1, seat, all);
-  // The passed boards are copies: point at the boards that stand.
+  // `phantoms`: the checks as they are, and the passed boards they start or end on pushed there
+  // as [l, v, board] (the standard board draws them faded: its phantom boards).
+  if (phantoms) {
+    const seen = new Set(phantoms.map(([l, v]) => `${l},${v}`));
+    for (const c of all) {
+      for (const p of [c.from, c.to]) {
+        const k = `${p[0]},${p[1]}`;
+        if (boardAt(st, p[0], p[1]) || seen.has(k)) continue;
+        const b = boardAt(s1, p[0], p[1]);
+        if (b) { seen.add(k); phantoms.push([p[0], p[1], b]); }
+      }
+    }
+    return all;
+  }
+  // Else the passed boards are copies: point at the boards that stand.
   const real = (p) => (boardAt(st, p[0], p[1]) ? p : [p[0], Math.min(p[1], lineEnd(st.lines.get(p[0]))), p[2], p[3]]);
   return all.map((c) => ({ ...c, from: real(c.from), to: real(c.to) }));
 }
@@ -1018,7 +1032,7 @@ export function passChecks(st, seat = toMove(st)) {
  * At a checkmate that ended the game, the checks that made it (as the standard board draws them
  * then): every royal capture the mated seat faced, from the position as it was judged. [] otherwise.
  */
-export function mateChecks(st) {
+export function mateChecks(st, opts = {}) {
   if (!st.over || st.over.reason !== 'checkmate') return [];
   const out = st.events.findLast((e) => e.type === 'out' && e.how === 'checkmate');
   const seat = out ? out.seat : toMove(st);
@@ -1026,7 +1040,7 @@ export function mateChecks(st) {
   s0.over = null;
   s0.alive = st.alive.slice();
   s0.alive[seat] = true;
-  return passChecks(s0, seat);
+  return passChecks(s0, seat, opts);
 }
 
 /** Whether `seat` is in check at the start of its turn: if it passed, the next player could take a royal. */
@@ -1076,9 +1090,9 @@ export function submitStatus(st, seat) {
  * boards are all played, the royal captures the next players would have; before, those it would
  * face if it stopped here.
  */
-export function draftChecks(st, seat) {
+export function draftChecks(st, seat, opts = {}) {
   if (st.over || st.rs.check === 'none' || st.pending.length) return [];
-  if (toMove(st) === seat) return passChecks(st, seat);
+  if (toMove(st) === seat) return passChecks(st, seat, opts);
   const all = [];
   nextCaptures(st, seat, all);
   return all;
