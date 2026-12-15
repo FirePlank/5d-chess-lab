@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs';
 // Kairos's rules for the variants it plays (Atomic 5D, Duck 5D, Hex 5D: the `variants` part of
 // the core, its vmoves/vplay/vperft/vsearch commands) against the variant core, which is the
 // source of truth. Random games are played by the core; at every position, at the start of a
@@ -16,6 +17,7 @@ import * as R from '../static/js/variants/core/rules.js';
 import { atomic } from '../static/js/variants/atomic/ruleset.js';
 import { duck } from '../static/js/variants/duck/ruleset.js';
 import { hex } from '../static/js/variants/hex/ruleset.js';
+import { four } from '../static/js/variants/four/ruleset.js';
 import { withPosition } from '../static/js/variants/core/positions.js';
 import { engineState, stateKey } from '../static/js/variants/engine.js';
 import { loadCore } from './core.mjs';
@@ -33,7 +35,10 @@ const PERFT_NODES = 1500; // the largest perft (by the core's count) compared pe
 
 const k = await loadCore();
 const call = (req) => {
+  const t1 = Date.now();
+  if (process.env.VE_TRACE) writeFileSync(process.env.VE_TRACE, JSON.stringify(req));
   const r = k.call(req);
+  if (process.env.VE_TRACE && Date.now() - t1 > 3000) console.error("slow", req.cmd, Date.now() - t1, req.depth ?? "", JSON.stringify(req).length);
   if (!r.ok) throw new Error(`${req.cmd}: ${r.error}`);
   return r;
 };
@@ -54,6 +59,8 @@ function diff(kind, detail) {
   const n = diffs.filter((d) => d.kind === kind).length;
   diffs.push({ kind, detail });
   if (n < 3) console.log('DIFF', kind, JSON.stringify(detail).slice(0, 1500));
+  // The whole first difference, for a closer look (VE_DUMP=file).
+  if (diffs.length === 1 && process.env.VE_DUMP) writeFileSync(process.env.VE_DUMP, JSON.stringify({ kind, detail }));
   if (n < 3 && detail.undo) console.log('UNDO', JSON.stringify(detail.undo).slice(0, 4000));
   if (n < 3 && detail.divide) { const { state, ...rest } = detail.divide; console.log('DIVIDE', JSON.stringify(rest), JSON.stringify(state)); }
 }
@@ -153,7 +160,9 @@ function compare(v, rs, st, seat, ctx) {
     if (s1.sleeping && s1.sleeping.length) bump(v, 'sleeping');
   }
   // Perft to the deepest depth the core counts within its budget.
-  for (let d = 1; d <= 3; d++) {
+  // (4 players: depth 2. Each submit deeper runs the legal-turn search of the next seat, up to its
+  // whole budget in a check, which both sides must count node for node: minutes per position.)
+  for (let d = 1; d <= (v === 'four' ? 2 : 3); d++) {
     let n;
     try { n = perft(st, seat, d, { n: PERFT_NODES }); } catch { break; }
     const en = call({ cmd: 'vperft', variant: v, state, seat, depth: d }).count;
@@ -185,7 +194,7 @@ function randomTurn(st, seat, greedy) {
 
 async function runVariant(v, base) {
   const starts = [{ name: 'Standard', rs: base }];
-  if (v !== 'hex') {
+  if (v !== 'hex' && v !== 'four') {
     for (const p of call({ cmd: 'variants' }).variants) {
       const rs = withPosition(base, p.name, p.position);
       if (rs && p.name !== 'Standard') starts.push({ name: p.name, rs });
@@ -197,11 +206,13 @@ async function runVariant(v, base) {
     game++;
     const start = game % 2 ? starts[0] : pick(starts);
     const rs = start.rs;
-    let st = R.beginTurn(R.initialState(rs));
+    // 4 players: free-for-all and Teams in turn.
+    let st = R.beginTurn(R.initialState(rs, v === 'four' && game % 2 === 0 ? 'teams' : 'ffa'));
     const greedy = game % 2 === 0;
     for (let turn = 0; turn < 40 && !st.over && Date.now() - t0 < SECONDS * 1000; turn++) {
       const seat = R.toMove(st);
       const ctx = { v, game, turn, start: start.name };
+      if (process.env.VE_TRACE) console.error('turn', game, turn, st.lines.size, Date.now() - t0);
       compare(v, rs, st, seat, ctx);
       // The engine's turn, played by the core.
       let steps = null;
@@ -210,11 +221,17 @@ async function runVariant(v, base) {
           const r = call({ cmd: 'vsearch', variant: v, state: engineState(st), nodes: 3000, movetime: 400 });
           steps = r.turn;
           bump(v, 'engineTurns');
+          // No turn: right when the core has none either (Kairos's legal-turn search goes past the
+          // core's budget: a mate the core leaves 'unknown'). The game stops there.
+          if (!steps.length && !Array.isArray(R.findLegalTurn(st, seat))) { bump(v, 'noTurn'); break; }
           let s = st;
           for (const x of steps) s = R.playStep(s, seat, x);
           if (!s.over && !R.submitStatus(s, seat).ok) throw new Error(R.submitStatus(s, seat).reason);
         } catch (err) {
-          diff(`${v} engine turn`, { ...ctx, err: String(err), turn: steps, state: engineState(st) });
+          // The core's own legal turn there, for a closer look (none: 'unknown' or null).
+          let t = R.findLegalTurn(st, seat);
+          for (let k = 0; k < 30 && !Array.isArray(t); k++) t = R.findLegalTurn(st, seat, { random: mulberry32(k + 1) });
+          diff(`${v} engine turn`, { ...ctx, err: String(err), turn: steps, coreTurn: Array.isArray(t) ? t.map((x) => (x.place ? x.place.slice() : R.stepRecord(x))) : t, state: engineState(st) });
           steps = null;
         }
       }
@@ -239,7 +256,7 @@ async function runVariant(v, base) {
 
 // Today's rules (rulesAt for a game created now and later: the newest of each date-gated rule).
 const newest = (rs) => R.rulesAt(rs, Date.parse('2100-01-01T00:00:00Z'));
-const VARIANTS = { atomic: newest(atomic), duck: newest(duck), hex: newest(hex) };
+const VARIANTS = { atomic: newest(atomic), duck: newest(duck), hex: newest(hex), four: newest(four) };
 for (const [v, rs] of Object.entries(VARIANTS)) {
   if (ONLY && v !== ONLY) continue;
   await runVariant(v, rs);

@@ -35,6 +35,24 @@ import { drawback, meta as drawbackMeta, deal, seeded } from '../_shared/variant
 
 type Json = Record<string, any>;
 
+/** After this long on Kairos's turn any player of the game may send it (its runner is away). */
+const KAIROS_TAKEOVER_MS = 15_000;
+
+/**
+ * Who may send the turn of Kairos's seat `ts`: in a game against Kairos its creator; with four
+ * players its runner at once (its teammate in Teams when a person, else the room's creator, out of
+ * the game or not), and any other player of the game once the turn has waited KAIROS_TAKEOVER_MS.
+ */
+function kairosRunner(g: Json, me: string, ts: number): boolean {
+  const players = g.players as (string | null)[];
+  if (g.variant !== 'four') return g.owner === me;
+  if (!players.includes(me)) return false;
+  const mate = players[(ts + 2) % 4];
+  const runner = g.mode === 'teams' && mate != null ? mate : g.owner;
+  if (me === runner) return true;
+  return Date.now() - Date.parse(g.turn_started_at) >= KAIROS_TAKEOVER_MS;
+}
+
 /** The variants that can be played online: id -> {ruleset, meta}. */
 export const VARIANTS: Record<string, { rs: any; meta: any }> = {
   four: { rs: four, meta: fourMeta },
@@ -262,9 +280,9 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
       const me = await playerId(token);
       let seat = players.indexOf(me);
       if (seat < 0) return { error: 'not a player' };
-      // A game against Kairos: its creator's page sends Kairos's turns too.
+      // Kairos's seat: its turns come from the page that runs it (kairosRunner).
       const ts = body.turn && typeof body.turn === 'object' ? body.turn.seat : null;
-      if (Number.isInteger(ts) && ts !== seat && players[ts] == null && g.engines && g.engines[ts] != null && g.owner === me) seat = ts;
+      if (Number.isInteger(ts) && ts !== seat && players[ts] == null && g.engines && g.engines[ts] != null && kairosRunner(g, me, ts)) seat = ts;
       if (body.ply !== g.ply) return { error: 'resync' };
       const t = turnShape(body.turn, seat);
       if (!t) return { error: 'illegal', message: 'That turn cannot be read.' };
