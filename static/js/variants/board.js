@@ -35,7 +35,9 @@ function squaresOf(st, b) {
     if (pc.s < 0) return { duck: true, p: 'd', seat: -1 };
     const seat = seats[pc.s];
     const out = { p: n === 2 && !seat.sprite ? (pc.s === 0 ? pc.k.toUpperCase() : pc.k) : pc.k.toUpperCase(), seat: pc.s };
-    if (!st.alive[pc.s]) out.tint = DEAD;
+    // A player who is out goes grey with four players (the game goes on); with two the game is
+    // over and the pieces keep their colours, as on the standard board.
+    if (!st.alive[pc.s] && n > 2) out.tint = DEAD;
     else if (n > 2 || seat.sprite) out.tint = seat.sprite || seat.color;
     return out;
   });

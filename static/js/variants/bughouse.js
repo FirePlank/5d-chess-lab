@@ -4,6 +4,7 @@
 // watches board 1 here and board 2 in the panel. The chat is the match room's (everyone's, and the
 // team's: the partners talk across the boards). A piece the partner sends lands in the hand at
 // once, a turn under way included.
+import { textOpts } from './notation.js';
 import * as R from './core/rules.js';
 import { replayBoard, handsKey, ROOM, partnerSeat, teamOf, PRESETS } from './bughouse/ruleset.js';
 import { VariantBoard } from './board.js';
@@ -115,7 +116,7 @@ export function makeBughouseTable(OnlineTable, { toast, fmtClock, seatRot, resul
       try {
         for (const step of steps) {
           const s1 = R.applyMove(s, step);
-          this.draft.push({ st: s1, step, text: R.moveText(s, step) });
+          this.draft.push({ st: s1, step, text: R.moveText(s, step, textOpts(s)) });
           s = s1;
         }
       } catch (e) { this.draft = []; }

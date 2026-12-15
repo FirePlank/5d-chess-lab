@@ -9,6 +9,23 @@
 // and a step written as the move list shows it (Nf3, (0T2)Qxe7, e4@e5...) reads as well.
 import * as R from './core/rules.js';
 import { VARIANTS } from './registry.js';
+import { notationSettings } from '../notation.js';
+
+const LONE = new WeakMap();
+/**
+ * The Settings dialog's notation options for an action from position `st`, as the standard move
+ * list applies them: the whole source square unless left out, and no source board when the side
+ * to move had one board to play on (and the setting says so).
+ */
+export function textOpts(st) {
+  const s = notationSettings();
+  let lone = false;
+  if (s.omitSourceBoards && st && !st.over) {
+    if (!LONE.has(st)) { const p = R.playable(st, R.toMove(st)); LONE.set(st, p.must.length + p.may.length === 1); }
+    lone = LONE.get(st);
+  }
+  return { full: !s.omitSourceSquares, lone };
+}
 
 const EVENTS = { resign: 'resign', flag: 'timeout', claim: 'claim', draw: 'draw' };
 const EVENT_OF = Object.fromEntries(Object.entries(EVENTS).map(([k, v]) => [v, k]));

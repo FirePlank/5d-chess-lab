@@ -95,6 +95,10 @@ export function analysisFrom(v, rec, saved = null) {
   const turns = rec.turns.map((t) => (t.event ? { seat: t.seat, event: t.event } : { seat: t.seat, moves: t.moves }));
   // A resignation or a flag at the end is not a position: play on from the last move.
   while (turns.length && turns[turns.length - 1].event) turns.pop();
+  // The game's result and why, kept for the game card (as the standard board keeps a game's
+  // result): a resignation or a flag is not on the board.
+  let gameOver = null;
+  try { gameOver = R.replay(rulesetOf(v, rec), rec).at(-1).over || null; } catch { /* a record the rules refuse */ }
   return { ...analysisRecord(v, { start: rec.start, mode: rec.mode }), names: rec.names.slice(), turns,
-    date: rec.date || Date.now(), fromGame: true, saved, result: rec.result || null };
+    date: rec.date || Date.now(), fromGame: true, saved, result: rec.result || null, gameOver };
 }

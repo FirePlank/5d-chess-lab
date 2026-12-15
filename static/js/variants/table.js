@@ -4,7 +4,7 @@
 import * as R from './core/rules.js';
 import { VariantBoard } from './board.js';
 import { openMoveMenu } from '../move-menu.js';
-import { toPgn, toUci } from './notation.js';
+import { toPgn, toUci, textOpts } from './notation.js';
 import { TableEngine } from './kairos-play.js';
 import { gameRecord } from './records.js';
 import { getGame, saveGame, putGame } from '../history.js';
@@ -75,11 +75,14 @@ function spellIcon(id, color) {
 }
 
 /** The words for a finished game. */
+/** Why a game ended, in words (the result line and the analysis game card). */
+const WHY_TEXT = { hill: 'king of the hill', explosion: 'king blown up', last: 'last player standing', claim: 'claimed win', royal: 'king captured', checkmate: 'checkmate', stalemate: 'stalemate', exiled: 'stalemate, the other side exiled', resign: 'resignation', flag: 'time out', agreement: 'agreement', abandoned: 'abandoned' };
+
 export function resultText(st, names) {
   const o = st.over;
   if (!o) return '';
   const nm = (s) => names[s] || st.rs.seats[s].name;
-  const WHY = { hill: 'king of the hill', explosion: 'king blown up', last: 'last player standing', claim: 'claimed win', royal: 'king captured', checkmate: 'checkmate', stalemate: 'stalemate', exiled: 'stalemate, the other side exiled', resign: 'resignation', flag: 'time out', agreement: 'agreement', abandoned: 'abandoned' };
+  const WHY = WHY_TEXT;
   const why = WHY[o.reason] || o.reason;
   if (o.reason === 'aborted') return 'Aborted';
   if (o.reason === 'partner') {
@@ -126,9 +129,19 @@ export class Table {
       b.setAttribute('aria-label', boardViewTitle());
     };
     showPersp();
+    this.showAutoSubmit();
     this.offPersp = () => window.removeEventListener('prefs-change', showPersp);
     window.addEventListener('prefs-change', showPersp);
     this.board.onSquare = (p) => this.click(p);
+    // As the standard board: a right-click with a piece selected only deselects it.
+    this.board.onRightPress = () => {
+      if (!this.selected && !this.peekSel) return false;
+      this.select(null);
+      return true;
+    };
+    // The Settings dialog's notation: the move list, the turn's chips and the engine's lines again.
+    this.onNotation = () => { if (this.dom) this.render(); };
+    window.addEventListener('notation-change', this.onNotation);
     this.board.onDragStart = (p) => this.canDrag(p);
     this.board.onDrop = (a, b) => this.drop(a, b);
     this.positions = this.loadPositions(rec);
@@ -279,6 +292,7 @@ export class Table {
     if (this.engine) this.engine.stop();
     clearInterval(this.timer);
     if (this.offPersp) this.offPersp();
+    window.removeEventListener('notation-change', this.onNotation);
     window.removeEventListener('pagehide', this.onHide);
     this.onHide();
   }
@@ -298,7 +312,11 @@ export class Table {
     this.turnStarted = performance.now();
     this.clockBase = this.rec.clocks ? this.rec.clocks.slice() : null;
     if (this.rec.follow && this.seat != null) this.board && this.board.setRotation(seatRot(this.n, this.seat));
-    else if (this.board && !this.rotTouched) this.board.setRotation(0);
+    else if (this.board && !this.rotTouched) {
+      // Analysis: the side the game's owner played, or (the auto-flip preference) the side to move.
+      const side = this.analysis && prefs.autoFlip && this.seat != null ? this.seat : this.analysis ? this.rec.viewSeat : null;
+      this.board.setRotation(side != null ? seatRot(this.n, side) : 0);
+    }
     if (sound) sounds.play(this.over ? 'end' : this.lastTurnCaptured() ? 'capture' : 'move');
   }
 
@@ -329,9 +347,9 @@ export class Table {
     d.peek.addEventListener('pointerdown', () => { this.peeking = true; this.rec.peeks = (this.rec.peeks || 0) + 1; this.render(); });
     for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) d.peek.addEventListener(ev, () => { if (this.peeking) { this.peeking = false; this.render(); } });
     d.chips = el('div', { class: 'draft-moves' });
-    d.undo = el('button', { class: 'btn sm', type: 'button', text: 'Undo', title: 'Take back the last move of this turn (Backspace)', onclick: () => this.undo() });
-    d.clear = el('button', { class: 'btn sm', type: 'button', text: 'Clear', title: 'Clear this turn (Esc)', onclick: () => this.clear() });
-    d.submit = el('button', { class: 'btn sm primary', type: 'button', text: 'Submit', title: 'Submit the turn (Enter)', onclick: () => this.submit() });
+    d.undo = el('button', { class: 'btn sm', type: 'button', text: 'Undo', title: 'Take back the last move of this action (Backspace)', onclick: () => this.undo() });
+    d.clear = el('button', { class: 'btn sm', type: 'button', text: 'Clear', title: 'Clear this action (Esc)', onclick: () => this.clear() });
+    d.submit = el('button', { class: 'btn sm primary', type: 'button', text: 'Submit', title: 'Submit the action (F or Enter)', onclick: () => this.submit() });
     d.hint = el('div', { class: 'draft-hint' });
     d.draft = el('div', { class: 'draft-bar vr-draft' }, d.chips, el('div', { class: 'draft-actions' }, d.peek, d.undo, d.clear, d.submit), d.hint);
     d.curtainText = el('p');
@@ -345,11 +363,16 @@ export class Table {
         tool('i-plus', 'Zoom in (+)', () => this.board.zoomAt(1.25)),
         tool('i-minus', 'Zoom out (−)', () => this.board.zoomAt(0.8)),
         tool('i-flip', 'Turn the boards (U)', () => this.rotate()),
-        d.persp = tool('i-cube', 'View (V)', () => togglePerspective())),
+        d.persp = tool('i-cube', 'View (V)', () => togglePerspective()),
+        d.auto = tool('i-send', 'Auto-submit', () => this.toggleAutoSubmit())),
       d.draft, d.coord, d.curtain, el('div', { class: 'toast-host', id: 'vr-toasts' }));
     d.canvas.addEventListener('pointermove', (e) => {
       const p = this.board && this.board.hit(e.clientX, e.clientY);
-      d.coord.textContent = p ? `${R.boardName(this.shown, p[0], p[1])} ${R.squareName(this.shown, p[2], p[3])}` : '';
+      // As the standard board's chip: L0 T3w · e4 (four players: the seat's name for w/b).
+      if (!p) { d.coord.textContent = ''; return; }
+      const st = this.shown, seat = R.seatOf(st, p[1]);
+      const side = this.n === 2 ? (seat ? 'b' : 'w') : ` ${this.rs.seats[seat].name}`;
+      d.coord.textContent = `L${p[0]} T${R.turnOf(st, p[1])}${side} · ${R.squareName(st, p[2], p[3])}`;
     });
     // The side panel.
     d.title = el('div', { class: 'vr-title' });
@@ -363,8 +386,8 @@ export class Table {
     d.play = this.analysis ? el('button', { class: 'ctrl', type: 'button', title: 'Auto-play (Space)', 'aria-label': 'Auto-play', onclick: () => this.toggleAutoplay() },
       svg('i-play', 'when-paused'), svg('i-pause', 'when-playing')) : null;
     d.nav = el('div', { class: 'controls og-nav', role: 'toolbar', 'aria-label': 'Navigate' },
-      ctrl('i-first', 'First (Home)', () => this.go(0)), ctrl('i-prev', 'Previous (←)', () => this.step(-1)), d.play,
-      ctrl('i-next', 'Next (→)', () => this.step(1)), ctrl('i-last', 'Last (End)', () => this.go(null)));
+      d.first = ctrl('i-first', 'First (Home)', () => this.go(0)), d.prev = ctrl('i-prev', 'Previous (←)', () => this.step(-1)), d.play,
+      d.next = ctrl('i-next', 'Next (→)', () => this.step(1)), d.last = ctrl('i-last', 'Last (End)', () => this.go(null)));
     d.result = el('div', { class: 'game-result hidden' });
     const act = (icon, text, fn) => el('button', { class: 'ctrl-text', type: 'button', onclick: fn }, svg(icon), el('span', { text }));
     d.resign = act('i-flag', 'Resign', () => this.resign());
@@ -455,7 +478,7 @@ export class Table {
     const st = this.cur;
     if (st.pending.length) {
       const s1 = R.place(st, p);
-      if (s1) this.push(s1, { place: p });
+      if (s1) { this.push(s1, { place: p }); this.autoSubmitIfDone(); }
       return;
     }
     if (this.spellArm) { this.aimSpell(p); return; }
@@ -469,6 +492,8 @@ export class Table {
       if (m) { this.play(m); return; }
     }
     const pc = R.pieceAt(st, ...p);
+    // Clicking the selected piece again deselects it (as the standard board).
+    if (this.selected && samePoint(this.selected, p)) { this.select(null); return; }
     if (pc && pc.s === this.seat && R.movesFrom(st, this.seat, ...p).length) { this.select(p); return; }
     // As the standard board: another seat's piece on a board of its own turn (one this turn's
     // moves made, say) shows where it could go; clicking it again, or anywhere, hides it.
@@ -617,7 +642,9 @@ export class Table {
       } catch (e) { toast('This game could not be opened on the analysis board', { error: true }); console.warn(e); }
       return;
     }
-    this.page.keepAnalysis(this.v.id, analysisFrom(this.v, this.rec));
+    // The board turned to the side this player had (Black's game opens from Black's side).
+    const viewSeat = this.online ? (this.online.seat >= 0 ? this.online.seat : null) : this.rec.engine ? 1 - this.rec.engine.seat : null;
+    this.page.keepAnalysis(this.v.id, { ...analysisFrom(this.v, this.rec), viewSeat });
     location.hash = `#/analysis?rules=${encodeURIComponent(this.v.id)}`;
   }
 
@@ -641,14 +668,18 @@ export class Table {
   play(m) {
     const before = this.cur;
     const s1 = R.applyMove(before, m);
-    this.push(s1, m, R.moveText(before, m));
-    sounds.play(m.cap ? 'capture' : 'move');
+    this.push(s1, m, R.moveText(before, m, textOpts(before)));
+    // As the standard board's: a capture, a move, or castling's two taps.
+    if (m.castle && !m.cap) sounds.action('O-O', { check: false }); else sounds.play(m.cap ? 'capture' : 'move');
     this.dropKind = null;
-    if (s1.over) this.finishTurn();
+    // Playing a move clears the user's marks (as lichess and the standard board), unless they linger.
+    if (!prefs.lingeringMarks && this.board.clearMarks) this.board.clearMarks();
+    if (s1.over) { this.finishTurn(); return; }
+    this.autoSubmitIfDone();
   }
 
   push(st, step, text) {
-    this.draft.push({ st, step, text: text || R.moveText(this.cur, step) });
+    this.draft.push({ st, step, text: text || R.moveText(this.cur, step, textOpts(this.cur)) });
     this.selected = null;
     this.render();
     // A placement to make (the duck): bring its board into view.
@@ -840,12 +871,65 @@ export class Table {
     this.go(at + d);
   }
 
+  // ---- auto-submit (the standard board's toolbar button, remembered per page as its own)
+  get autoMode() { return this.analysis ? 'analysis' : 'play'; }
+  get autoSubmit() { return !!{ analysis: true, play: false, ...(store('autoSubmitBy') || {}) }[this.autoMode]; }
+
+  toggleAutoSubmit() {
+    const by = { analysis: true, play: false, ...(store('autoSubmitBy') || {}) };
+    by[this.autoMode] = !by[this.autoMode];
+    store('autoSubmitBy', by);
+    // The standard board keeps its own copy: the same setting there.
+    const input = window.kairosApp && window.kairosApp.input;
+    if (input && input.autoSubmitBy) { input.autoSubmitBy[this.autoMode] = by[this.autoMode]; input.showAutoSubmit(); }
+    this.showAutoSubmit();
+    toast(this.autoSubmit ? 'Auto-submit on' : 'Auto-submit off: press Submit (F or Enter) after each action');
+  }
+
+  showAutoSubmit() {
+    const b = this.dom && this.dom.auto;
+    if (!b) return;
+    const where = this.analysis ? 'on the analysis board' : 'in play';
+    b.classList.toggle('on', this.autoSubmit);
+    b.title = this.autoSubmit
+      ? `Auto-submit is on ${where}: an action is sent once nothing else can be played (click to turn off)`
+      : `Auto-submit is off ${where}: press Submit, F or Enter after every action, like the Steam game (click to turn on)`;
+    b.setAttribute('aria-label', 'Auto-submit actions');
+  }
+
+  /** A lone action (nothing else left to play) submits itself, with auto-submit on. */
+  autoSubmitIfDone() {
+    if (!this.autoSubmit || !this.draft.length || this.cur.pending.length || this.spellArm) return;
+    if (!R.submitStatus(this.cur, this.seat).ok) return;
+    const p = R.playable(this.cur, this.seat);
+    if (!p.must.length && !p.may.length) this.submit();
+  }
+
+  /** Analysis: the sibling variation `d` (-1 above, 1 below) of the node shown. */
+  sibling(d) {
+    const p = this.tree[this.node].parent;
+    if (p == null) return;
+    const sib = this.tree[p].children;
+    const j = sib.indexOf(this.node) + d;
+    if (j >= 0 && j < sib.length) this.gotoNode(sib[j]);
+  }
+
+  /** The line to the position shown as 5DUCI (Export's text, which Load reads), for Ctrl+C as on the standard board. */
+  positionText() {
+    const n = this.viewAt != null ? this.viewAt : this.rec.turns.length;
+    return toUci(this.v, { ...this.rec, turns: this.rec.turns.slice(0, n) }, this.rs);
+  }
+
   key(e) {
     const k = e.key;
     if (k === 'ArrowLeft') this.step(-1);
     else if (k === 'ArrowRight') this.step(1);
+    // As the standard boards: Up and Down pick a sibling variation in analysis, else first and last.
+    else if (k === 'ArrowUp' || k === 'ArrowDown') { if (this.analysis) this.sibling(k === 'ArrowUp' ? -1 : 1); else this.go(k === 'ArrowUp' ? 0 : null); }
     else if (k === 'Home') this.go(0);
     else if (k === 'End') this.go(null);
+    else if ((k === 'e' || k === 'E') && this.analysis && this.engine && this.engine.plays) this.engine.setOn(!this.engine.on);
+    else if (k === '?') $('#dlg-help').showModal();
     else if (k === 'Backspace') this.undo();
     else if (k === 'Escape') { if (this.selected || this.spellArm || this.dropKind) this.select(null); else this.clear(); }
     else if (k === 'Enter' || k === 'f' || k === 'F') this.submit();
@@ -1010,7 +1094,9 @@ export class Table {
     // Player bars, in turn order.
     const tlc = R.timelineCounts(st);
     d.bars.replaceChildren(...seats.map((s, i) => {
-      const live = st.alive[i];
+      // Out (greyed, struck through) only with four players: with two the game is over, and the bars
+      // stay as the standard game's.
+      const live = st.alive[i] || this.n === 2;
       // Free-for-all: each player's own timelines made, by the score.
       const mineTl = tlc.bySeat ? tlc.bySeat[i] : null;
       const bar = el('div', { class: 'player-bar vr-bar' + (playing && i === this.seat ? ' running' : '') + (live ? '' : ' out') },
@@ -1065,8 +1151,13 @@ export class Table {
       d.bars.classList.toggle('hidden', two);
       d.plWhite.textContent = names[0];
       d.plBlack.textContent = names[1] || '';
-      d.gmResult.textContent = this.over ? (this.committed.over.draw ? '½-½' : this.committed.over.winners && this.committed.over.winners.includes(0) ? '1-0' : '0-1') : '*';
-      d.meta.textContent = [this.v.meta.name, this.rec.start ? this.rec.start.name : 'Standard', this.v.meta.modes ? this.v.meta.modes.find((m) => m.id === this.rec.mode).name : null].filter(Boolean).join(' · ');
+      // The game's result (a game opened from its record keeps it, resignations and flags too), or the board's.
+      const o = this.rec.gameOver || this.committed.over;
+      d.gmResult.textContent = o ? (o.draw ? '½-½' : o.winners && o.winners.includes(0) ? '1-0' : '0-1') : '*';
+      const parts = [this.v.meta.name, this.rec.start ? this.rec.start.name : 'Standard', this.v.meta.modes ? this.v.meta.modes.find((m) => m.id === this.rec.mode).name : null,
+        this.rec.gameOver ? WHY_TEXT[this.rec.gameOver.reason] || this.rec.gameOver.reason : null].filter(Boolean);
+      // A saved game's name on a line of its own above the rest, as the standard card.
+      d.meta.replaceChildren(...(this.rec.name ? [el('span', { class: 'game-name', text: this.rec.name })] : []), ...parts.map((t, i) => el('span', { class: i ? 'sep' : '', text: t })));
     }
     // Status.
     let status = '';
@@ -1081,6 +1172,11 @@ export class Table {
     d.note.textContent = note;
     d.note.classList.toggle('hidden', !note);
     this.renderMoves();
+    // As the standard nav: First and Previous off at the start, Next and Last at the end.
+    const atStart = this.analysis ? this.tree[this.node].parent == null : (this.viewAt ?? this.positions.length - 1) === 0;
+    const atEnd = this.analysis ? !this.tree[this.node].children.length : this.viewAt == null;
+    d.first.disabled = d.prev.disabled = atStart;
+    d.next.disabled = d.last.disabled = atEnd;
     this.showResult(this.over ? resultText(this.committed, names) : '', this.committed.over);
     d.resign.classList.toggle('hidden', !playing || this.analysis);
     d.drawBtn.classList.toggle('hidden', !playing || this.analysis || !!this.rec.engine); // no draw offers to Kairos
@@ -1101,9 +1197,13 @@ export class Table {
     if (playing) {
       const ss = R.submitStatus(this.cur, this.seat);
       d.submit.disabled = !ss.ok;
-      let hint = ss.ok ? 'Ready: submit the turn' : ss.reason;
+      // The standard board's hints.
+      let hint = ss.ok ? 'Ready: Submit (F or Enter), or keep playing other boards. Click any piece to see its moves.'
+        : /^Move on/.test(ss.reason || '') ? 'Play a move on every highlighted board on the present, then submit.' : ss.reason;
       d.hint.classList.toggle('bad', !!ss.check);
-      if (ss.check) overlay.checks.push({ from: ss.check.from, to: ss.check.to });
+      // As the standard board: every check the turn being built leaves (else the first, from the status).
+      if (this.draft.length) for (const c of R.draftChecks(this.cur, this.seat)) overlay.checks.push({ from: c.from, to: c.to });
+      else if (ss.check) overlay.checks.push({ from: ss.check.from, to: ss.check.to });
       const p = R.playable(this.cur, this.seat);
       overlay.must = new Set(p.must);
       overlay.may = new Set(p.may);
@@ -1156,6 +1256,15 @@ export class Table {
     // Checkmate (the game's end, or a viewed position at it): every check that made it, drawn as
     // the standard board draws them then (the board shows them all when the status is checkmate).
     if (!playing && st.over && st.over.reason === 'checkmate') overlay.checks = R.mateChecks(st);
+    // A past position (stepping back, or a game that is over): its "!" badges, as the standard board's.
+    else if (!playing && !st.over && !(this.hidden && !this.over) && this.rs.check !== 'none') {
+      const seat = R.toMove(st), must = new Set(R.playable(st, seat).must);
+      overlay.badgeChecks = [];
+      for (const c of R.passChecks(st, seat)) {
+        const lines = [...new Set([c.from[0], c.to[0]])].filter((l) => must.has(l));
+        if (lines.length) overlay.badgeChecks.push({ from: c.from, to: c.to, lines });
+      }
+    }
     // The last turn (the standard board's last action): its moves' squares and arrows.
     const ti = viewing ? this.viewAt - 1 : this.rec.turns.length - 1;
     const lastTurn = this.rec.turns[ti];
@@ -1246,6 +1355,8 @@ export class Table {
     const rows = [];
     let row = null, round = -1;
     if (!this.rec.turns.length) rows.push(el('div', { class: 'moves-empty', text: 'No actions yet.' }));
+    // Each action's tooltip: its long form (the standard list's LAN), with the player's name for four.
+    const tip = (t, before, after) => { let lan = ''; try { lan = R.turnText(before, t, after, { full: true, lone: false }); } catch { /* none */ } return n > 2 ? `${this.rec.names[t.seat]}: ${lan}` : lan; };
     const first = this.positions[0] ? R.toMove(this.positions[0]) : 0;
     this.rec.turns.forEach((t, i) => {
       const before = this.positions[i], after = this.positions[i + 1];
@@ -1254,7 +1365,7 @@ export class Table {
         const k = t.n != null ? t.n : t.moves.filter((r) => r.length === 8).length;
         text = `${k} move${k === 1 ? '' : 's'}`;
       } else {
-        try { text = R.turnText(before, t, after); } catch (e) { text = '?'; }
+        try { text = R.turnText(before, t, after, textOpts(before)); } catch (e) { text = '?'; }
       }
       // The round: by the first seat's turns (a seat that is out has none).
       if (!row || t.seat <= this.rec.turns[i - 1].seat || (n === 2 && t.seat === first)) {
@@ -1265,7 +1376,7 @@ export class Table {
         if (n > 2) row.append(el('div', { class: 'vr-cell' }));
       }
       const cur = this.viewAt === i + 1 || (this.viewAt == null && i === this.rec.turns.length - 1);
-      const mv = el('div', { class: 'mv' + (cur ? ' cur' : '') + (this.hidden && !this.over ? ' vr-hidden' : ''), title: this.rec.names[t.seat], onclick: () => (cur ? this.focusTurn(t) : this.go(i + 1)) },
+      const mv = el('div', { class: 'mv' + (cur ? ' cur' : '') + (this.hidden && !this.over ? ' vr-hidden' : ''), title: this.hidden && !this.over ? this.rec.names[t.seat] : tip(t, before, after), onclick: () => (cur ? this.focusTurn(t) : this.go(i + 1)) },
         n > 2 ? el('i', { class: 'vr-dot', style: `background:${seats[t.seat].color}` }) : null, text);
       (n > 2 ? row.lastChild : row).append(mv);
     });
@@ -1292,7 +1403,8 @@ export class Table {
       info.set(id, r);
       return r;
     };
-    const textOf = (id) => { try { return R.turnText(this.posOf(T[id].parent), T[id].turn, this.posOf(id)); } catch (e) { return '?'; } };
+    const textOf = (id, opts) => { try { const b = this.posOf(T[id].parent); return R.turnText(b, T[id].turn, this.posOf(id), opts || textOpts(b)); } catch (e) { return '?'; } };
+    const tip = (id) => (n > 2 ? `${this.rec.names[T[id].turn.seat]}: ` : '') + textOf(id, { full: true, lone: false });
     const dot = (id) => (n > 2 ? el('i', { class: 'vr-dot', style: `background:${seats[T[id].turn.seat].color}` }) : null);
     const title = (id) => { const { round, black } = infoOf(id); return `${round}${black ? '…' : '.'} ${textOf(id)}`; };
     const hook = (node, id) => {
@@ -1308,7 +1420,7 @@ export class Table {
           const { round, starts, black } = infoOf(c);
           const label = n === 2 ? (!black ? `${round}. ` : firstOne ? `${round}… ` : '') : (starts || firstOne ? `${round}. ` : '');
           firstOne = false;
-          wrap.append(hook(el('span', { class: 'vmv' + (c === this.node ? ' cur' : ''), title: this.rec.names[T[c].turn.seat] }, dot(c), label + textOf(c)), c));
+          wrap.append(hook(el('span', { class: 'vmv' + (c === this.node ? ' cur' : ''), title: tip(c) }, dot(c), label + textOf(c)), c));
           for (const alt of T[c].children.slice(1)) { wrap.append('('); firstOne = true; walk(alt); wrap.append(')'); }
           c = T[c].children[0];
         }
@@ -1317,7 +1429,7 @@ export class Table {
       return wrap;
     };
     const rows = [];
-    if (!T[0].children.length) rows.push(el('div', { class: 'moves-empty', text: 'No actions yet.' }));
+    if (!T[0].children.length) rows.push(el('div', { class: 'moves-empty', text: 'No actions yet. Make a move on the board, load a game, or open one from the Games tab.' }));
     const ml = this.mainline();
     let row = null;
     const closeRow = () => {
@@ -1333,7 +1445,7 @@ export class Table {
         if (black) row.append(el('div', { class: 'mv empty', text: '…' }));
         if (n > 2) row.append(el('div', { class: 'vr-cell' }));
       }
-      const mv = hook(el('div', { class: 'mv' + (id === this.node ? ' cur' : ''), title: this.rec.names[T[id].turn.seat] }, dot(id), textOf(id)), id);
+      const mv = hook(el('div', { class: 'mv' + (id === this.node ? ' cur' : ''), title: tip(id) }, dot(id), textOf(id)), id);
       (n > 2 ? row.lastChild : row).append(mv);
       if (n === 2 && black) row = null;
       const sibs = T[T[id].parent].children;
