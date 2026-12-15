@@ -78,7 +78,17 @@ assert.ok(rooms.some((r) => r.id === id && r.status === 'open' && r.taken.join()
 await join(2, id);
 assert.equal((await game(id)).status, 'open');
 assert.equal((await apply(0, id, 0, { seat: 0, moves: mv }, 1)).error, 'not started');
-assert.equal((await join(3, id)).status, 'playing', 'the last seat starts the game');
+assert.equal((await join(3, id)).status, 'open', 'a full room of four waits for its creator');
+await fails(call('variant_room_start', { p_token: T[1], p_id: id }), /creator/);
+// The creator may swap seats before the start (here back and forth).
+const seatsBefore = (await game(id)).players;
+await call('variant_room_swap', { p_token: T[0], p_id: id, p_a: 1, p_b: 2 });
+const seatsAfter = (await game(id)).players;
+assert.deepEqual([seatsAfter[1], seatsAfter[2]], [seatsBefore[2], seatsBefore[1]], 'seats 1 and 2 swapped');
+await fails(call('variant_room_swap', { p_token: T[1], p_id: id, p_a: 1, p_b: 2 }), /creator/);
+await call('variant_room_swap', { p_token: T[0], p_id: id, p_a: 1, p_b: 2 });
+assert.equal((await call('variant_room_start', { p_token: T[0], p_id: id })).ok, true, 'its creator starts it');
+assert.equal((await game(id)).status, 'playing');
 await fails(join(3, 'nope'), /gone/);
 assert.equal((await join(0, id, 1)).seat, 0, 'a player of a started game keeps their seat');
 await fails(call('variant_join', { p_token: 'tokenEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE', p_tab: 'tabE', p_id: id, p_seat: null }), /started/);
@@ -196,7 +206,7 @@ const anon = Object.fromEntries(grants.map((x) => [x.proname, x.anon]));
 assert.deepEqual(anon, { variant_create: false, variant_create_kairos: false, variant_get: false, variant_apply: false, variant_join: true, variant_leave: true, variant_rooms: true, variant_check: true,
   variant_hb_engine: true, variant_hb_swap: true, variant_hb_start: true, variant_hb_step: false,
   variant_chat: true, variant_say: true, variant_chat_report: true,
-  variant_offer_draw: true, variant_decline_draw: true, variant_abort: true, variant_claim: true, variant_rematch: true, variant_challenge: true, variant_room_engine: true, variant_room_start: true, variant_drawback_reveal: false, variant_drawback_set: false });
+  variant_offer_draw: true, variant_decline_draw: true, variant_abort: true, variant_claim: true, variant_rematch: true, variant_challenge: true, variant_room_engine: true, variant_room_start: true, variant_room_swap: true, variant_drawback_reveal: false, variant_drawback_set: false });
 assert.equal((await one(`select has_table_privilege('anon', 'private.variant_turns', 'select') as x`)).x, false);
 rooms = await call('variant_rooms', {});
 assert.ok(!rooms.some((x) => x.id === h || x.id === a), 'finished games are not in the lobby');
@@ -260,6 +270,7 @@ assert.equal(g.turns.at(-1).event, 'resign');
 await noFlood();
 const ct = (await create(0, { p_mode: 'teams', p_private: true })).id;
 for (const w of [1, 2, 3]) await join(w, ct);
+await call('variant_room_start', { p_token: T[0], p_id: ct });
 const say = (who, room, text, tok = T[who]) => call('variant_say', { p_token: tok, p_id: ct, p_room: room, p_text: text });
 const read = (who, tok = T[who]) => call('variant_chat', { p_token: tok, p_id: ct, p_since: 0 });
 await say(0, 'all', 'hello all');
@@ -307,6 +318,8 @@ await noFlood();
 const bh = (await create(0, { p_variant: 'bughouse', p_mode: 'ffa', p_seats: 4, p_inc_ms: 0 })).id;
 await join(1, bh); await join(2, bh);
 let jr = await join(3, bh);
+assert.equal(jr.status, 'open', 'a full room waits for its creator');
+jr = await call('variant_room_start', { p_token: T[0], p_id: bh });
 assert.equal(jr.status, 'playing');
 const room = await game(bh);
 assert.equal(room.boards.length, 2);
@@ -352,6 +365,7 @@ assert.deepEqual(done.result.winners, [1, 2], 'team 1 (seats 1 and 2) wins the m
 await noFlood();
 const bh2 = (await create(0, { p_variant: 'bughouse', p_mode: 'ffa', p_seats: 4, p_inc_ms: 0 })).id;
 await join(1, bh2); await join(2, bh2); await join(3, bh2);
+await call('variant_room_start', { p_token: T[0], p_id: bh2 });
 const [c1, c2] = (await game(bh2)).boards;
 await age(c1, 70);
 await q('select private.variant_sweep()');
