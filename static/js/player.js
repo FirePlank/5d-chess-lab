@@ -315,7 +315,8 @@ async function variantGames(user, opts) {
     return {
       id: r.id, href: `#/variants/online/${r.id}`, ended_at: r.ended_at, rated: false, score, result: score == null ? '*' : '',
       color: two ? seat + 1 : null, seatColor: two ? null : seats[seat] && seats[seat].color, seatName: seats[seat] ? seats[seat].name : '',
-      level: others.find((o) => o.level != null)?.level ?? null,
+      // Against Kairos only when every other seat was Kairos's (Hand and Brain with Kairos and another person is a game with people).
+      level: r.vs_kairos ? others.find((o) => o.level != null)?.level ?? null : null,
       opponent: others.length > 1 ? others.map((o) => o.name).join(', ') : first.name, opponent_id: others.length > 1 ? null : first.user,
       others: others.filter((o) => o.level == null).map((o) => ({ opponent: o.name, opponent_id: o.user })),
       // Bughouse: the actions are on the room's boards, not the room.
