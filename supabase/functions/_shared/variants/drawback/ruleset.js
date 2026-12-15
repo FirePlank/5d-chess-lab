@@ -19,7 +19,7 @@ import {
   lineEnd, seatOf, sqIndex, onBoard, isActive, boardAt, pieceMoves, projectedAttacks, squareAttacked,
   replaceLatest, endGame, playable, presentV, seatMoves,
 } from '../core/rules.js';
-import { BY_ID, PIECE, cheb, DRAWBACKS as ALL } from './catalog.js';
+import { BY_ID, PIECE, cheb, DRAWBACKS as ALL, drawbackText as wordsOf, seeded as seededGen } from './catalog.js';
 
 export { DRAWBACKS, LEVELS, BY_ID, drawbackText, deal, seeded } from './catalog.js';
 
@@ -365,6 +365,10 @@ export const drawback = {
   // No legal turn loses (as in Drawback Chess): the drawback may leave a player without one.
   stalemate: 'out',
   reasonText: { stalemate: 'no legal turn', drawback: 'drawback broken' },
+  // For the page: the catalog, the words of one and the seeded generator (the analysis board's picker).
+  drawbackList: ALL,
+  drawbackText: wordsOf,
+  drawbackSeeded: seededGen,
   initVars: (n) => ({ db: Array(n).fill(null), s: Array.from({ length: n }, () => ({ ...FRESH })), mark: null }),
   hooks,
 };

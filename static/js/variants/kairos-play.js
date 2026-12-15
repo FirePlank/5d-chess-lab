@@ -101,6 +101,21 @@ export class TableEngine {
     this.panel.replaceChildren(el('div', { class: 'vr-engine-line muted', text: thinking ? `Kairos (level ${this.level}) is thinking…` : `Kairos plays ${t.rs.seats[this.seat].name} at level ${this.level}.` }));
   }
 
+  /**
+   * The time for Kairos's turn (ms). With clocks: a 30th of what its clock has left, most of the
+   * increment and the delay (free time), never more than a quarter of the clock; levels below 8
+   * think no longer than their fixed time (they stay weaker). Without clocks: the level's time.
+   */
+  turnTime(seat, level) {
+    const t = this.t, fixed = LEVEL_MS[level] || 1000;
+    const left = typeof t.clockOf === 'function' ? t.clockOf(seat) : null, tc = t.rec && t.rec.tc;
+    if (left == null || !tc) return fixed;
+    const inc = tc.inc || 0, delay = tc.delay || 0;
+    let ms = Math.min(left / 30 + inc * 0.8 + delay, left / 4 + delay * 0.8);
+    if (level < 8) ms = Math.min(ms, fixed);
+    return Math.round(Math.max(50, Math.min(ms, 60000)));
+  }
+
   /** Kairos's turn in a game against it. */
   async playTurn() {
     const t = this.t;
@@ -109,7 +124,7 @@ export class TableEngine {
     this.busy = true;
     this.drawGame();
     const st = t.committed, seat = t.seat, level = this.levels[seat] ?? this.level;
-    const r = await this.engine.vsearch({ variant: t.v.id, state: engineState(st), movetime: LEVEL_MS[level] || 1000, skillLevel: level });
+    const r = await this.engine.vsearch({ variant: t.v.id, state: engineState(st), movetime: this.turnTime(seat, level), skillLevel: level });
     this.busy = false;
     if (this.stopped || t.positions.length !== Number(key) || t.over) return;
     this.played = key;
