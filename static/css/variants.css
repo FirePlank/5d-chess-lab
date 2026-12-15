@@ -499,8 +499,8 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
 }
 .rm-group-name { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); grid-column: 1 / -1; }
 .rm-swatch { width: 10px; height: 10px; border-radius: 3px; border: 1px solid rgba(128, 128, 128, .6); }
-.rm-card { display: grid; gap: 8px; padding: 10px; border-radius: 10px; background: var(--inset); border: 1px solid transparent; box-shadow: inset 3px 0 0 var(--seat); transition: border-color .15s, background .15s; }
-.rm-card.empty { background: transparent; border: 1px dashed var(--border); box-shadow: none; }
+.rm-card { display: grid; gap: 8px; padding: 10px; border-radius: 8px; background: var(--inset); border: 1px solid transparent; }
+.rm-card.empty { background: transparent; border: 1px dashed var(--border); }
 .rm-card.me { border-color: var(--accent); }
 .rm-card.swap-to { border-color: var(--accent); border-style: solid; cursor: pointer; }
 .rm-card.swap-from { border-color: #d1a12c; }
