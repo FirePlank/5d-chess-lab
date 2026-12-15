@@ -1121,6 +1121,30 @@ export function findLegalTurn(st, seat, { budget = SEARCH_BUDGET, random = null 
   const checks = st.rs.check !== 'none';
   const canKill = !!scanCaptures(st, (e) => seatOf(st, e) === seat, seat, (q) => q.k === 'k' && st.alive[q.s]);
   const cutOk = checks && !canKill && st.alive[nextSeat] && !partners(st, seat, nextSeat);
+  // The quick pass with four players (check 'all': a check by any opponent before `seat` moves
+  // again, which the cut above, the next player's, does not see until the turn's end). Mid-turn,
+  // each check `seat` would face if it stopped here (its boards at the present passed) stays
+  // unless a board on its path changes: when no board on its path is one `seat` can still move
+  // from or land on, the quick pass gives up on this line of moves; otherwise it moves a
+  // timeline on a check's path first. Returns null (give up) or those timelines. (Only for a
+  // player in check at the turn's start: elsewhere the test costs more than it saves.)
+  const allChecks = cutOk && st.rs.check === 'all' && !st.over && !!inCheck(st, seat);
+  const checkLines = (s) => {
+    const s2 = cloneState(s);
+    passPresent(s2);
+    const found = [];
+    nextCaptures(s2, seat, found);
+    const focus = new Set();
+    for (const c of found) {
+      let open = false;
+      for (let l = Math.min(c.from[0], c.to[0]); l <= Math.max(c.from[0], c.to[0]); l++) {
+        const line = s.lines.get(l);
+        if (line && seatOf(s, lineEnd(line)) === seat) { open = true; focus.add(l); }
+      }
+      if (!open) return null;
+    }
+    return focus;
+  };
   const order = (ms) => {
     if (!random) return ms;
     for (let i = ms.length - 1; i > 0; i--) {
@@ -1160,7 +1184,9 @@ export function findLegalTurn(st, seat, { budget = SEARCH_BUDGET, random = null 
       return null;
     }
     const { must } = playable(s, seat);
-    if (!cutOk || branched) {
+    // (The quick pass cuts after a branch too: a turn it finds is checked at its end all the same,
+    // and when its cuts lose every turn the full search decides.)
+    if (!cutOk || (branched && !quick)) {
       for (const { m } of order(candidates(s, must[0]))) {
         const r = rec(applyMove(s, m), true, null, quick);
         if (r) return [m, ...r];
@@ -1169,7 +1195,10 @@ export function findLegalTurn(st, seat, { budget = SEARCH_BUDGET, random = null 
     }
     if (quick) {
       // The quick pass: one timeline's moves, each checked only when tried (see below).
-      for (const { m } of order(candidates(s, must[0]))) {
+      const focus = allChecks ? checkLines(s) : null;
+      if (allChecks && !focus) return null;
+      const first = (focus && must.find((l) => focus.has(l))) ?? must[0];
+      for (const { m } of order(candidates(s, first))) {
         const s1 = applyMove(s, m);
         if (++nodes > budget) throw SEARCH_OUT;
         const branches = s1.lines.size !== s.lines.size;
