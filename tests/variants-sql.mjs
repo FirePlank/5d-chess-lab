@@ -206,8 +206,14 @@ const anon = Object.fromEntries(grants.map((x) => [x.proname, x.anon]));
 assert.deepEqual(anon, { variant_create: false, variant_create_kairos: false, variant_get: false, variant_apply: false, variant_join: true, variant_leave: true, variant_rooms: true, variant_check: true,
   variant_hb_engine: true, variant_hb_swap: true, variant_hb_start: true, variant_hb_step: false,
   variant_chat: true, variant_say: true, variant_chat_report: true,
-  variant_offer_draw: true, variant_decline_draw: true, variant_abort: true, variant_claim: true, variant_rematch: true, variant_challenge: true, variant_room_engine: true, variant_room_start: true, variant_room_swap: true, variant_drawback_reveal: false, variant_drawback_set: false });
+  variant_offer_draw: true, variant_decline_draw: true, variant_abort: true, variant_claim: true, variant_rematch: true, variant_challenge: true, variant_room_engine: true, variant_room_start: true, variant_room_swap: true, variant_drawback_reveal: false, variant_drawback_set: false, variant_dealt_get: false, variant_dealt_put: false });
 assert.equal((await one(`select has_table_privilege('anon', 'private.variant_turns', 'select') as x`)).x, false);
+// Drawback 5D: a game's first deal is kept, privately (later deals never replace it).
+assert.equal((await one(`select public.variant_dealt_get($1) as x`, [h])).x, null);
+assert.deepEqual((await one(`select public.variant_dealt_put($1, $2) as x`, [h, JSON.stringify([{ id: 'vegan', p: {} }, null])])).x, [{ id: 'vegan', p: {} }, null]);
+assert.deepEqual((await one(`select public.variant_dealt_put($1, $2) as x`, [h, JSON.stringify([{ id: 'cess', p: {} }, null])])).x, [{ id: 'vegan', p: {} }, null], 'the first deal stays');
+assert.deepEqual((await one(`select public.variant_dealt_get($1) as x`, [h])).x, [{ id: 'vegan', p: {} }, null]);
+assert.equal((await one(`select has_table_privilege('anon', 'private.variant_dealt', 'select') as x`)).x, false);
 rooms = await call('variant_rooms', {});
 assert.ok(!rooms.some((x) => x.id === h || x.id === a), 'finished games are not in the lobby');
 

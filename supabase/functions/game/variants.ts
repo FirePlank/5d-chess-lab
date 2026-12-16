@@ -107,10 +107,36 @@ export function drawbackLevels(g: Json): number[] {
 }
 
 /**
- * Drawback 5D: the drawbacks of game g, dealt from its id, each side's level and a key only this
- * function knows (no table holds them): [{id, p} | null] per seat.
+ * Drawback 5D: catalog changes since games were dealt, so a game dealt before deals again as it
+ * was (its first deal is kept from 2026-12-16 20:00 UTC on: variant_dealt). Each: games created
+ * before `before` saw these drawbacks at these levels.
  */
-export async function drawbacksOf(g: Json, secret = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''): Promise<(Json | null)[]> {
+const DEALT_BEFORE: { before: string; moved: Record<string, number> }[] = [
+  { before: '2026-12-16T19:17:00Z', moved: { truant: 1 } },
+];
+
+/**
+ * Drawback 5D: the drawbacks of game g, [{id, p} | null] per seat. Dealt once, when first asked
+ * for after the game starts, from its id, each side's level and a key only this function knows,
+ * and kept (variant_dealt, private: a secret until the end) so catalog changes never change them.
+ * `db`: where they are kept (none: dealt but not kept, as in tests).
+ */
+export async function drawbacksOf(g: Json, db: VariantDb | null = null, secret = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''): Promise<(Json | null)[]> {
+  if (db) {
+    const kept = await db.rpc('variant_dealt_get', { p_id: g.id });
+    if (Array.isArray(kept)) return kept;
+  }
+  const dealt = await dealDrawbacks(g, secret);
+  if (db && g.status !== 'open') {
+    const kept = await db.rpc('variant_dealt_put', { p_id: g.id, p_dealt: dealt });
+    if (Array.isArray(kept)) return kept;
+  }
+  return dealt;
+}
+
+async function dealDrawbacks(g: Json, secret: string): Promise<(Json | null)[]> {
+  const created = g.created_at ? Date.parse(g.created_at) : Infinity;
+  const moved = Object.assign({}, ...DEALT_BEFORE.filter((d) => created < Date.parse(d.before)).map((d) => d.moved));
   const levels = drawbackLevels(g);
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret || 'drawback'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const out: (Json | null)[] = [];
@@ -118,7 +144,7 @@ export async function drawbacksOf(g: Json, secret = Deno.env.get('SUPABASE_SERVI
     if (!levels[i]) { out.push(null); continue; }
     const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`drawback|${g.id}|${i}`)));
     const seed = ((mac[0] << 24) | (mac[1] << 16) | (mac[2] << 8) | mac[3]) >>> 0;
-    out.push(deal(levels[i], seeded(seed)));
+    out.push(deal(levels[i], seeded(seed), moved));
   }
   return out;
 }
@@ -293,7 +319,7 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
       if (t.event === 'draw' && !(g.seats === 2 && !g.match && !g.boards && !g.engines && g.draw_offer === 1 - seat)) {
         return { error: 'illegal', message: 'There is no draw offer to accept.' };
       }
-      if (VARIANTS[g.variant].rs.forRecord) g.drawbacks = await drawbacksOf(g);
+      if (VARIANTS[g.variant].rs.forRecord) g.drawbacks = await drawbacksOf(g, db);
       // Bughouse: this board's record with the other board's (what it sent), no cache.
       const other = g.match ? await db.rpc('variant_get', { p_id: g.partner }) : null;
       const st = other ? replayBoard(rulesetOf(g), g.turns, other.turns).at(-1) : positionOf(g, t.moves ? t.seat : undefined);
@@ -404,7 +430,7 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
       const revealed = [0, 1].map((i) => !!(g.settings && Array.isArray(g.settings.revealed) && g.settings.revealed[i]));
       // Dealt when the game starts: an open room shows the levels only.
       if (g.status === 'open') return { levels, revealed, seat, drawbacks: [null, null] };
-      const all = await drawbacksOf(g);
+      const all = await drawbacksOf(g, db);
       const drawbacks = all.map((d, i) => (g.status === 'over' || i === seat || revealed[i] ? d : null));
       return { levels, revealed, seat, drawbacks, over: g.status === 'over' };
     }

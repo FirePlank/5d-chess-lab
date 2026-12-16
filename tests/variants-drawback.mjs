@@ -46,6 +46,10 @@ for (let lv = 1; lv <= 5; lv++) assert.ok(DRAWBACKS.filter((d) => d.level === lv
 {
   const a = deal(3, seeded(42)), b = deal(3, seeded(42));
   assert.deepEqual(a, b, 'dealing is deterministic from the seed');
+  // Games dealt before a drawback moved level deal from the pools as they were then.
+  const pool = (level, moved) => new Set(Array.from({ length: 4000 }, (_, i) => deal(level, seeded(i + 1), moved).id));
+  assert.ok(!pool(1).has('truant') && pool(3).has('truant'), 'Truant is Medium');
+  assert.ok(pool(1, { truant: 1 }).has('truant') && !pool(3, { truant: 1 }).has('truant'), 'and was Light');
   assert.equal(BY_ID[a.id].level, 3);
 }
 
