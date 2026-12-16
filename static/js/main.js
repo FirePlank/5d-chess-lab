@@ -44,7 +44,7 @@ const app = {
   engine: new Engine(engineSettings()),
   server: null,
 };
-app.engine.on((m) => { if (m.type === 'crash') reportCrash(m); });
+app.engine.on((m) => { if (m.type === 'crash') reportCrash(m, { notify: !m.quiet }); });
 // Games against Kairos: the desktop app's engine when it is on and running (the game options'
 // Desktop engine switch), the browser's otherwise.
 app.playEngine = new EngineSwitch(app.engine, { fallback: true, play: true });

@@ -183,6 +183,12 @@ export class Engine {
         this.worker.onmessage = (e) => {
           if (e.data.type === 'ready') resolve(e.data.threads);
           else if (e.data.type === 'error') reject(new Error(e.data.message));
+          // The helper threads failed to start; the engine runs on one thread. Reported (no
+          // toast: the engine works) so the cause shows in the crash channel.
+          else if (e.data.type === 'degraded') {
+            this.emit({ type: 'crash', message: e.data.message, stage: 'threads', position: null,
+              threads: e.data.threads, hashMb: this.hashMb, shared: this.shared, quiet: true });
+          }
         };
         this.worker.onerror = (e) => reject(new Error(e.message || 'engine worker failed to start'));
         const threads = threadsSupported ? this.threads : 1;
