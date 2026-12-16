@@ -165,11 +165,13 @@ export function openingOf(id: string, seats: number, mode: string, start: Json |
 }
 
 /** The position of game g (its whole record), from the cache or by replaying the record. */
-export function positionOf(g: Json) {
+export function positionOf(g: Json, next?: number) {
   const c = CACHE.get(g.id);
   if (c && c.ply === g.ply) return c.st;
-  const st = R.replay(rulesetOf(g), { mode: g.mode, turns: g.turns }).at(-1);
-  remember(g.id, g.ply, st);
+  // `next`: the seat of the turn being checked (it had a legal turn if that one is legal), so the
+  // last position is not searched; such a position is not cached (its own search was skipped).
+  const st = R.replay(rulesetOf(g), { mode: g.mode, turns: g.turns }, next == null ? {} : { next }).at(-1);
+  if (next == null) remember(g.id, g.ply, st);
   return st;
 }
 
@@ -294,7 +296,7 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
       if (VARIANTS[g.variant].rs.forRecord) g.drawbacks = await drawbacksOf(g);
       // Bughouse: this board's record with the other board's (what it sent), no cache.
       const other = g.match ? await db.rpc('variant_get', { p_id: g.partner }) : null;
-      const st = other ? replayBoard(rulesetOf(g), g.turns, other.turns).at(-1) : positionOf(g);
+      const st = other ? replayBoard(rulesetOf(g), g.turns, other.turns).at(-1) : positionOf(g, t.moves ? t.seat : undefined);
       let next;
       try {
         if (t.event && !st.alive[seat]) throw new Error('You are out of the game');
