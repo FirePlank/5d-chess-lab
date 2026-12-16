@@ -1027,9 +1027,12 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
       const o = this.online;
       if (o.row.status === 'over') return () => true;
       if (o.seat < 0) return () => false; // spectators of a hidden game see nothing until the end
-      const own = this.rs.hooks.visibility(this.cur, o.seat);
+      // What this player saw when the turn began (the server's view, else the rules' own); a turn
+      // being built and not yet submitted reveals nothing more (the table's seen()).
+      const own = this.rs.hooks.visibility(this.committed, o.seat);
       const vv = this.viewVisible;
-      return (l, v, x, y) => { const a = vv ? vv(l, v, x, y) : null; return a == null ? own(l, v, x, y) : a; };
+      const atStart = (l, v, x, y) => { const a = vv ? vv(l, v, x, y) : null; return a == null ? own(l, v, x, y) : a; };
+      return this.seen(this.cur, true, o.seat, atStart);
     }
 
     render() {
