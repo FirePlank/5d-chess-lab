@@ -37,6 +37,9 @@ export const four = {
   // As chess.com's: a turn may not leave a king that any opponent could take before your next
   // turn (the next player's from their boards, the others' from theirs and from the present's).
   check: 'all',
+  // The legal-turn search's node budget (rules.js SEARCH_BUDGET is 40000): a seat in check with
+  // many timelines took 3.3 s at 40000 nodes, past the server's CPU limit (game TMggU6).
+  searchBudget: 6000,
   // Games created before this keep the earlier rule (check by the next player only).
   checkAllFrom: '2026-12-13T19:00:00Z',
   stalemate: 'out',
