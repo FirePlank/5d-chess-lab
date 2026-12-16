@@ -435,6 +435,10 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
    its panels in #side-analysis in the standard panels' places (those rest meanwhile). */
 .vr-host-area { display: none; }
 .vr-host-side { display: contents; }
+/* Its panels are the column's items (the wrapper is display: contents): as the standard ones
+   (.side-view > *), none shrinks, the move list takes what is left and the column scrolls. */
+.vr-host-side > * { flex: none; }
+.vr-host-side > .moves-panel { flex: 1 1 0; }
 #workspace.ruled .vr-host-area { display: block; position: absolute; inset: 0; z-index: 1; }
 #workspace.ruled .vr-host-area > .vr-area { position: absolute; inset: 0; }
 #workspace.ruled #board-area > :not(.vr-host-area),
