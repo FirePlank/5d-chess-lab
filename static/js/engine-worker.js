@@ -5,7 +5,7 @@
 //        workers is started on it; options: [name, value] engine options)
 //      {type:'search', id, position, movetime, depth?, nodes?, newGame?, resume?, timeLeft?, increment?, delay?, delayPerTimeline?, book?, draft?, require?}
 //      {type:'vsearch', id, req}  (a rule variant's search: req is the core's vsearch request)
-// out: {type:'ready', threads} | {type:'info', id, line} | {type:'done', id, bestmove}
+// out: {type:'ready', threads} | {type:'degraded', message, threads} (helpers failed: one thread) | {type:'info', id, line} | {type:'done', id, bestmove}
 //      {type:'vdone', id, result}
 //      {type:'error', id?, message}
 import { instantiate, startClock, clockStopped } from './wasi.js';
@@ -14,15 +14,36 @@ let kairos = null;
 let current = 0;
 let clock = null;
 
-/** Start `n` thread workers on `memory`; returns the wasi-threads `thread-spawn` import. */
+/** How long a thread worker may take to load before the engine gives up on the helpers. */
+const THREAD_START_MS = 15_000;
+
+/**
+ * Start `n` thread workers on `memory`; returns the wasi-threads `thread-spawn` import. Throws
+ * (after terminating the ones that did start) if any worker fails to load or doesn't answer in
+ * time: the caller then searches on one thread.
+ */
 async function threadPool(n, module, memory, clock) {
   const slots = new Int32Array(new SharedArrayBuffer(4 * Math.max(1, n)));
-  const pool = await Promise.all(Array.from({ length: n }, (_, slot) => new Promise((resolve, reject) => {
-    const w = new Worker(new URL('./thread-worker.js', import.meta.url), { type: 'module' });
-    w.onmessage = (e) => (e.data.type === 'ready' ? resolve(w) : reject(new Error(e.data.message)));
-    w.onerror = (e) => reject(new Error(e.message || 'search thread worker failed to start'));
-    w.postMessage({ type: 'init', module, memory, clock, slots: slots.buffer, slot });
-  })));
+  const workers = [];
+  let pool;
+  try {
+    pool = await Promise.all(Array.from({ length: n }, (_, slot) => new Promise((resolve, reject) => {
+      const w = new Worker(new URL('./thread-worker.js', import.meta.url), { type: 'module' });
+      workers.push(w);
+      const timer = setTimeout(() => reject(new Error(`search thread worker did not start in ${THREAD_START_MS / 1000} s`)), THREAD_START_MS);
+      w.onmessage = (e) => { clearTimeout(timer); e.data.type === 'ready' ? resolve(w) : reject(new Error(e.data.message)); };
+      w.onerror = (e) => {
+        // Handled here: unhandled, a helper's error goes on up to the page as an engine crash.
+        e.preventDefault();
+        clearTimeout(timer);
+        reject(new Error(e.message || 'search thread worker failed to start'));
+      };
+      w.postMessage({ type: 'init', module, memory, clock, slots: slots.buffer, slot });
+    })));
+  } catch (err) {
+    for (const w of workers) w.terminate();
+    throw err;
+  }
   let nextTid = 1;
   return (arg) => {
     for (let i = 0; i < pool.length; i++) {
@@ -58,8 +79,18 @@ self.onmessage = async (e) => {
   try {
     if (msg.type === 'init') {
       const memory = sharedMemory(msg.memory);
-      const threads = Math.max(1, msg.threads | 0);
-      const threadSpawn = threads > 1 ? await threadPool(threads - 1, msg.module, memory, msg.clock) : () => -6;
+      let threads = Math.max(1, msg.threads | 0);
+      let threadSpawn = () => -6;
+      if (threads > 1) {
+        // Helpers that can't start (seen on iOS: "search thread worker failed to start") cost
+        // the engine its helpers, not the engine: it searches on one thread and says why.
+        try {
+          threadSpawn = await threadPool(threads - 1, msg.module, memory, msg.clock);
+        } catch (err) {
+          self.postMessage({ type: 'degraded', message: (err && err.message) || String(err), threads });
+          threads = 1;
+        }
+      }
       clock = msg.clock;
       kairos = await instantiate(msg.module, {
         clock: msg.clock,
