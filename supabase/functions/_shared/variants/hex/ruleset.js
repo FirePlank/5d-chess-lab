@@ -126,11 +126,12 @@ export const meta = {
   name: 'Hex 5D',
   players: 2,
   tagline: 'Gliński\'s hexagonal chess on 91 hexagons, travelling through time and timelines.',
+  // The rules card: [title, text] (the variants page shows the first three).
   rules: [
-    'The board is Gliński\'s: 91 hexagons in three colours, files a to l (no j). Each side has a king, a queen, two rooks, two knights, three bishops (one on each colour) and nine pawns.',
-    'Rooks slide through the six edges of a hexagon, bishops through its six corners (staying on one colour on a board), queens both. The king steps one cell in any of those twelve directions. The knight jumps two cells straight and one more at 60°.',
-    'Through time: a piece combines unit steps as in 5D chess. An edge step counts one, a corner step two, a step in time or across timelines one each. Rooks make one, bishops two (so a bishop can change colour by travelling), queens and kings any. Knights jump two on one axis and one on another.',
-    'Pawns move one cell forward along their file (two from any of their side\'s starting pawn cells) and capture one cell forward at 60°. Through timelines they move and capture as in 5D chess. En passant; promotion to a queen at the far end of the file.',
-    'No castling. Checkmate wins; stalemate wins for the player who gave it (Gliński scores it 3/4).',
+    ['The board', 'A hexagonal board of 91 cells in three colours, files a to l without j. Each side has a king, queen, two rooks, two knights, three bishops (one per colour) and nine pawns.'],
+    ['Pieces', 'Rooks move through the six edges of a cell, bishops through its six corners (keeping their colour on a board), queens both. The king steps one cell in any of those twelve directions. Knights jump two cells straight, then one more at 60°.'],
+    ['Through time', 'As in 5D chess, pieces combine steps in space, time and timelines. A step in time or across timelines counts as one; on the board an edge step counts as one and a corner step as two. Rooks move one unit per step, bishops two (so a bishop can change colour by travelling), queens and kings either. Knights jump two along one axis and one along another.'],
+    ['Pawns', 'Pawns move one cell forward (two from their starting cells) and capture one cell forward at 60°. Across timelines they move and capture as in 5D. En passant applies, and they promote to a queen at the end of their file.'],
+    ['Winning', 'No castling. Checkmate wins, and so does stalemating your opponent.'],
   ],
 };

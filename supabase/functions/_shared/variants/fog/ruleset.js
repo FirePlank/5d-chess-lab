@@ -157,14 +157,14 @@ export const meta = {
   players: 2,
   hidden: true,
   tagline: '5D chess where you only see what your pieces can reach.',
+  // The rules card: [title, text] (the variants page shows the first three).
   rules: [
-    'Standard 5D chess for two players, but most of the multiverse is hidden in fog.',
-    'You always see your own pieces, and every square your pieces can move to right now, on their own board and on other boards and timelines they can travel to.',
-    'An enemy piece is visible only when one of your pieces could capture it. Nothing behind it on that line is visible.',
-    'Pawns see the squares they can advance to, and the squares they attack (an enemy piece there could be captured). A blocked pawn does not see what blocks it. A pawn sees an enemy pawn it can take en passant.',
-    'On every board, past or present, you also see what your pieces on that board could reach from it, as when it was the latest board. Past boards keep the view you had of them.',
-    'There is no check or checkmate: you may leave your king attacked, or move it into attack. You win by capturing the enemy king, on any timeline, active or inactive.',
-    'A player with no legal move at all is stalemated: a draw, unless the exiled-kings rule decides it (the side whose kings are all on inactive timelines loses).',
-    'When the game ends, the fog lifts.',
+    ['The basics', 'Standard 5D chess, but you only see part of the multiverse.'],
+    ['What you see', 'Your own pieces, every square they can move to right now (including boards they can travel to), and any enemy piece they could capture. Nothing behind it.'],
+    ['Pawns', 'A pawn sees the squares it can advance to and the squares it attacks. A blocked pawn doesn\'t see what blocks it.'],
+    ['Past boards', 'On every board you see what your pieces there could reach. Past boards keep the view you had of them.'],
+    ['Winning', 'There is no check: you can walk into an attack without knowing it. You win by capturing a king on any timeline.'],
+    ['Stalemate', 'A draw, unless all of one side\'s kings are on inactive timelines: that side loses.'],
+    ['The end', 'When the game ends, the fog lifts.'],
   ],
 };

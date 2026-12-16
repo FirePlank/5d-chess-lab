@@ -72,13 +72,12 @@ export const meta = {
   name: 'Duck 5D',
   players: 2,
   tagline: '5D chess with a duck that nobody owns and everybody must move.',
+  // The rules card: [title, text] (the variants page shows the first three).
   rules: [
-    'Standard 5D chess for two players, plus a duck: a neutral piece that belongs to no one.',
-    'Every board you move on gets a duck placement: after the move, move the duck on the new board to a different empty square (on the first move, place it anywhere empty).',
-    'A time travel creates two boards (the one left behind and the one arrived on), so it needs two duck placements.',
-    'The duck blocks every piece: nothing can move onto it or through it, in space, time or across timelines. It cannot be captured.',
-    'Past boards keep their duck where it stood, so travelling back in time meets the duck of that moment.',
-    'There is no check or checkmate: you may leave your king attacked, and you win by capturing the enemy king, on any board of any timeline, active or inactive (a capture that makes a new inactive timeline wins too).',
-    'A player who has no legal move at all wins (duck chess\'s stalemate rule).',
+    ['The basics', 'Standard 5D chess plus a duck: a piece nobody owns that blocks the way.'],
+    ['Moving the duck', 'After each move, put the duck on a different empty square of the board you just made. A time travel makes two boards, so you place two ducks.'],
+    ['Blocking', 'Nothing can land on the duck or pass through it, in space, time or across timelines, and it can\'t be captured. Past boards keep their duck where it was.'],
+    ['Winning', 'There is no check. You win by capturing a king, on any board of any timeline.'],
+    ['Stalemate', 'A player with no legal move wins.'],
   ],
 };

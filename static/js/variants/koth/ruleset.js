@@ -88,14 +88,14 @@ export const meta = {
   name: 'King of the Hill 5D',
   players: 2,
   tagline: 'Standard 5D chess, but a king that holds the centre for a round wins.',
+  // The rules card: [title, text] (the variants page shows the first three).
   rules: [
-    'Standard 5D chess for two players: check, checkmate and stalemate (with the exiled-kings rule) as usual.',
-    'The hill is the centre of every board: d4, e4, d5 and e5 on the standard board (the middle squares on other sizes).',
-    'Reaching the hill is not enough: hold the hill for a round. If one of your kings is on the hill of the latest board of any active timeline when your turn starts, you win.',
-    'So your opponent gets one whole turn to stop it: capture the king, drive it off, or give check (a player in check must answer it first and does not win by the hill that turn).',
-    'Kings on past boards or on inactive timelines do not count: only the boards still in play.',
-    'Time travel and branching copy kings, so a king can reach the hill by jumping into the past, and several kings can race for it.',
-    'Checkmate still wins, even against a king standing on the hill.',
+    ['The basics', 'Standard 5D chess with check and checkmate, plus a second way to win.'],
+    ['The hill', 'The four centre squares of every board: d4, e4, d5 and e5 on a standard board.'],
+    ['Winning on the hill', 'If one of your kings is on the hill of a latest board on an active timeline when your turn starts, you win. Reaching it isn\'t enough: you must survive a turn there.'],
+    ['Stopping it', 'Your opponent gets one turn to capture the king, drive it off, or check you. A player in check must answer it, and the hill doesn\'t win that turn.'],
+    ['What counts', 'Kings on past boards or inactive timelines don\'t count. Time travel copies kings, so a king can reach the hill by jumping to the past.'],
+    ['Checkmate', 'Checkmate still wins, even against a king on the hill. Stalemate is a draw unless all of one side\'s kings are on inactive timelines: that side loses.'],
   ],
 };
 

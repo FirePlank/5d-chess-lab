@@ -389,12 +389,13 @@ export const meta = {
   players: 2,
   drawbacks: true,
   tagline: 'Each side has a secret drawback, a rule only they must keep. No check: capture the king.',
+  // The rules card: [title, text] (the variants page shows the first three).
   rules: [
-    `Standard 5D chess for two players, but each player has a secret drawback: a rule only they must keep, from ${ALL.length} drawbacks ranked 1 (Light) to 5 (Brutal). The site enforces it: a move your drawback forbids can't be played.`,
-    'There is no check: you may leave your king attacked, and you win by capturing a king, on any timeline. A player with no legal turn loses, so a drawback can lose you the game.',
-    'Some drawbacks are a loss condition instead ("you lose if..."): it is checked at the start of every turn, either player\'s.',
-    'Your drawback is yours to know; your opponent and the spectators don\'t see it. You may reveal it to your opponent during the game; at the end both are shown.',
-    'The room sets each side\'s level (or a random one): the drawback itself is dealt at random from that level when the game starts. Give the stronger player a heavier one to even the game.',
-    '"Attacked" means an enemy piece on a latest board could capture there (5D\'s check), looked at the start of your turn. "Travel" is any move to another board: back in time or to another timeline. "A turn" is all your moves until you submit.',
+    ['Your drawback', `Standard 5D chess, but each player has a secret drawback: one extra rule only they must obey, such as "you can't capture knights". There are ${ALL.length}, from level 1 (Light) to 5 (Brutal), and the site won't let you break yours.`],
+    ['Winning', 'There is no check. You win by capturing a king on any timeline. A player with no legal turn loses, so your drawback can cost you the game.'],
+    ['Losing conditions', 'Some drawbacks are a way to lose instead ("you lose if ..."). They are checked at the start of every turn.'],
+    ['Secret', 'Only you see your drawback. You can reveal it to your opponent at any time. Spectators see neither, and both are shown when the game ends.'],
+    ['Difficulty', 'The game\'s creator picks each side\'s level, or random, and the drawback is dealt at random from that level. Give the stronger player a harder one.'],
+    ['Words used', '"Attacked": an enemy piece on a latest board could capture there, at the start of your turn. "Travel": a move to another board, back in time or to another timeline. "Turn": all your moves until you submit.'],
   ],
 };
