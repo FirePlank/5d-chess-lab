@@ -96,7 +96,7 @@ submitted; **loss**, the game ends.
 | 8 | Rook Roots | ✓ | move | Your rooks can't travel. |
 | 9 | Bishops of the Present | ✓ | move | Your bishops can't travel. |
 | 10 | Here and Now | ✓ | move | You can only capture on active timelines. |
-| 11 | Truant |  | move | You can't move a piece from a square one of your moves landed on in your last turn (on that timeline). |
+| 11 | Truant |  | move | A piece you moved last turn can't move this turn: it has to rest for a turn. |
 | 12 | Cess |  | move | You can't move to the h-file. |
 
 ### 2 · Mild (42): a small handicap

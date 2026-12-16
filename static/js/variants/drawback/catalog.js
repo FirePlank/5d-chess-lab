@@ -55,7 +55,7 @@ export const DRAWBACKS = [
     move: (c) => c.k !== 'b' || !c.travel },
   { id: 'here-and-now', name: 'Here and Now', level: 1, five: true, text: 'You can only capture on active timelines.',
     move: (c) => !c.cap || c.cap.k === 'k' || c.active2 },
-  { id: 'truant', name: 'Truant', level: 1, text: 'You can\'t move a piece from a square one of your moves landed on in your last turn (on that timeline).',
+  { id: 'truant', name: 'Truant', level: 1, text: 'A piece you moved last turn can\'t move this turn: it has to rest for a turn.',
     move: (c) => !c.me.prev.some((t) => t.l2 === c.l && t.x2 === c.x && t.y2 === c.y) },
   { id: 'cess', name: 'Cess', level: 1, text: 'You can\'t move to the h-file.',
     move: (c) => c.x2 !== 7 },
