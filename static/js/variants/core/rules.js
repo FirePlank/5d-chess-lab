@@ -1346,6 +1346,7 @@ export function findLegalTurn(st, seat, { budget = st.rs.searchBudget || SEARCH_
   // A turn it finds is legal by the same tests; if it finds none within QUICK_BUDGET nodes, the
   // full search decides, so the answer (a turn, none, or 'unknown') never depends on it.
   // (Without the cut, as with four players, the full search is depth first already.)
+  if (fixedCheck(st, seat, cutOk && !canKill)) return null;
   const full = budget;
   if (cutOk) {
     try {
@@ -1364,6 +1365,30 @@ export function findLegalTurn(st, seat, { budget = st.rs.searchBudget || SEARCH_
     if (e === SEARCH_OUT) return 'unknown';
     throw e;
   }
+}
+/**
+ * Four players: whether `seat`, to move, faces a check no turn of its own can touch, so it has no
+ * legal turn (the search, which finds checks by players after the next only at a turn's end,
+ * could not prove that within its budget: game TMggU6, three timelines to move, 50 x 161 x 88).
+ * Such a check runs only across timelines whose latest boards are not `seat`'s (it cannot move
+ * from them or land on them), so a turn that makes no new timeline leaves its boards as they
+ * are, and leaves every timeline ending where passing it would: the check stands. A new
+ * timeline adds boards but changes none; it matters only if it moves the present or changes
+ * which timelines are active (then who moves where next), so neither may be possible.
+ * `ok`: the caller's conditions (checks on, no royal capture of its own, a next player).
+ */
+function fixedCheck(st, seat, ok) {
+  if (!ok || st.rs.check !== 'all' || st.over || st.pending.length) return false;
+  const nl = st.rs.seats[seat].side > 0 ? st.lmax + 1 : st.lmin - 1;
+  const cur = active(st), act = activeSet(st, { l: nl, creator: seat });
+  if (act.has(nl) || act.size !== cur.size + 0 || [...cur].some((l) => !act.has(l))) return false;
+  const untouched = (l) => { const line = st.lines.get(l); return !!line && seatOf(st, lineEnd(line)) !== seat; };
+  for (const c of passChecks(st, seat)) {
+    let fixed = true;
+    for (let l = Math.min(c.from[0], c.to[0]); l <= Math.max(c.from[0], c.to[0]); l++) if (!untouched(l)) { fixed = false; break; }
+    if (fixed) return true;
+  }
+  return false;
 }
 const SEARCH_OUT = { searchOut: true };
 const QUICK_BUDGET = 200;
