@@ -378,8 +378,9 @@ export function seeded(seed) {
 }
 
 /** Deal a drawback of `level` (1-5) with generator `rnd`: {id, p}. */
-export function deal(level, rnd) {
-  const pool = DRAWBACKS.filter((d) => d.level === level);
+export function deal(level, rnd, moved = null) {
+  // `moved`: {id: level} for drawbacks that were at another level then (games dealt before).
+  const pool = DRAWBACKS.filter((d) => (moved && d.id in moved ? moved[d.id] : d.level) === level);
   const def = pool[Math.floor(rnd() * pool.length)];
   return { id: def.id, p: def.params ? def.params(rnd) : {} };
 }
