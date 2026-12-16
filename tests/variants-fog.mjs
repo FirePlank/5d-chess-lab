@@ -60,13 +60,14 @@ const s0 = beginTurn(R.initialState(fog));
   assert.ok(!v('b5'), 'a knight no piece of ours can reach is hidden');
   assert.ok(!v('d5'), 'a blocked pawn does not see its blocker');
   assert.ok(v('e5'), 'a pawn sees a capture square with an enemy on it');
-  assert.ok(!v('c5'), 'and not an empty capture square');
+  assert.ok(v('c5'), 'and an empty one (a fogged capture square could only be empty)');
   assert.ok(v('f2'), 'the king sees an adjacent enemy (it may take it)');
   assert.ok(v('h5') && v('g5'), 'g-pawn: its capture on h5 and its push to g5');
   assert.ok(!v('e8'), 'the enemy king is hidden');
-  // Exactly: own pieces plus the targets of the legal moves.
+  // Exactly: own pieces plus the targets of the legal moves and the pawns' capture squares.
   const want = new Set();
   for (const m of R.seatMoves(st, 0)) want.add(m.to.join());
+  for (const n of ['c5', 'e5', 'f5', 'h5']) want.add([0, 0, ...sq(n)].join());
   const b = boardAt(st, 0, 0);
   for (let i = 0; i < 64; i++) if (b.sq[i] && b.sq[i].s === 0) want.add([0, 0, i % 8, i >> 3].join());
   for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) assert.equal(vis(0, 0, x, y), want.has([0, 0, x, y].join()), `square ${x},${y}`);
@@ -206,6 +207,22 @@ function checkFog(s, seat) {
       epSeen++;
       assert.ok(vis(m.to[0], m.to[1], ...m.ep), 'the pawn en passant takes is visible');
       targets.add([m.to[0], m.to[1], ...m.ep].join());
+    }
+  }
+  // The pawns' capture squares, empty or not.
+  const { fwd: [fx, fy], ldir: dl } = s.rs.seats[seat];
+  for (const line of s.lines.values()) {
+    const v = R.lineEnd(line);
+    if (R.seatOf(s, v) !== seat) continue;
+    const b = line.boards[line.boards.length - 1];
+    for (let i = 0; i < 64; i++) {
+      if (!b.sq[i] || b.sq[i].s !== seat || b.sq[i].k !== 'p') continue;
+      const x = i % 8, y = i >> 3;
+      for (const side of [-1, 1]) {
+        const cx = x + fx + (fx === 0 ? side : 0), cy = y + fy + (fy === 0 ? side : 0);
+        if (cx >= 0 && cy >= 0 && cx < 8 && cy < 8) targets.add([line.l, v, cx, cy].join());
+      }
+      for (const dv of [-2, 2]) if (boardAt(s, line.l + dl, v + dv)) targets.add([line.l + dl, v + dv, x, y].join());
     }
   }
   for (const line of s.lines.values()) {
