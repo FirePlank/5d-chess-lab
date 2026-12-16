@@ -31,6 +31,8 @@ function fourState(st) {
     .map((line) => ({ l: line.l, start: line.start, creator: line.creator, boards: line.boards.map(fourTokens) }));
   return {
     mode: st.teams ? 'teams' : 'ffa',
+    // King capture (games from rs.kingCaptureFrom): no check, kings may be taken.
+    kingCapture: st.rs.check === 'none',
     lines,
     alive: st.alive.slice(),
     points: st.points.slice(),

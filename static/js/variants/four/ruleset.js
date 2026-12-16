@@ -34,9 +34,12 @@ export const four = {
   /** The rank where pawns promote, for the board's dots: rank r from each seat's side. */
   promoRank: (mode) => (mode === 'teams' ? 11 : 8),
   castling: true,
-  // As chess.com's: a turn may not leave a king that any opponent could take before your next
-  // turn (the next player's from their boards, the others' from theirs and from the present's).
-  check: 'all',
+  // King capture: no check rule; a king left where an opponent can take it may be taken, and its
+  // player is out. Games created before kingCaptureFrom keep chess.com's check rule ('all': a
+  // turn may not leave a king any opponent could take before your next turn), and those before
+  // checkAllFrom check by the next player only (rules.js rulesAt).
+  check: 'none',
+  kingCaptureFrom: '2026-12-16T19:30:00Z',
   // The legal-turn search's node budget (rules.js SEARCH_BUDGET is 40000): a seat in check with
   // many timelines took 3.3 s at 40000 nodes, past the server's CPU limit (game TMggU6).
   searchBudget: 6000,
@@ -66,11 +69,11 @@ export const meta = {
     'Boards cycle through the four seats; one step back in time is one full round, so pieces only land on boards of their own colour.',
     'You must move on every active timeline whose latest board is the present, as in 5D. Red and Yellow branch to L+, Blue and Green to L−.',
     'Timeline advantage: in free-for-all each player counts their own timelines; your next one is active only while you have made at most one more than the player who has made fewest. In teams each team counts together, as a side in 5D.',
-    'Check, as on chess.com: you may not leave your king where any opponent could take it before your next turn (your teammate\'s pieces never count). With no turn that escapes every check, you are checkmated.',
-    'Checkmated, stalemated, king captured, resigned or flagged players are out; their pieces turn grey and block.',
+    'King capture: there is no check. You may leave your king where an opponent can take it, and if they take it you are out. An orange arrow warns you of every attack on your king.',
+    'Players whose king is captured, who have no legal turn, who resign or who run out of time are out; their pieces turn grey and block.',
     'A player who is out passes every turn on every board, the present and the boards ahead of it alike: with two players left it is 5D chess between them, and a board left ahead of the present by a time travel can be played (and travelled back from) at once.',
     'Pawns promote to a queen on the 8th rank in free-for-all (the middle of the board, marked with a dot) and on the 11th in teams. A promoted queen is worth 1 point when captured.',
-    'Free-for-all: captures score 1/3/5/5/9, a king or a checkmate 20 (the mate goes to the last player to move whose piece checks the king), attacking two or three kings at once 5 or 20 (a fork by one piece counts every king it attacks). Teams: the first player out loses for their team.',
+    'Free-for-all: captures score 1/3/5/5/9, a king 20, attacking two or three kings at once 5 or 20 (a fork by one piece counts every king it attacks). Teams: the first player out loses for their team.',
     'With two players left, whoever resigns or runs out of time gives the other 20 points (their king), as on chess.com; ahead by 21 or more, you can claim the win.',
   ],
 };
