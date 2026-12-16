@@ -42,7 +42,11 @@
 //     replace what you change, never mutate it in place.
 //   Helpers for hooks: removeAt, killRoyal, endGame (below).
 
-/** Default node budget of the legal-turn search (past it a legal turn is assumed). */
+/**
+ * Default node budget of the legal-turn search (past it a legal turn is assumed). A ruleset may
+ * set its own (rs.searchBudget): four players' nodes cost ~10x two players' (each tests three
+ * opponents' captures), and the server checks every turn within its CPU limit (2 s).
+ */
 export const SEARCH_BUDGET = 40000;
 /** FFA points for capturing a living player's piece; a royal is worth 20. */
 export const VALUES = { p: 1, n: 3, b: 5, r: 5, q: 9, k: 20, c: 3, u: 4, d: 4, s: 8 };
@@ -1106,7 +1110,23 @@ export function draftChecks(st, seat, opts = {}) {
   if (toMove(st) === seat) return passChecks(st, seat, opts);
   const all = [];
   nextCaptures(st, seat, all);
-  return all;
+  return onDrawnBoards(st, all, opts.phantoms);
+}
+
+/**
+ * Checks as the board can draw them on `st`. Four players check from the boards each opponent
+ * will move on, made by passing the present on (copies of the latest boards, not drawn yet):
+ * a point on one moves to its line's last board that is drawn (or a phantom board, if there is
+ * one there), so no line ends in empty space.
+ */
+export function onDrawnBoards(st, checks, phantoms = null) {
+  const seen = new Set((phantoms || []).map(([l, v]) => `${l},${v}`));
+  const at = (p) => {
+    if (boardAt(st, p[0], p[1]) || seen.has(`${p[0]},${p[1]}`)) return p;
+    const line = st.lines.get(p[0]);
+    return line ? [p[0], Math.min(p[1], lineEnd(line)), p[2], p[3]] : p;
+  };
+  return checks.map((c) => ({ ...c, from: at(c.from), to: at(c.to) }));
 }
 
 /** The first living seat after `seat` in turn order. */
@@ -1163,7 +1183,7 @@ export function projectedAttacks(st, a, isTarget) {
  * and placements as {place: [l, v, x, y]}), null if there is none, or 'unknown' past the node
  * budget. `random` (a function returning [0, 1)) shuffles the order (random play).
  */
-export function findLegalTurn(st, seat, { budget = SEARCH_BUDGET, random = null } = {}) {
+export function findLegalTurn(st, seat, { budget = st.rs.searchBudget || SEARCH_BUDGET, random = null } = {}) {
   let nodes = 0;
   const n = seatCount(st);
   // A royal capture the next player has mid-turn stays to the end of the turn: boards never

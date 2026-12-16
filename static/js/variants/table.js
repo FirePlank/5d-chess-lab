@@ -1371,7 +1371,7 @@ export class Table {
       d.hint.classList.toggle('bad', !!ss.check);
       // As the standard board: every check the turn being built leaves (else the first, from the status).
       if (this.draft.length) for (const c of R.draftChecks(this.cur, this.seat, { phantoms: overlay.phantom })) overlay.checks.push({ from: c.from, to: c.to });
-      else if (ss.check) overlay.checks.push({ from: ss.check.from, to: ss.check.to });
+      else if (ss.check) for (const c of R.onDrawnBoards(this.cur, [ss.check], overlay.phantom)) overlay.checks.push({ from: c.from, to: c.to });
       const p = R.playable(this.cur, this.seat);
       overlay.must = new Set(p.must);
       overlay.may = new Set(p.may);
