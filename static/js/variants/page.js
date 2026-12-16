@@ -191,7 +191,7 @@ export class VariantsPage {
         el('div', { class: 'vr-card-head' }, el('h2', { text: m.name }), this.iconActions(v)),
         el('p', { class: 'vr-spot-tagline', text: m.tagline }),
         this.tagChips(v),
-        el('ul', { class: 'vr-spot-rules' }, m.rules.slice(1, 4).map((r) => el('li', { text: r }))),
+        el('ul', { class: 'vr-spot-rules' }, m.rules.slice(0, 3).map(([t, x]) => el('li', {}, el('strong', { text: t + ':' }), ' ', x))),
         el('button', { class: 'vr-link', type: 'button', text: 'All the rules', onclick: () => showRules(v) }),
         this.actions(v, true)));
   }

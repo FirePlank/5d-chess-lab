@@ -136,14 +136,12 @@ export const meta = {
   name: 'Atomic 5D',
   players: 2,
   tagline: '5D chess where every capture explodes. Blow up a king in any timeline to win.',
+  // The rules card: [title, text] (the variants page shows the first three).
   rules: [
-    'Standard 5D chess for two players, but every capture causes an explosion.',
-    'The explosion removes the capturing piece, the captured piece and every piece other than a pawn on the 4 squares next to the capture square (up, down, left and right: not diagonally), of both sides. Pawns next to the blast survive.',
-    'It happens only on the board the capture creates, in space: a time-travel capture explodes on the board it arrives on (often the first board of a new timeline); the board it left and all past boards are untouched.',
-    'Kings cannot capture.',
-    'You may not make a capture whose explosion would destroy your own king, so kings standing next to each other cannot be blown up by a capture next to both.',
-    'A capture that travels to a past board (and so starts a new timeline) explodes there like any other, and it can capture or blow up a king: a king that a time travel could take is in danger, as it would be in check in standard 5D chess.',
-    'There is no check or checkmate: you may leave your king attacked. You win by blowing up the enemy king (capturing it explodes it too), on any board of any timeline, active or inactive.',
-    'A player with no legal move at all is stalemated: a draw, unless the exiled-kings rule decides it (the side whose kings are all on inactive timelines loses).',
+    ['The goal', 'Blow up a king. Every capture explodes, and an explosion that catches a king wins, on any board of any timeline.'],
+    ['Explosions', 'A capture removes the capturing piece, the captured piece and every non-pawn piece on the four squares touching it (up, down, left and right, not diagonally), of both sides. Pawns next to the blast survive.'],
+    ['Through time', 'A capture explodes only on the board it lands on. A time-travel capture blows up on the new board it creates; the board it left and the past stay as they were.'],
+    ['No check', 'You may leave your king attacked. Kings cannot capture, and you may not make a capture whose blast would destroy your own king.'],
+    ['Stalemate', 'A player with no legal move draws, unless all of one side\'s kings are on inactive timelines: that side loses.'],
   ],
 };

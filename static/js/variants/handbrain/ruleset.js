@@ -171,15 +171,15 @@ export const meta = {
   format: true, // a way to play standard 5D, not new rules: no analysis board of its own
   roles: ROLES,
   tagline: 'Teams of two: the brain names a piece and a board, the hand moves it. Kairos can fill any seat.',
+  // The rules card: [title, text] (the variants page shows the first three).
   rules: [
-    'Standard 5D chess, played by two teams of two: on each side a brain and a hand.',
-    'A turn goes one step at a time. The brain names a board its side can play and a kind of piece, say "knight on (0T5)". The hand then moves a piece of that kind from that board, wherever it likes: on the board, to another timeline, or back in time.',
-    'Then the brain names the next board, and so on, until no board must move. A move that lands on another timeline\'s latest board moves that timeline too, so it needs no name of its own.',
-    'Once no board must move, the brain may still name an optional board (one ahead of the present) or end the turn. With no board left to play, the turn ends on its own.',
-    'Every step is final: the hand can\'t take a move back, and the brain can\'t change a name.',
-    'You can only name a piece, and the hand can only play a move, that still leaves a legal turn to finish. If your king is in check, the names on offer are the ones that can answer it.',
-    'The clock is the team\'s: it runs while the brain thinks and while the hand thinks.',
-    'Kairos can take any empty seat, at levels 1 to 8, as long as each team has at least one person. Its moves are worked out on its teammate\'s computer.',
-    'Checkmate, stalemate (with the exiled-kings rule) and time are as in standard 5D chess.',
+    ['Teams', 'Standard 5D chess for two teams. Each team has a brain and a hand.'],
+    ['A turn', 'The brain names a board and a kind of piece, like "knight on (0T5)". The hand moves any piece of that kind from that board, anywhere it likes: on the board, to another timeline or back in time. Repeat until no board must move.'],
+    ['Travels', 'A move that lands on another timeline\'s latest board also counts as that timeline\'s move.'],
+    ['Ending a turn', 'When no board must move, the brain can name an optional board or end the turn.'],
+    ['No takebacks', 'Every name and move is final. Only choices that still allow a legal turn are offered, so in check you only see ways out.'],
+    ['Clock', 'Each team shares one clock, running while either partner thinks.'],
+    ['Kairos', 'Kairos can fill any empty seat at levels 1 to 8, as long as each team has at least one person.'],
+    ['Winning', 'Checkmate, stalemate and time work as in standard 5D chess.'],
   ],
 };

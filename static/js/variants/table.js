@@ -36,7 +36,7 @@ export function showRules(v, { then = null, action = 'Got it' } = {}) {
         el('h2', { text: m.name }),
         el('div', { class: 'vr-tags' }, (v.tags || []).filter((t) => t !== 'Online').map((t) => el('span', { class: 'vr-tag', text: t })))),
       el('p', { class: 'vr-tagline', text: m.tagline }),
-      el('ol', { class: 'vr-rules-list' }, m.rules.map((r) => el('li', { text: r }))),
+      el('dl', { class: 'vr-rules-list' }, m.rules.flatMap(([t, x]) => [el('dt', { text: t }), el('dd', { text: x })])),
       v.ruleset.seats.length === 2 ? el('p', { class: 'muted vr-rules-note', text: 'Plays from any of the usual start positions (Turn Zero, Two Timelines, the small boards...): pick one when you start a game.' }) : null,
       el('div', { class: 'modal-actions' }, el('button', { class: 'btn primary', value: 'ok', type: 'submit', text: action }))));
   document.body.append(dlg);

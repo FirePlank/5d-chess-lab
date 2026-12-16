@@ -113,14 +113,13 @@ export const meta = {
   format: 'bughouse',
   room: ROOM,
   tagline: 'Two Crazyhouse 5D games side by side: your captures go to your partner.',
+  // The rules card: [title, text] (the variants page shows the first three).
   rules: [
-    'Four players in two teams. Each team plays two boards at once, one partner as White and the other as Black: team A is White on board 1 and Black on board 2.',
-    'Each board is a game of Crazyhouse 5D (standard 5D chess with check, plus drops), with its own clocks. The boards don\'t wait for each other.',
-    'A piece you capture goes to your partner\'s hand and turns to their colour. Your own hand holds what your partner sends you.',
-    'Instead of moving on one of your boards (one you must or may move on), you may drop a piece from your hand on an empty square of that board. The drop is that board\'s move.',
-    'Pawns cannot be dropped on the first or last rank. A captured promoted piece is sent as a pawn. Drops go on your latest boards only, never into the past.',
-    'Only captures on active timelines send a piece: a capture on an inactive timeline sends nothing. A capture that makes a new timeline counts if that timeline is active.',
-    'Each capture that counts sends exactly one piece. A new timeline copies its board, but copying is not capturing. The same piece copied onto two timelines is two pieces.',
-    'The match ends when either board ends. A checkmate, a resignation or a lost flag on one board decides it for both: that board\'s winner and their partner win.',
+    ['Teams', 'Four players, two teams of two. Partners play opposite colours on different boards: team A is White on board 1 and Black on board 2.'],
+    ['Two games at once', 'Each board is a game of Crazyhouse 5D with its own clocks. The boards don\'t wait for each other.'],
+    ['Passing pieces', 'Every piece you capture goes to your partner\'s hand in their colour. You drop the pieces your partner sends you.'],
+    ['Drops', 'Instead of moving on one of your boards, drop a piece from your hand on an empty square of that board. Only on your latest boards, never into the past. No pawns on the first or last rank.'],
+    ['What counts', 'Each capture on an active timeline sends one piece; a promoted piece goes as a pawn. Copying a board to a new timeline isn\'t a capture, so it sends nothing.'],
+    ['Winning', 'The match ends as soon as either board does. Checkmate, resignation or time on one board wins for that player and their partner.'],
   ],
 };
