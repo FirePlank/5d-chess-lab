@@ -1513,7 +1513,23 @@ export class Table {
   fog(st, playing, viewing) {
     const who = playing ? this.seat : (viewing ? null : this.seat);
     if (who == null || this.curtain) return () => false;
-    return this.rs.hooks.visibility(st, who);
+    if (!playing || !this.draft.length) return this.rs.hooks.visibility(st, who);
+    // A turn being built: the fog stays as it was at the turn's start (the committed position),
+    // so a move tried and not yet submitted reveals nothing. The boards the draft made show what
+    // the board they come from showed (the one before on their timeline, or the board a new
+    // timeline branched from), plus the seat's own pieces on them.
+    const base = this.committed, see = this.rs.hooks.visibility(base, who);
+    return (l, v, x, y) => {
+      const pc = R.pieceAt(st, l, v, x, y);
+      if (pc && pc.s === who) return true;
+      while (!R.boardAt(base, l, v)) {
+        const line = st.lines.get(l);
+        if (!line) return false;
+        if (v - 1 >= line.start && line.boards[v - 1 - line.start]) v -= 1;
+        else if (line.parent != null) { v = line.branchV; l = line.parent; } else return false;
+      }
+      return see(l, v, x, y);
+    };
   }
 
   renderMoves() {
