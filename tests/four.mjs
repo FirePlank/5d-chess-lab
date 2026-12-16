@@ -1,7 +1,11 @@
 // Four-player 5D chess (static/js/variants/four/ruleset.js) on the variant core.
 import assert from 'node:assert/strict';
 import * as R from '../static/js/variants/core/rules.js';
-import { four } from '../static/js/variants/four/ruleset.js';
+import { four as fourNow } from '../static/js/variants/four/ruleset.js';
+// Most of these tests are of the check rule, which games created before king capture keep.
+const four = R.rulesAt(fourNow, Date.parse('2026-12-16T12:00:00Z'));
+assert.equal(four.check, 'all');
+assert.equal(fourNow.check, 'none', 'new games: king capture');
 
 const { beginTurn, applyMove, submitStatus, submitTurn, findMove, movesFrom, toMove, presentV, playable, boardAt } = R;
 const initialState = (mode) => R.initialState(four, mode);
@@ -270,6 +274,33 @@ assert.ok(travels > 0 && branches > 0, `random games travel (${travels}) and bra
   assert.equal(st.alive[1], false, 'Blue is checkmated');
   assert.ok(st.events.some((e) => e.type === 'out' && e.seat === 1 && e.how === 'checkmate'));
   assert.ok(Date.now() - t0 < 5000, 'and quickly (the search took 3.3 s at 40000 nodes without proving it)');
+}
+
+// --- king capture (games created from rs.kingCaptureFrom): no check; a taken king puts its player out
+{
+  const ck = (pieces) => {
+    const st = R.initialState(fourNow, 'ffa');
+    const b = { sq: new Array(14 * 14).fill(null), mv: null, pass: false };
+    for (const [k, s] of Object.entries(pieces)) {
+      const [x, y] = sq(k.slice(1));
+      b.sq[sqIndex(x, y)] = { s, k: k[0].toLowerCase(), m: true, pr: false };
+    }
+    st.lines.set(0, { ...st.lines.get(0), boards: [b] });
+    return beginTurn(st);
+  };
+  const kings = { Ka7: 1, Kg14: 2, Kn8: 3 };
+  const c = ck({ Kh1: 0, Rh2: 0, Rh9: 1, ...kings });
+  const moved = play(c, 0, at(0, 0, 'h2'), at(0, 0, 'e2'));
+  assert.equal(submitStatus(moved, 0).ok, true, 'leaving the king to be taken is allowed');
+  assert.equal(R.passChecks(moved, 0).length, 0, 'and is no check');
+  let s = submitTurn(moved, 0);
+  assert.equal(toMove(s), 1);
+  s = play(s, 1, at(0, 1, 'h9'), at(0, 1, 'h1'));
+  s = submitTurn(s, 1);
+  assert.equal(s.alive[0], false, 'Red is out: its king was taken');
+  assert.equal(s.points[1], 20, 'Blue scores the king');
+  // Every opponent's attack is shown as a threat (there is no check to show it).
+  assert.ok(R.threats(moved, 0).some((t) => t.by === 1), "Blue's rook threatens Red's king");
 }
 
 console.log(`four: ok (random games: ${travels} travels, ${branches} branches, ${outs} eliminations, ${overs} finished)`);

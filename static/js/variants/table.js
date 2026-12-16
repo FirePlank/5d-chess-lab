@@ -1386,7 +1386,8 @@ export class Table {
           if (lines.length) overlay.badgeChecks.push({ from: c.from, to: c.to, lines });
         }
       }
-      if (this.rs.check !== 'none' && this.n > 2) {
+      // (King capture, as 4-player now: every opponent's attack on a king is a threat; there is no check.)
+      if (this.n > 2) {
         const th = R.threats(this.cur, this.seat);
         for (const t of th) {
           const lines = own(t).length ? own(t) : [t.to[0]];

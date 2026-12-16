@@ -1547,7 +1547,9 @@ export function rulesAt(rs, created) {
   if (created < Date.parse(FORK_CHECKS_FROM)) out = { ...out, forkChecksOne: true };
   // Games created before kings taken on inactive timelines counted at once: they waited (sleepLoss).
   if (created < Date.parse(ROYALS_COUNT_FROM)) out = { ...out, royalsSleep: true };
-  if (rs.check === 'all' && rs.checkAllFrom && created < Date.parse(rs.checkAllFrom)) out = { ...out, check: 'next' };
+  // 4 players: games created before king capture (rs.kingCaptureFrom) keep the check rule.
+  if (rs.kingCaptureFrom && created < Date.parse(rs.kingCaptureFrom)) out = { ...out, check: 'all' };
+  if (out.check === 'all' && rs.checkAllFrom && created < Date.parse(rs.checkAllFrom)) out = { ...out, check: 'next' };
   // Free-for-all games created before each seat counted its own timelines count them by side.
   if (rs.seatLines && rs.seatLinesFrom && created < Date.parse(rs.seatLinesFrom)) out = { ...out, seatLines: false };
   // Atomic games created before branching captures spared kings keep the old rule.

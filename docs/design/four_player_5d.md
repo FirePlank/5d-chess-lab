@@ -85,7 +85,21 @@ Two modes, as in 4-player chess:
 - **Teams:** Red and Yellow against Blue and Green (opposite seats). Partners' pieces cannot be
   captured and never attack you.
 
-### Check
+### King capture (from 2026-12-16 19:30 UTC)
+
+**There is no check.** A turn may leave a king where an opponent can take it; a king that is
+taken puts its player out (20 points to the taker in free-for-all), as a lost royal always did
+(`check: 'none'`, `kingCaptureFrom`). Every opponent's attack on your king is drawn as an orange
+threat arrow, as later opponents' attacks were under the next-player rule.
+
+Why: with three opponents attacking across timelines, check made the legal-turn search the
+costliest part of the rules. Proving a checkmate could take hundreds of thousands of nodes (game
+TMggU6: Blue was mated, yet 300000 nodes, 27 s, did not prove it), and the server's 2 s CPU limit
+then refused turns. With king capture a player is out only by losing a king, resigning, flagging
+or having no legal turn at all (stalemate, now rare), and the turn check is instant. Kairos plays
+it too (`Pos::king_capture`, sent as `kingCapture` in the engine state).
+
+### Check (games created before 2026-12-16 19:30 UTC)
 
 **Check, as chess.com's.** You may not submit a turn that leaves any of your royals capturable
 by any opponent (a teammate never counts) before you move again (`check: 'all'`): by the next
