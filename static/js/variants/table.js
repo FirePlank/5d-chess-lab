@@ -1442,7 +1442,7 @@ export class Table {
       // The last turn's squares show where this seat sees them (the board hides the rest).
       overlay.visible = this.fog(st, playing, viewing);
     }
-    if (this.analysis && this.viewAs != null) overlay.visible = this.rs.hooks.visibility(st, this.viewAs);
+    if (this.analysis && this.viewAs != null) overlay.visible = this.seen(st, playing, this.viewAs);
     overlay.blind = !!this.rec.blind && !this.over && !this.peeking;
     if (this.rs.hooks && this.rs.hooks.marks) overlay.marks = this.rs.hooks.marks(st);
     d.curtain.classList.toggle('hidden', !(this.curtain && playing));
@@ -1513,6 +1513,11 @@ export class Table {
   fog(st, playing, viewing) {
     const who = playing ? this.seat : (viewing ? null : this.seat);
     if (who == null || this.curtain) return () => false;
+    return this.seen(st, playing, who);
+  }
+
+  /** What seat `who` sees of `st`: during a turn being built, the fog of the turn's start. */
+  seen(st, playing, who) {
     if (!playing || !this.draft.length) return this.rs.hooks.visibility(st, who);
     // A turn being built: the fog stays as it was at the turn's start (the committed position),
     // so a move tried and not yet submitted reveals nothing. The boards the draft made show what
