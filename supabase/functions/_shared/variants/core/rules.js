@@ -1430,7 +1430,9 @@ export function beginTurn(st, opts = {}) {
       s1.rs.hooks.turnStart(s1, seat);
       if (s1.over) return s1;
     }
-    if (findLegalTurn(s1, seat, opts)) return s1; // a turn, or 'unknown': assume one exists
+    // opts.played: the seat whose recorded turn comes next (a replay): it had a legal turn, that
+    // one (playTurn checks it), so no search. Else a turn, or 'unknown': assume one exists.
+    if (opts.played === seat || findLegalTurn(s1, seat, opts)) return s1;
     const check = inCheck(s1, seat);
     if (check) {
       const by = s1.rs.mateByMover ? mateCredit(s1, seat, check) : check.by;
@@ -1649,12 +1651,21 @@ export function playTurn(st, t, opts = {}) {
 
 /** The positions of a record {turns}: [start, after turn 1, ...] (throws on an illegal turn). */
 export function replay(rs, rec, opts = {}) {
-  let st = beginTurn(initialState(rs, rec.mode), opts);
-  const out = [st];
-  for (const t of rec.turns) {
-    st = playTurn(st, t, opts);
+  let st;
+  const out = [];
+  // A seat whose recorded turn follows had a legal turn: beginTurn skips the search for it
+  // (only the last position's player is searched; a 4-player game's searches cost up to 0.5 s each).
+  // opts.next: the seat of a turn about to be played on the last position (the server, checking
+  // one): it is checked as it is played, so no search there either.
+  // A resignation, a flag or a claim also shows its seat still in the game then (one out cannot).
+  const shows = (t) => t.moves || t.event === 'resign' || t.event === 'flag' || t.event === 'claim';
+  const played = (i) => (rec.turns[i] ? (shows(rec.turns[i]) ? rec.turns[i].seat : undefined) : opts.next);
+  st = beginTurn(initialState(rs, rec.mode), { ...opts, played: played(0) });
+  out[0] = st;
+  rec.turns.forEach((t, i) => {
+    st = playTurn(st, t, { ...opts, played: played(i + 1) });
     out.push(st);
-  }
+  });
   return out;
 }
 
