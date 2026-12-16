@@ -82,7 +82,7 @@ per-move restrictions bind more often than in 2D, and turn-level musts (a captur
 are easier to keep. "Enforced as": **move**, a move is refused; **turn**, a turn can't be
 submitted; **loss**, the game ends.
 
-### 1 · Light (12): you will barely notice it
+### 1 · Light (11): you will barely notice it
 
 | # | Drawback | 5D only | Enforced as | Rule |
 |---|---|---|---|---|
@@ -96,8 +96,7 @@ submitted; **loss**, the game ends.
 | 8 | Rook Roots | ✓ | move | Your rooks can't travel. |
 | 9 | Bishops of the Present | ✓ | move | Your bishops can't travel. |
 | 10 | Here and Now | ✓ | move | You can only capture on active timelines. |
-| 11 | Truant |  | move | A piece you moved last turn can't move this turn: it has to rest for a turn. |
-| 12 | Cess |  | move | You can't move to the h-file. |
+| 11 | Cess |  | move | You can't move to the h-file. |
 
 ### 2 · Mild (42): a small handicap
 
@@ -146,7 +145,7 @@ submitted; **loss**, the game ends.
 | 41 | Barbarian Rage |  | move | If your last move captured, your next move must capture if its board can. |
 | 42 | Simp |  | loss | You lose if you have no queen on any of the latest boards. |
 
-### 3 · Medium (59): changes how you play
+### 3 · Medium (60): changes how you play
 
 | # | Drawback | 5D only | Enforced as | Rule |
 |---|---|---|---|---|
@@ -209,6 +208,7 @@ submitted; **loss**, the game ends.
 | 57 | Queen Disguise |  | move | Your queens are secretly another piece: once a queen moves along some number of axes (1 like a rook, 2 like a bishop, 3 or 4), all your queens move only that way. |
 | 58 | Protected Pawns |  | move | Your pawns can only move to squares defended by your other pieces (on the board they land on). |
 | 59 | Rising Water |  | move | Every 8 of your turns, the water rises one rank from your side: you can't move pieces on flooded ranks or move to them. |
+| 60 | Truant |  | move | A piece you moved last turn can't move this turn: it has to rest for a turn. |
 
 ### 4 · Heavy (30): a real handicap
 
