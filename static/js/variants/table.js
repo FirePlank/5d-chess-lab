@@ -1517,14 +1517,17 @@ export class Table {
     return this.seen(st, playing, who);
   }
 
-  /** What seat `who` sees of `st`: during a turn being built, the fog of the turn's start. */
-  seen(st, playing, who) {
-    if (!playing || !this.draft.length) return this.rs.hooks.visibility(st, who);
+  /**
+   * What seat `who` sees of `st`: during a turn being built, the fog of the turn's start.
+   * `atStart` (optional) is what the seat sees of the committed position (online: the server's view).
+   */
+  seen(st, playing, who, atStart = null) {
+    if (!playing || !this.draft.length) return atStart || this.rs.hooks.visibility(st, who);
     // A turn being built: the fog stays as it was at the turn's start (the committed position),
     // so a move tried and not yet submitted reveals nothing. The boards the draft made show what
     // the board they come from showed (the one before on their timeline, or the board a new
     // timeline branched from), plus the seat's own pieces on them.
-    const base = this.committed, see = this.rs.hooks.visibility(base, who);
+    const base = this.committed, see = atStart || this.rs.hooks.visibility(base, who);
     return (l, v, x, y) => {
       const pc = R.pieceAt(st, l, v, x, y);
       if (pc && pc.s === who) return true;
