@@ -1389,12 +1389,15 @@ export class Table {
       }
       // (King capture, as 4-player now: every opponent's attack on a king is a threat; there is no check.)
       if (this.n > 2) {
+        const kc = this.rs.check === 'none';
         const th = R.threats(this.cur, this.seat);
         for (const t of th) {
           const lines = own(t).length ? own(t) : [t.to[0]];
-          overlay.badgeChecks.push({ from: t.from, to: t.to, lines, color: 'rgba(240,150,30,.9)', arrow: 'rgba(240,150,30,.75)' });
+          // Under king capture an attack on your king is the check (red, as the standard board's);
+          // under the check rule the later players' attacks are threats, in orange.
+          overlay.badgeChecks.push(kc ? { from: t.from, to: t.to, lines, drawn: true } : { from: t.from, to: t.to, lines, color: 'rgba(240,150,30,.9)', arrow: 'rgba(240,150,30,.75)' });
         }
-        if (th.length && ss.ok) hint = `Ready. Threat: ${[...new Set(th.map((t) => names[t.by]))].join(', ')} attacks your king (${this.draft.length ? 'the orange arrow' : 'the ! shows it'})`;
+        if (th.length && ss.ok) hint = `Ready. ${kc ? 'Check' : 'Threat'}: ${[...new Set(th.map((t) => names[t.by]))].join(', ')} attacks your king (${this.draft.length ? `the ${kc ? 'red' : 'orange'} arrow` : 'the ! shows it'})`;
       }
       d.hint.textContent = hint;
       if (this.cur.pending.length) overlay.targets = R.placeOptions(this.cur);
