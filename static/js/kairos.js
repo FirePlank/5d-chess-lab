@@ -84,6 +84,51 @@ export function defaultEngineSettings() {
   return { threads: threadsSupported ? Math.max(1, Math.min(8, cores - 1)) : 1, hashMb: 64, depth: 15, lines: 1 };
 }
 
+/** How long a search thread worker may take to load before the engine gives up on the helpers. */
+const THREAD_START_MS = 15_000;
+
+/**
+ * Start `n` search thread workers on `memory`: {workers, ports, slots}, the ports (one per
+ * worker) and pool slots going to the engine worker, which starts threads on them. They start
+ * here, not inside the engine worker: iOS WebKit fails to load a worker started from a worker
+ * ("search thread worker failed to start"). Throws, after terminating the ones that did start,
+ * if any fails to load or doesn't answer in time: the engine then searches on one thread.
+ */
+async function startThreadWorkers(n, module, memory, clock) {
+  const slots = new SharedArrayBuffer(4 * n);
+  const workers = [], ports = [];
+  try {
+    await Promise.all(Array.from({ length: n }, (_, slot) => new Promise((resolve, reject) => {
+      const w = new Worker(new URL('./thread-worker.js', import.meta.url), { type: 'module' });
+      workers.push(w);
+      const channel = new MessageChannel();
+      ports.push(channel.port2);
+      const timer = setTimeout(() => reject(new Error(`search thread worker did not start in ${THREAD_START_MS / 1000} s`)), THREAD_START_MS);
+      w.onmessage = (e) => { clearTimeout(timer); e.data.type === 'ready' ? resolve() : reject(new Error(e.data.message)); };
+      w.onerror = (e) => {
+        e.preventDefault();
+        clearTimeout(timer);
+        reject(new Error(e.message || 'search thread worker failed to start'));
+      };
+      w.postMessage({ type: 'init', module, memory, clock, slots, slot, port: channel.port1 }, [channel.port1]);
+    })));
+  } catch (err) {
+    for (const w of workers) w.terminate();
+    throw err;
+  }
+  for (const w of workers) w.onmessage = w.onerror = null;
+  return { workers, ports, slots };
+}
+
+/** Helper-thread failures are reported once per browser session, not on every engine start. */
+function firstThreadFailure() {
+  try {
+    if (sessionStorage.getItem('kairos.threadsFailed')) return false;
+    sessionStorage.setItem('kairos.threadsFailed', '1');
+  } catch { /* storage off: report */ }
+  return true;
+}
+
 /** Rules and game tree (one game at a time). Calls throw on `ok: false`. */
 export class Rules {
   static async create() {
@@ -179,20 +224,31 @@ export class Engine {
       const core = await loadModule();
       this.worker = new Worker(new URL('./engine-worker.js', import.meta.url), { type: 'module' });
       this.clock = this.shared ? makeClock() : null;
+      // Helper threads: started here, on a memory made here, then handed to the engine worker.
+      const init = { type: 'init', module: core.module, clock: this.clock, hashMb: this.hashMb, memory: core.memory, options: this.options };
+      const transfer = [];
+      if (threadsSupported && this.threads > 1) {
+        const memory = newMemory(core.memory);
+        try {
+          const pool = await startThreadWorkers(this.threads - 1, core.module, memory, this.clock);
+          this.helpers = pool.workers;
+          Object.assign(init, { shared: memory, slots: pool.slots, ports: pool.ports });
+          transfer.push(...pool.ports);
+        } catch (err) {
+          // The engine works on one thread; reported (no toast) so the cause shows in the crash channel.
+          if (firstThreadFailure()) {
+            this.emit({ type: 'crash', message: (err && err.message) || String(err), stage: 'threads', position: null,
+              threads: this.threads, hashMb: this.hashMb, shared: this.shared, quiet: true });
+          }
+        }
+      }
       const threads = await new Promise((resolve, reject) => {
         this.worker.onmessage = (e) => {
           if (e.data.type === 'ready') resolve(e.data.threads);
           else if (e.data.type === 'error') reject(new Error(e.data.message));
-          // The helper threads failed to start; the engine runs on one thread. Reported (no
-          // toast: the engine works) so the cause shows in the crash channel.
-          else if (e.data.type === 'degraded') {
-            this.emit({ type: 'crash', message: e.data.message, stage: 'threads', position: null,
-              threads: e.data.threads, hashMb: this.hashMb, shared: this.shared, quiet: true });
-          }
         };
         this.worker.onerror = (e) => reject(new Error(e.message || 'engine worker failed to start'));
-        const threads = threadsSupported ? this.threads : 1;
-        this.worker.postMessage({ type: 'init', module: core.module, clock: this.clock, hashMb: this.hashMb, threads, memory: core.memory, options: this.options });
+        this.worker.postMessage(init, transfer);
       });
       this.threadsActive = threads;
       this.worker.onmessage = (e) => this.onMessage(e.data);
@@ -309,8 +365,9 @@ export class Engine {
   }
 
   restart() {
-    // Terminating the engine worker also ends its search-thread workers.
     if (this.worker) this.worker.terminate();
+    for (const w of this.helpers || []) w.terminate();
+    this.helpers = null;
     this.worker = null;
     this.ready = null;
     this.busy = false;
