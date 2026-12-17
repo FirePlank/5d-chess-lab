@@ -141,6 +141,7 @@ export function toPgn(v, rs, rec) {
   const head = [['Variant', v.meta.name], ['Rules', v.id], ['Board', rec.start ? rec.start.name : 'Standard'], ['Mode', '5D']];
   if (rec.start && rec.start.name === 'Custom') head.push(['Position', rec.start.text]);
   if (v.meta.modes) head.push(['VariantMode', rec.mode || v.meta.modes[0].id]);
+  if (rec.drawbacks) head.push(['Drawbacks', drawbacksText(rec.drawbacks)]);
   head.push(['UTCDate', `${d.getUTCFullYear()}.${pad(d.getUTCMonth() + 1)}.${pad(d.getUTCDate())}`], ['UTCTime', `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`]);
   const names = rec.names || [];
   rs.seats.forEach((s, i) => { if (names[i] && names[i] !== s.name) head.push([n === 2 ? (i ? 'Black' : 'White') : s.name.replace(/\s+/g, ''), names[i]]); });
@@ -182,6 +183,29 @@ export function toPgn(v, rs, rec) {
   // Rounds on lines of their own (as standard 5dpgn), variations kept with their turn.
   const body = out.join(' ').replace(/\( /g, '(').replace(/ \)/g, ')').replace(/ (?=\d+\. )/g, '\n').trim();
   return `${head.map(([k, val]) => `[${k} "${String(val).replace(/"/g, "'")}"]`).join('\n')}\n\n${body}${body ? ' ' : ''}${result}\n`;
+}
+
+/**
+ * Drawback 5D's drawbacks as text, for 5dpgn's [Drawbacks] and 5DUCI's `drawbacks`: each side's
+ * id with its parameters (id or id:key=value,key=value; - for none), sides joined by "/".
+ */
+export function drawbacksText(list) {
+  return list.map((d) => (!d ? '-' : d.id + (d.p && Object.keys(d.p).length ? ':' + Object.entries(d.p).map(([k, x]) => `${k}=${x}`).join(',') : ''))).join('/');
+}
+
+/** The drawbacks of drawbacksText's text: [{id, p} | null] per side. */
+export function readDrawbacks(text) {
+  return String(text).trim().split('/').map((w) => {
+    w = w.trim();
+    if (!w || w === '-') return null;
+    const [id, ps] = w.split(':');
+    const p = {};
+    for (const kv of (ps || '').split(',').filter(Boolean)) {
+      const [k, x] = kv.split('=');
+      p[k] = /^-?\d+(\.\d+)?$/.test(x) ? Number(x) : x;
+    }
+    return { id, p };
+  });
 }
 
 /** The headers of a 5dpgn text ({key: value}) and its move text. */
@@ -245,15 +269,16 @@ export function toUci(v, rec, rs) {
     st = R.playTurn(st, t);
   }
   const mode = v.meta.modes ? ` mode ${rec.mode || v.meta.modes[0].id}` : '';
+  const dbs = rec.drawbacks ? ` drawbacks ${drawbacksText(rec.drawbacks)}` : '';
   const position = !rec.start ? 'Standard' : rec.start.name === 'Custom' ? rec.start.text : rec.start.name;
-  return `variant ${v.id}${mode} date ${Math.round(rec.date || Date.now())} position ${position} moves ${words.join(' ')}`.trim();
+  return `variant ${v.id}${mode} date ${Math.round(rec.date || Date.now())}${dbs} position ${position} moves ${words.join(' ')}`.trim();
 }
 
-/** A 5DUCI line's parts: {variant, mode, date, position, moves} (null if it isn't one of these). */
+/** A 5DUCI line's parts: {variant, mode, date, drawbacks, position, moves} (null if it isn't one of these). */
 export function uciParts(text) {
-  const m = /^\s*(?:variant\s+([a-z0-9-]+)\s+)?(?:mode\s+(\w+)\s+)?(?:date\s+(\d+)\s+)?(?:position\s+(.*?))?\s*(?:\bmoves\b\s*(.*))?\s*$/s.exec(String(text));
-  if (!m || (!m[1] && !m[4])) return null;
-  return { variant: m[1] || null, mode: m[2] || null, date: m[3] ? Number(m[3]) : null, position: m[4] ? m[4].trim() : null, moves: m[5] || '' };
+  const m = /^\s*(?:variant\s+([a-z0-9-]+)\s+)?(?:mode\s+(\w+)\s+)?(?:date\s+(\d+)\s+)?(?:drawbacks\s+(\S+)\s+)?(?:position\s+(.*?))?\s*(?:\bmoves\b\s*(.*))?\s*$/s.exec(String(text));
+  if (!m || (!m[1] && !m[5])) return null;
+  return { variant: m[1] || null, mode: m[2] || null, date: m[3] ? Number(m[3]) : null, drawbacks: m[4] ? readDrawbacks(m[4]) : null, position: m[5] ? m[5].trim() : null, moves: m[6] || '' };
 }
 
 /** The turns of 5DUCI moves (each turn's steps, then "submit") played from `start`. */

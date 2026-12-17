@@ -1236,9 +1236,11 @@ export class Table {
   /** Load a game (5dpgn, 5DUCI, a JSON record; a standard 5D game plays by this variant's rules) on its variant's board. */
   async loadText(text) {
     const { v, rec } = await readRecord(text, this.v.id);
+    // This board stops first: stopping keeps its own record as the board to show, which would
+    // replace the one read.
+    this.stop();
     this.page.keepAnalysis(v.id, rec);
     if (v.id !== this.v.id) { location.hash = `#/analysis?rules=${encodeURIComponent(v.id)}`; return; }
-    this.stop();
     history.replaceState(null, '', `#/analysis?rules=${encodeURIComponent(v.id)}`);
     this.page.hostAnalysis(v.id, this.host);
   }
@@ -1277,8 +1279,7 @@ export class Table {
       const book = this.rs.hooks && this.rs.hooks.spellbook ? this.rs.hooks.spellbook(viewing ? st : this.cur, i) : null;
       if (book) {
         const mine = playing && i === this.seat && !this.cur.pending.length;
-        const orbs = el('div', { class: 'vr-mana', title: `Mana ${book.mana} of ${book.max}` },
-          ...Array.from({ length: book.max }, (_, k) => el('span', { class: 'vr-orb' + (k < book.mana ? ' full' : '') })),
+        const orbs = el('div', { class: 'vr-mana', style: `--m:${Math.round((book.mana / book.max) * 100)}%`, title: `Mana ${book.mana} of ${book.max}`, 'aria-label': `Mana ${book.mana} of ${book.max}` },
           el('span', { class: 'vr-mana-n', text: String(book.mana) }));
         const cards = book.spells.map((sp) => {
           const why = !mine ? '' : book.cast ? 'One spell a turn' : sp.wait ? `Ready in ${sp.wait} turn${sp.wait > 1 ? 's' : ''}` : book.mana < sp.cost ? `Needs ${sp.cost} mana` : '';
