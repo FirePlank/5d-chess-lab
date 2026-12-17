@@ -69,7 +69,7 @@ export const meta = {
     ['The board', 'The 4-player chess cross: a 14×14 board without its corners. Red, Blue, Yellow and Green take turns clockwise.'],
     ['Time', 'Boards cycle through the four colours, so one step back in time is a full round, and a piece only lands on boards of its own colour.'],
     ['Moving', 'As in 5D, move on every active timeline whose latest board is the present. Red and Yellow make new timelines upwards (L+), Blue and Green downwards (L−).'],
-    ['No check', 'You can leave your king attacked, and if an opponent takes it you\'re out. Orange arrows show every attack on your king.'],
+    ['No check', 'You can leave your king attacked, and if an opponent takes it you\'re out. Red arrows show every attack on your king.'],
     ['Out', 'A player whose king is taken, who has no legal turn, resigns or runs out of time is out. Their pieces turn grey: they block and can be captured but never move.'],
     ['Timelines', 'In free-for-all each player counts their own: your next timeline is active only while you\'ve made at most one more than whoever has made fewest. In teams each team counts together.'],
     ['Promotion', 'Pawns promote to a queen on the 8th rank in free-for-all (the middle, marked with a dot) and on the 11th in teams.'],
