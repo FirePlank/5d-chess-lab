@@ -147,8 +147,13 @@
 .vr-canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; cursor: grab; }
 .vr-canvas.dragging { cursor: grabbing; }
 .vr-canvas.pointing { cursor: pointer; }
-.vr-side { width: var(--side-w); flex: none; overflow-y: auto; background: var(--page); padding: var(--s2); display: flex; flex-direction: column; }
-.vr-live { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow: hidden; }
+.vr-side { width: var(--side-w); flex: none; overflow-y: auto; background: var(--page); padding: var(--s2); display: flex; flex-direction: column; gap: var(--s2); }
+/* The game panel is never cut: it is at least its players, clocks, result and buttons plus a few
+   moves (min-content, and only the move list may shrink). When
+   the column is short the move list gives way first, then the chat's log, then the column scrolls. */
+.vr-live { display: flex; flex-direction: column; flex: 1 1 auto; min-height: min-content; overflow: clip; }
+.vr-live > *, .vr-live > .vr-bars > * { flex-shrink: 0; }
+.vr-live > .vr-moves { flex: 1 1 0; min-height: 76px; }
 .vr-title { padding: var(--s2) var(--s3); font-size: 13px; color: var(--strong); border-bottom: 1px solid var(--border); }
 .vr-bars { display: flex; flex-direction: column; gap: 1px; }
 /* Two players, as the standard game's panel: the opponent's bar on top, yours under the moves. */
@@ -199,7 +204,8 @@
 .vr-actions .vr-draw.confirming { background: linear-gradient(180deg, #9c7a52, #7a5c38); }
 .vr-actions .vr-rematch.rematch-offered { color: #fff; background: var(--good); animation: attention-pulse 1.8s ease-in-out infinite; }
 .vr-actions.og-draw-offer .ctrl-text { flex: 1; }
-.vr-info { margin-top: var(--s2); flex: none; }
+.vr-info { flex: none; }
+.vr-side > .vr-chat { flex: 0 1 220px; min-height: 120px; max-height: 260px; }
 .vr-info .vr-help { margin-left: 4px; }
 .vr-challenge.hidden { display: none; }
 .vr-challenge .ticket-stub .vp { width: 100%; height: 220px; }
@@ -239,17 +245,19 @@
 .vr-hand-pc.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .vr-hand-pc:disabled { opacity: .85; }
 /* Spell 5D: mana orbs and the spellbook under each player's bar. */
-.vr-spells { padding: 4px var(--s3) 8px 30px; display: grid; gap: 6px; }
-.vr-mana { display: flex; align-items: center; gap: 4px; }
-.vr-orb { width: 11px; height: 11px; border-radius: 50%; border: 1px solid color-mix(in srgb, #7c8cff 55%, var(--border)); background: var(--inset); }
-.vr-orb.full { background: radial-gradient(circle at 35% 30%, #e6e9ff 0, #8f9bff 35%, #4b55d8 100%); border-color: #5a63e0; box-shadow: 0 0 6px rgba(110, 125, 255, .55); }
-.vr-mana-n { margin-left: 4px; font-size: 12px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
-.vr-spellrow { display: flex; gap: 6px; flex-wrap: wrap; }
-.vr-spell { position: relative; width: 40px; height: 40px; border-radius: 9px; border: 1px solid var(--border); padding: 0; display: grid; place-items: center;
+/* One row: the mana ring (how full it is, the count inside), then the spells. */
+.vr-spells { padding: 2px var(--s3) 8px; display: flex; align-items: center; gap: 8px; }
+.vr-mana { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  background: conic-gradient(#7c8cff var(--m), color-mix(in srgb, #7c8cff 18%, var(--inset)) 0); }
+.vr-mana-n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--panel);
+  font-size: 13px; font-weight: 700; color: var(--strong); font-variant-numeric: tabular-nums; }
+.vr-spellrow { display: flex; gap: 5px; flex-wrap: wrap; min-width: 0; }
+.vr-spell { position: relative; width: 36px; height: 36px; border-radius: 8px; border: 1px solid var(--border); padding: 0; display: grid; place-items: center;
   background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--sp) 14%, var(--inset)), var(--inset)); cursor: default; transition: transform .12s, box-shadow .12s, border-color .12s; }
-.vr-spell .vr-spell-ic { width: 24px; height: 24px; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--sp) 60%, transparent)); }
-.vr-spell-cost { position: absolute; left: -4px; top: -5px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; font-size: 10px; font-weight: 700; line-height: 15px;
-  color: #fff; background: #4b55d8; box-shadow: 0 0 0 1.5px var(--panel); }
+.vr-spell .vr-spell-ic { width: 22px; height: 22px; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--sp) 60%, transparent)); }
+/* The cost inside the button's corner: nothing sticks out to be cut. */
+.vr-spell-cost { position: absolute; right: 2px; bottom: 2px; min-width: 13px; height: 13px; padding: 0 2px; border-radius: 7px; font-size: 9.5px; font-weight: 700; line-height: 13px;
+  color: #fff; background: #4b55d8; }
 .vr-spell-cd { position: absolute; inset: 0; border-radius: 8px; display: grid; place-items: center; font-size: 15px; font-weight: 700; color: #fff; background: rgba(10, 10, 16, .55); }
 .vr-spell:disabled .vr-spell-ic { opacity: .45; filter: grayscale(.6); }
 .vr-spells.mine .vr-spell.ready { cursor: pointer; border-color: color-mix(in srgb, var(--sp) 55%, var(--border)); }

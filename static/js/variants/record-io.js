@@ -3,7 +3,7 @@
 // 5dpgn, 5DUCI or JSON). No board code: the home page reads a game's ruleset from here.
 import * as R from './core/rules.js';
 import { loadVariant } from './registry.js';
-import { pgnParts, readPgnMoves, uciParts, readUciMoves, textVariant } from './notation.js';
+import { pgnParts, readPgnMoves, uciParts, readUciMoves, textVariant, readDrawbacks } from './notation.js';
 import { withPosition } from './core/positions.js';
 
 /** The site's start positions (from the Kairos rules), loaded once: [{name, position}]. */
@@ -58,6 +58,22 @@ export async function readRecord(text, fallback = null) {
   const v = id && await loadVariant(id);
   if (!v) throw new Error(id ? `Unknown variant "${id}"` : 'Paste a 5dpgn or 5DUCI of a rule variant game, as Export gives it');
   if (v.meta.format) throw new Error(`${v.meta.name} has no analysis board`);
+  // A text without a date plays by today's rules; if its moves break them (a game from before a
+  // rule changed: a checkmate under the check rule is no end under king capture), by the rules
+  // of each earlier date the variant's rules changed on, latest first. Sets rec.date to the one.
+  const undated = (rec, noDate, read) => {
+    try { return read(); } catch (e) {
+      if (!noDate) throw e;
+      const dates = Object.entries(v.ruleset).filter(([k, x]) => /From$/.test(k) && typeof x === 'string' && Number.isFinite(Date.parse(x)))
+        .map(([, x]) => Date.parse(x) - 1).sort((a, b) => b - a);
+      for (const d of dates) {
+        rec.date = d;
+        try { return read(); } catch { /* earlier still */ }
+      }
+      rec.date = Date.now();
+      throw e;
+    }
+  };
   const fresh = (start, mode, date) => ({ ...analysisRecord(v, { start, mode }), date: date || Date.now(), fromGame: true });
   const startOf = (rec) => R.replay(rulesetOf(v, rec), { ...rec, turns: [] })[0];
   if (t.startsWith('{')) {
@@ -72,14 +88,16 @@ export async function readRecord(text, fallback = null) {
   const u = !Object.keys(head).length ? uciParts(t) : null;
   if (u) {
     const rec = fresh(await startNamed(v, u.position), u.mode, u.date);
-    rec.turns = readUciMoves(startOf(rec), u.moves);
+    if (u.drawbacks) rec.drawbacks = u.drawbacks;
+    rec.turns = undated(rec, !u.date, () => readUciMoves(startOf(rec), u.moves));
     return { v, rec };
   }
   const when = head.UTCDate ? Date.parse(`${head.UTCDate.replace(/\./g, '-')}T${head.UTCTime || '00:00:00'}Z`) : null;
   const rec = fresh(await startNamed(v, head.Position || head.Board), head.VariantMode, Number.isFinite(when) ? when : null);
   const seats = v.ruleset.seats;
   rec.names = seats.map((s, i) => head[seats.length === 2 ? (i ? 'Black' : 'White') : s.name.replace(/\s+/g, '')] || s.name);
-  const { tree, at } = readPgnMoves(startOf(rec), body);
+  if (head.Drawbacks) rec.drawbacks = readDrawbacks(head.Drawbacks);
+  const { tree, at } = undated(rec, !Number.isFinite(when), () => readPgnMoves(startOf(rec), body));
   if (tree.length < 2 && /\S/.test(body.replace(/(1-0|0-1|1\/2-1\/2|\*)/g, ''))) throw new Error('No turns could be read');
   const path = [];
   for (let c = at; c; c = tree[c][0]) path.unshift(tree[c][1]);
