@@ -9,9 +9,12 @@ import { onBoard } from './core/rules.js';
 /** The variants Kairos plays. */
 export const ENGINE_VARIANTS = new Set(['atomic', 'duck', 'hex', 'four']);
 
-/** Whether Kairos plays variant `id` (with this ruleset: two seats, or 4-player 5D's four). */
+/**
+ * Whether Kairos plays variant `id` (with this ruleset: two seats, or 4-player 5D's four). Kairos
+ * plays 4-player by king capture only: not the check rule of games created before it.
+ */
 export function enginePlays(id, rs) {
-  return ENGINE_VARIANTS.has(id) && (!rs || rs.seats.length === (id === 'four' ? 4 : 2));
+  return ENGINE_VARIANTS.has(id) && (!rs || (rs.seats.length === (id === 'four' ? 4 : 2) && (id !== 'four' || rs.check === 'none')));
 }
 
 /** 4-player 5D's board as Kairos reads it: per square '.' or kind letter + seat digit, '*' if
@@ -31,8 +34,6 @@ function fourState(st) {
     .map((line) => ({ l: line.l, start: line.start, creator: line.creator, boards: line.boards.map(fourTokens) }));
   return {
     mode: st.teams ? 'teams' : 'ffa',
-    // King capture (games from rs.kingCaptureFrom): no check, kings may be taken.
-    kingCapture: st.rs.check === 'none',
     lines,
     alive: st.alive.slice(),
     points: st.points.slice(),
