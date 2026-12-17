@@ -46,7 +46,9 @@ export function timeControl(b: Json) {
 
 /** The start position (a built-in variant's name or a 5DUCI position), checked, with its record headers. */
 async function start(variant: unknown) {
-  if (typeof variant !== 'string' || !variant.trim() || variant.length > 2500) throw new UserError('Choose a variant.');
+  if (typeof variant !== 'string' || !variant.trim()) throw new UserError('Choose a start position.');
+  // A custom start (5DUCI) grows with its boards: a long game's position is tens of KB.
+  if (variant.length > 200_000) throw new UserError('That position is too large to play from.');
   const k = await rules();
   let s;
   try {

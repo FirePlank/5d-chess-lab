@@ -272,6 +272,12 @@ export class GameSetup {
     btn.disabled = true;
     const color = this.o.side === 'w' ? 1 : this.o.side === 'b' ? 2 : null;
     const body = { variant: this.variant(), color, ...this.timeControl() };
+    if (!body.variant) {
+      $('#setup-error').textContent = 'The custom position is no longer here: choose a start position.';
+      $('#setup-error').classList.remove('hidden');
+      btn.disabled = false;
+      return;
+    }
     const rv = this.ruleVariant();
     if (this.opening && !rv) { toast('The variants are still loading: try again in a moment'); return; }
     try {
