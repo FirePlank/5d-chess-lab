@@ -1848,6 +1848,14 @@ html[data-board="classic"] .board-area {
 }
 /* The view tools: round buttons down the board's edge. */
 html[data-board="classic"] .board-tools { background: none; box-shadow: none; overflow: visible; gap: 8px; right: 12px; top: 12px; }
+/* The bar has no background here: taps between the round buttons reach the board. */
+html[data-board="classic"] .board-tools { pointer-events: none; }
+html[data-board="classic"] .board-tools > * { pointer-events: auto; }
+/* On a phone the tools sit along the bottom, as in the other styles. Classic's `top` on top of
+   that layout's `bottom` stretched the bar over the whole board, and it took every tap. */
+@media (max-width: 800px) and (orientation: portrait), (max-width: 560px) {
+  html[data-board="classic"] .board-tools { top: auto; bottom: var(--s2); right: var(--s2); }
+}
 html[data-board="classic"] .tool {
   width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--classic-rim); background: var(--classic-fill);
   color: var(--classic-text); box-shadow: 3px 3px 0 var(--classic-hard);
