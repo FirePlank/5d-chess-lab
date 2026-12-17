@@ -190,8 +190,9 @@ export class VariantBoard extends MultiverseView {
     if (!st) return;
     const n = st.rs.seats.length;
     // While a turn is being built every check it leaves is drawn (as the standard board), with the
-    // 4-player board's threats (coloured); else they wait behind the "!" badges.
-    const badge = o.draft && o.draft.length ? (o.badgeChecks || []).filter((c) => c.color) : (o.badgeChecks || []);
+    // 4-player board's threats (coloured) and king-capture checks (drawn); else they wait behind
+    // the "!" badges.
+    const badge = o.draft && o.draft.length ? (o.badgeChecks || []).filter((c) => c.color || c.drawn) : (o.badgeChecks || []);
     this.setView(viewOf(st, { ...o, checks: [...(o.checks || []), ...badge], animate: !first }), { follow: !first });
     if (first) { this.fitted = false; this.resize(); }
     const vis = o.visible ? { mode: 'fog', sees: (l, v, x, y) => o.visible(l, v - n, x, y) } : o.blind ? { mode: 'blindfold', own: true } : { mode: 'normal' };
