@@ -9,7 +9,7 @@ import { prefs } from './prefs.js';
 import { hexCentre, hexAt, hexPath, hexShade, hexOutline } from './board-hex.js';
 import { drawSpellUnder, drawSpellOver, drawAim, aimTarget, spellsAnimate, FX_MS } from './board-spells.js';
 import { drawPerspective, toScreenPersp, toWorldPersp, arcArrow, boardMatrixAt, panDelta, faded, lying, VIEWS, FLAT, blendViews } from './board-persp.js';
-import { CLASSIC, setClassicDark, classicArrow, classicGap, checkBoards, drawClassicBackground, drawClassicBoard, drawCoords, drawClassicLabels, sq, muteColor } from './board-classic.js';
+import { CLASSIC, setClassicDark, classicGap, checkBoards, drawClassicBackground, drawClassicBoard, drawCoords, drawClassicLabels, sq, muteColor } from './board-classic.js';
 
 const PIECE_FILES = {
   k: 'king', q: 'queen', b: 'bishop', n: 'knight', r: 'rook', p: 'pawn',
@@ -1798,10 +1798,6 @@ export class MultiverseView {
   drawArrows(s) {
     const { colors: C, view: v, overlay: o } = this;
     const width = Math.max(0.09, Math.min(0.16, 2.6 / s));
-    if (this.classic && !this.perspOn) {
-      this.drawClassicArrows(s, width);
-      return;
-    }
     const shown = (m, c = m.c) => this.seesMove(m.from, m.to, c);
     // The 3D views: travels as the 5D Chess app's broad white arrows (they read across boards);
     // a move on one board as in the flat view.
@@ -1834,44 +1830,6 @@ export class MultiverseView {
       const [x0, y0] = this.squareCenter(m.from.l, m.from.v, m.from.x, m.from.y);
       const [x1, y1] = this.squareCenter(m.to.l, m.to.v, m.to.x, m.to.y);
       this.arrowAt(x0, y0, x1, y1, m.from.l === m.to.l && m.from.v === m.to.v, color, width * 1.15);
-    }
-  }
-
-  /**
-   * Classic arrows, as the app's: travels in lavender edged in the mover's colour (moves on one
-   * board show by their squares alone), checks in red; engine lines and the user's own arrows
-   * keep their colours, in the app's shape.
-   */
-  drawClassicArrows(s, width) {
-    const { colors: C, view: v, overlay: o } = this;
-    const K = CLASSIC;
-    const edge = (c) => (c ? K.borderB : K.borderW);
-    // Far out, arrows widen so that they stay visible.
-    const grow = Math.max(1, (width / 0.3125) * 0.9);
-    const travel = (m) => m.from[0] !== m.to[0] || m.from[1] !== m.to[1];
-    const draw = (from, to, c, fill, stroke) => {
-      if (!this.seesMove(from, to, c)) return;
-      const [x0, y0] = this.squareCenter(from[0], this.n * from[1] + c, from[2], from[3]);
-      const [x1, y1] = this.squareCenter(to[0], this.n * to[1] + c, to[2], to[3]);
-      classicArrow(this, x0, y0, x1, y1, from[0] === to[0] && from[1] === to[1], fill, stroke, c, grow);
-    };
-    for (const m of v.last || []) if (travel(m)) draw(m.from, m.to, m.c, K.arrow5d, edge(m.c));
-    for (const m of v.draft || []) if (travel(m)) draw(m.from, m.to, v.player, K.arrow5d, edge(v.player));
-    for (const m of [...(o.pv || [])].reverse()) {
-      this.ctx.globalAlpha = m.alpha ?? 1;
-      draw(m.from, m.to, m.c, C.arPv, null);
-    }
-    this.ctx.globalAlpha = 1;
-    for (const m of o.best || []) draw(m.from, m.to, m.c, BEST_ARROW, null);
-    for (const ch of this.shownChecks()) draw(ch.from, ch.to, ch.c, K.arrowCheck, edge(ch.c));
-    const marks = [...this.marks.arrows.values()];
-    if (this.markDrag && this.markDrag.to) marks.push(this.markDrag);
-    const tm = this.teamMarks;
-    for (const [m, color] of [...marks.map((m) => [m, this.markArrow]), ...((tm && tm.arrows) || []).map((m) => [m, hexAlpha(tm.color, 0.75)])]) {
-      if (!m || !m.from || !m.to || !this.boards.has(`${m.from.l},${m.from.v}`) || !this.boards.has(`${m.to.l},${m.to.v}`)) continue;
-      const [x0, y0] = this.squareCenter(m.from.l, m.from.v, m.from.x, m.from.y);
-      const [x1, y1] = this.squareCenter(m.to.l, m.to.v, m.to.x, m.to.y);
-      classicArrow(this, x0, y0, x1, y1, m.from.l === m.to.l && m.from.v === m.to.v, color, null, m.from.v % this.n, grow);
     }
   }
 

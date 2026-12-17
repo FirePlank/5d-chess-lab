@@ -66,8 +66,6 @@ const LIGHT = {
   move2dDark: rgb(220, 206, 96),
   move5dLight: rgb(158, 153, 226),
   move5dDark: rgb(140, 136, 219),
-  arrow5d: rgb(150, 144, 223),
-  arrowCheck: rgb(212, 107, 84),
   // Turn tiles behind the boards; an ended game turns them blue-grey (mate) or brown (draw).
   tileW: rgb(200, 200, 195),
   tileB: rgb(191, 191, 187),
@@ -552,78 +550,6 @@ export function drawCoords(mv, b, alpha, s, off, mode, lightColor, darkColor, fo
     const [x, y] = mv.square(col, r);
     ctx.fillStyle = sq(x, y, dark, light);
     ctx.fillText(across ? file(x) : rank(y), x0 + col + 0.97, y0 + r + 0.03);
-  }
-  ctx.restore();
-}
-
-/**
- * An arrow as the app's: a band that fades in at its tail and ends in a pointed head, filled
- * `fill` and edged `stroke`. Arrows between boards curve, to the mover's side; on one board
- * they are straight. `scale` widens it (for arrows drawn far out).
- */
-export function classicArrow(mv, x0, y0, x1, y1, sameBoard, fill, stroke, mover = 0, scale = 1) {
-  const { ctx } = mv;
-  const U = u(mv) * scale;
-  const dx = x1 - x0, dy = y1 - y0;
-  const len = Math.hypot(dx, dy);
-  if (len < 0.01) return;
-  let c1 = [x0, y0], c2 = [x1, y1];
-  if (!sameBoard) {
-    const horiz = Math.abs(dx) >= Math.abs(dy);
-    const sgn = mover === 1 ? -1 : 1;
-    const bend = (horiz ? [0, dx >= 0 ? -1 : 1] : [dy >= 0 ? 1 : -1, 0]).map((q) => q * 30 * u(mv) * sgn);
-    c1 = [x0 + dx * 0.35 + bend[0], y0 + dy * 0.35 + bend[1]];
-    c2 = [x0 + dx * 0.65 + bend[0], y0 + dy * 0.65 + bend[1]];
-  }
-  const head = 8 * U, headW = 6 * U, half = 2.5 * U;
-  // The direction at the tip, and the head's base.
-  let tx = x1 - c2[0], ty = y1 - c2[1];
-  if (Math.hypot(tx, ty) < 1e-6) { tx = dx; ty = dy; }
-  const tn = Math.hypot(tx, ty);
-  tx /= tn; ty /= tn;
-  const hb = [x1 - tx * head, y1 - ty * head];
-  const nx = -ty, ny = tx;
-  const left = [], right = [];
-  const N = sameBoard ? 1 : 32;
-  for (let i = 0; i <= N; i++) {
-    const t = i / N, m = 1 - t;
-    // The shaft follows the curve from the tail to the head's base.
-    const px = m * m * m * x0 + 3 * m * m * t * c1[0] + 3 * m * t * t * c2[0] + t * t * t * hb[0];
-    const py = m * m * m * y0 + 3 * m * m * t * c1[1] + 3 * m * t * t * c2[1] + t * t * t * hb[1];
-    let gx = 3 * m * m * (c1[0] - x0) + 6 * m * t * (c2[0] - c1[0]) + 3 * t * t * (hb[0] - c2[0]);
-    let gy = 3 * m * m * (c1[1] - y0) + 6 * m * t * (c2[1] - c1[1]) + 3 * t * t * (hb[1] - c2[1]);
-    const gl = Math.hypot(gx, gy) || 1;
-    gx /= gl; gy /= gl;
-    left.push([px - gy * half, py + gx * half]);
-    right.push([px + gy * half, py - gx * half]);
-  }
-  ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(left[0][0], left[0][1]);
-  for (const p of left.slice(1)) ctx.lineTo(p[0], p[1]);
-  ctx.lineTo(hb[0] + nx * headW, hb[1] + ny * headW);
-  ctx.lineTo(x1, y1);
-  ctx.lineTo(hb[0] - nx * headW, hb[1] - ny * headW);
-  for (const p of right.reverse()) ctx.lineTo(p[0], p[1]);
-  ctx.closePath();
-  // The tail fades in over a quarter of a square.
-  let ux = c1[0] - x0, uy = c1[1] - y0;
-  const ul = Math.hypot(ux, uy);
-  if (ul < 1e-6) { ux = dx / len; uy = dy / len; } else { ux /= ul; uy /= ul; }
-  const fadeIn = (color) => {
-    if (!color.startsWith('rgb(')) return color;
-    const g = ctx.createLinearGradient(x0, y0, x0 + ux * 4 * U, y0 + uy * 4 * U);
-    g.addColorStop(0, color.replace('rgb(', 'rgba(').replace(')', ', 0)'));
-    g.addColorStop(1, color);
-    return g;
-  };
-  ctx.fillStyle = fadeIn(fill);
-  ctx.fill();
-  if (stroke) {
-    ctx.strokeStyle = fadeIn(stroke);
-    ctx.lineWidth = U;
-    ctx.lineJoin = 'round';
-    ctx.stroke();
   }
   ctx.restore();
 }
