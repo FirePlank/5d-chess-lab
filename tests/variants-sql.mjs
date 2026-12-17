@@ -340,7 +340,16 @@ rooms = await call('variant_rooms', {});
 assert.ok(!rooms.some((x) => x.id === b1 || x.id === b2), 'the boards are not in the lobby');
 assert.equal((await apply(0, bh, 0, { seat: 0, moves: mv }, 1)).error, 'not started', 'the room takes no turns');
 // Turns keep what they sent and received.
+assert.equal(g1.ticking, false); assert.equal(g2.ticking, false);
 assert.ok((await apply(0, b1, 0, { seat: 0, moves: mv, sync: 0, give: 'n' }, 1)).ok);
+// The first turn on either board starts both boards' clocks (the waiting board's White is on the clock).
+g1 = await game(b1); g2 = await game(b2);
+assert.ok(g1.base_ms != null, "the room is timed");
+{
+  assert.equal(g1.ticking, true, 'the board played on runs its clock');
+  assert.equal(g2.ticking, true, 'and so does the other');
+  assert.equal(g2.to_move, 0);
+}
 assert.ok((await apply(2, b2, 0, { seat: 0, moves: mv, sync: 1, give: 'x' }, 1)).ok);
 let rec1 = await record(b1), rec2 = await record(b2);
 assert.equal(rec1[0].give, 'n'); assert.equal(rec1[0].sync, 0);
