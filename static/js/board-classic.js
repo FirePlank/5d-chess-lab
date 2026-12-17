@@ -502,32 +502,56 @@ export function drawClassicBoard(mv, b, alpha, s, tl, phantom, off) {
 }
 
 /**
- * File letters along each board's bottom and rank numbers down its right edge, in the other
- * square colour, once squares are large (as the app's). Drawn over highlights, under pieces.
+ * Board coordinates, in the other square colour, once squares are large (as lichess's):
+ * `mode` 'inside' puts file letters along each board's bottom and rank numbers down its right
+ * edge, 'all' names every square in its corner. On a turned board (4-player seats) the bottom
+ * names whichever coordinate runs along it; on a board with cut corners the edge is each
+ * column's lowest and each row's rightmost square. Drawn over highlights, under pieces.
  */
-export function drawClassicCoords(mv, b, alpha, s, off) {
-  if (mv.hex) return; // the square board's edges: a hexagonal board has no such rows
+export function drawCoords(mv, b, alpha, s, off, mode, lightColor, darkColor, font) {
+  if (mv.hex || mode === 'none') return; // a hexagonal board has no such rows
   const la = Math.max(0, Math.min(1, (s - 28.8) / 3.2));
   if (la <= 0) return;
   const { ctx, bw, bh } = mv;
   const x0 = mv.boardX(b.v), y0 = off == null ? mv.boardTop(b.l, b.v) : mv.boardY(b.l) + off;
+  const [light, dark] = squares(mv, lightColor, darkColor);
+  const file = (x) => String.fromCharCode(97 + x), rank = (y) => String(y + 1);
+  const across = mv.rot % 2 === 1; // the bottom runs along ranks
   ctx.save();
   ctx.globalAlpha = alpha * la * la * (3 - 2 * la);
-  ctx.font = `0.25px ${C.font}`;
-  const [light, dark] = squares(mv, C.light, C.dark);
+  if (mode === 'all') {
+    ctx.font = `0.2px ${font}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'bottom';
+    for (let r = 0; r < bh; r++) for (let col = 0; col < bw; col++) {
+      const [x, y] = mv.square(col, r);
+      if (!mv.onBoard(x, y)) continue;
+      ctx.fillStyle = sq(x, y, dark, light);
+      ctx.fillText(file(x) + rank(y), x0 + col + 0.04, y0 + r + 0.98);
+    }
+    ctx.restore();
+    return;
+  }
+  ctx.font = `0.25px ${font}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'bottom';
   for (let col = 0; col < bw; col++) {
-    const x = mv.flipped ? bw - 1 - col : col, y = mv.flipped ? bh - 1 : 0;
+    let r = bh - 1;
+    while (r >= 0 && !mv.onBoard(...mv.square(col, r))) r--;
+    if (r < 0) continue;
+    const [x, y] = mv.square(col, r);
     ctx.fillStyle = sq(x, y, dark, light);
-    ctx.fillText(String.fromCharCode(97 + x), x0 + col + 0.03, y0 + bh - 0.02);
+    ctx.fillText(across ? rank(y) : file(x), x0 + col + 0.03, y0 + r + 0.98);
   }
   ctx.textAlign = 'right';
   ctx.textBaseline = 'top';
   for (let r = 0; r < bh; r++) {
-    const x = mv.flipped ? 0 : bw - 1, y = mv.flipped ? r : bh - 1 - r;
+    let col = bw - 1;
+    while (col >= 0 && !mv.onBoard(...mv.square(col, r))) col--;
+    if (col < 0) continue;
+    const [x, y] = mv.square(col, r);
     ctx.fillStyle = sq(x, y, dark, light);
-    ctx.fillText(String(y + 1), x0 + bw - 0.03, y0 + r + 0.03);
+    ctx.fillText(across ? file(x) : rank(y), x0 + col + 0.97, y0 + r + 0.03);
   }
   ctx.restore();
 }

@@ -1,6 +1,6 @@
 // The analysis board / game viewer: a game tree with variations, step-through navigation,
 // book and engine actions, the recorded eval graph and live engine analysis.
-import { Rules, parseInfo, threadsSupported } from './kairos.js';
+import { Rules, parseInfo, threadsSupported, MAX_HASH_MB } from './kairos.js';
 import { VariantPicker } from './variant-picker.js';
 import { openMoveMenu, closeMoveMenu } from './move-menu.js';
 import { textVariant } from './variants/notation.js'; // no board code: the tests load analysis.js in node
@@ -1647,8 +1647,8 @@ export class Analysis {
     const cores = navigator.hardwareConcurrency || 2;
     threads.max = String(ext ? ext.info.maxThreads : threadsSupported ? Math.max(1, Math.min(16, cores)) : 1);
     threads.value = String(this.engine.threads);
-    // Memory: powers of two up to what the engine allows (512 MB in the browser).
-    const maxHash = ext ? ext.info.maxHash : 512;
+    // Memory: powers of two up to what the engine allows (in the browser 512 MB, less on phones).
+    const maxHash = ext ? ext.info.maxHash : MAX_HASH_MB;
     const sizes = [];
     for (let mb = 16; mb <= maxHash; mb *= 2) sizes.push(mb);
     hash.replaceChildren(...sizes.map((mb) => el('option', { value: String(mb), text: mb >= 1024 ? `${mb / 1024} GB` : `${mb} MB` })));

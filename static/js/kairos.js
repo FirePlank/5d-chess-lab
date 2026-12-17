@@ -76,12 +76,25 @@ function memoryMaximums(desc, cap) {
 export const threadsSupported = typeof SharedArrayBuffer !== 'undefined' && !!self.crossOriginIsolated;
 
 /**
+ * The most hash the engine takes in this browser, in MB (lichess's limits): 32 on an iPhone,
+ * 64 on an iPad (which says it is a Mac) or Android (budget phones crash at 128), else 512.
+ */
+export const MAX_HASH_MB = (() => {
+  const ua = navigator.userAgent.toLowerCase();
+  const iPad = ua.includes('ipad') || (ua.includes('macintosh') && navigator.maxTouchPoints > 1);
+  if (/iphone|ipod/.test(ua)) return 32;
+  if (iPad || ua.includes('android')) return 64;
+  return 512;
+})();
+
+/**
  * Default engine settings: all logical cores but one, at most 8 threads (past about that many,
- * most CPUs' extra threads share a core and slow the search down), 64 MB of hash, depth 15.
+ * most CPUs' extra threads share a core and slow the search down), 64 MB of hash (less where
+ * MAX_HASH_MB is), depth 15.
  */
 export function defaultEngineSettings() {
   const cores = navigator.hardwareConcurrency || 2;
-  return { threads: threadsSupported ? Math.max(1, Math.min(8, cores - 1)) : 1, hashMb: 64, depth: 15, lines: 1 };
+  return { threads: threadsSupported ? Math.max(1, Math.min(8, cores - 1)) : 1, hashMb: Math.min(64, MAX_HASH_MB), depth: 15, lines: 1 };
 }
 
 /** How long a search thread worker may take to load before the engine gives up on the helpers. */
@@ -191,7 +204,7 @@ export function parseInfo(line, blackToMove) {
 export class Engine {
   /** `options`: [name, value] engine options set once the engine starts (game review's `MateVerify`). */
   constructor({ hashMb = 64, threads = 1, options = [] } = {}) {
-    this.hashMb = hashMb;
+    this.hashMb = Math.min(hashMb, MAX_HASH_MB);
     this.threads = threads;
     this.options = options;
     this.threadsActive = 1;
@@ -212,6 +225,7 @@ export class Engine {
 
   /** New thread count and hash size; the worker restarts on the next search. */
   configure({ threads, hashMb }) {
+    hashMb = Math.min(hashMb, MAX_HASH_MB);
     if (threads === this.threads && hashMb === this.hashMb) return;
     this.threads = threads;
     this.hashMb = hashMb;

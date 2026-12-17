@@ -17,7 +17,12 @@ const DEFAULTS = {
   // views: board-persp.js). V or the board's view button cycles them. (null, not false: setPref
   // keeps a boolean default's values boolean.)
   perspective: null,
+  // Board coordinates, as lichess's "Board coordinates": 'inside' (file letters along each
+  // board's bottom, rank numbers down its right edge), 'all' (every square named) or 'none'.
+  coords: 'inside',
 };
+
+const CHOICES = { coords: ['none', 'inside', 'all'] };
 
 const RANGE = { dragThreshold: [0, 24] };
 
@@ -26,12 +31,14 @@ for (const [k, [lo, hi]] of Object.entries(RANGE)) {
   const v = Number(prefs[k]);
   prefs[k] = Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : DEFAULTS[k];
 }
+for (const [k, ok] of Object.entries(CHOICES)) if (!ok.includes(prefs[k])) prefs[k] = DEFAULTS[k];
 
 /** Change a preference, remember it, and tell the pages. */
 export function setPref(key, value) {
   const range = RANGE[key];
   prefs[key] = typeof DEFAULTS[key] === 'boolean' ? !!value
-    : range ? Math.min(range[1], Math.max(range[0], Number(value) || 0)) : value;
+    : range ? Math.min(range[1], Math.max(range[0], Number(value) || 0))
+    : CHOICES[key] && !CHOICES[key].includes(value) ? DEFAULTS[key] : value;
   store('prefs', prefs);
   window.dispatchEvent(new Event('prefs-change'));
 }

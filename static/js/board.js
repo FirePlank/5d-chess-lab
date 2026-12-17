@@ -9,7 +9,7 @@ import { prefs } from './prefs.js';
 import { hexCentre, hexAt, hexPath, hexShade, hexOutline } from './board-hex.js';
 import { drawSpellUnder, drawSpellOver, drawAim, aimTarget, spellsAnimate, FX_MS } from './board-spells.js';
 import { drawPerspective, toScreenPersp, toWorldPersp, arcArrow, boardMatrixAt, panDelta, faded, lying, VIEWS, FLAT, blendViews } from './board-persp.js';
-import { CLASSIC, setClassicDark, classicArrow, classicGap, checkBoards, drawClassicBackground, drawClassicBoard, drawClassicCoords, drawClassicLabels, sq, muteColor } from './board-classic.js';
+import { CLASSIC, setClassicDark, classicArrow, classicGap, checkBoards, drawClassicBackground, drawClassicBoard, drawCoords, drawClassicLabels, sq, muteColor } from './board-classic.js';
 
 const PIECE_FILES = {
   k: 'king', q: 'queen', b: 'bishop', n: 'knight', r: 'rook', p: 'pawn',
@@ -1104,7 +1104,9 @@ export class MultiverseView {
       else this.drawBoard(b, alpha, s, tl, phantom, off);
     }
     this.drawHighlights();
-    if (this.classic) for (const [b, alpha, , phantom, off] of visible) if (!phantom) drawClassicCoords(this, b, alpha, s, off);
+    // Coordinates (Settings): the Classic style's square colours, or the theme's.
+    const coordColors = this.classic ? [CLASSIC.light, CLASSIC.dark, CLASSIC.font] : [this.colors.light, this.colors.dark, this.colors.font];
+    for (const [b, alpha, , phantom, off] of visible) if (!phantom) drawCoords(this, b, alpha, s, off, prefs.coords, ...coordColors);
     if (this.overlay.lesson) this.drawLesson(s, false);
     for (const [b, alpha, , , off] of visible) this.drawPieces(b, alpha, s, off);
     for (const [b, alpha, , phantom, off] of visible) if (!phantom) this.drawBoardTop(b, alpha, off);
