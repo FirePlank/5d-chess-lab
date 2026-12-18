@@ -430,7 +430,7 @@ export const LESSONS = [
       },
       {
         type: 'choose', at: [RB_FIND], say: 'Your rook is on a3 of turn 3. Which of these is a rook move from there?',
-        options: ['Same square, two turns back: a3 of turn 1', 'One file right and one turn back: b3 of turn 2', 'One timeline down and two squares up'], answer: 0,
+        options: ['Same square, two turns back', 'One file right and one turn back', 'One timeline down and two squares up'], answer: 0,
         ok: 'The move you just made: one dimension, the turn. The other two change two dimensions at once: not rook moves.',
       },
     ],
@@ -510,7 +510,7 @@ export const LESSONS = [
       },
       {
         type: 'choose', at: [Q_THREE], say: 'Your queen is on c2 of turn 3. Which of these is **not** a queen move from there?',
-        options: ['The knight on d3 of turn 2: one file right, one rank up, one turn back', 'The same square, c2, two turns back', 'e2 of turn 2: two files right and one turn back'], answer: 2,
+        options: ['One file right, one rank up and one turn back', 'The same square, two turns back', 'Two files right and one turn back'], answer: 2,
         ok: 'Two files and one turn aren’t the same distance: that’s a knight move.',
       },
     ],
