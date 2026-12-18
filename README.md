@@ -4,7 +4,7 @@ Play, learn and analyse
 [5D Chess with Multiverse Time Travel](https://en.wikipedia.org/wiki/5D_Chess_with_Multiverse_Time_Travel)
 in your browser: **<https://fireplank.github.io/5d-chess-lab/>**
 
-![The analysis board](docs/screenshot.png)
+![5D Chess Lab](docs/social-card.png)
 
 5D Chess Lab is an unofficial fan project, not affiliated with Thunkspace. Its engine is
 [Kairos](https://github.com/FirePlank/5d-chess-engine), compiled to WebAssembly and run in your

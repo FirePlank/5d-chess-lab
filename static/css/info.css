@@ -1,0 +1,23 @@
+/* The crawlable landing pages (static/<page>/index.html, from scripts/gen-info-pages.mjs). */
+body.info { margin: 0; background: var(--page); color: var(--text); }
+.info-head { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; padding: 12px 24px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.info-logo { font-size: 19px; font-weight: 700; color: var(--strong); text-decoration: none; }
+.info-logo .logo-5d { font-weight: 900; letter-spacing: -.03em; }
+.info-head nav { display: flex; gap: 4px; flex-wrap: wrap; }
+.info-head nav a { padding: 6px 12px; border-radius: 4px; color: var(--text); text-decoration: none; }
+.info-head nav a:hover { background: var(--hover); color: var(--strong); }
+.info-head nav a[aria-current] { color: var(--strong); background: var(--inset); }
+.info-main { max-width: 760px; margin: 0 auto; padding: 32px 20px 48px; line-height: 1.6; }
+.info-main h1 { color: var(--strong); font-size: 32px; line-height: 1.2; margin: 0 0 12px; }
+.info-main h2 { color: var(--strong); font-size: 21px; margin: 32px 0 8px; }
+.info-main h3 { color: var(--strong); font-size: 16px; margin: 24px 0 4px; }
+.info-main .lead { font-size: 18px; color: var(--strong); }
+.info-main a { color: var(--accent-text); }
+.info-main blockquote { margin: 12px 0; padding: 8px 16px; border-left: 3px solid var(--accent); background: var(--panel); }
+.info-main table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+.info-main th, .info-main td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.info-main li { margin: 4px 0; }
+.info-cta { margin-top: 32px; }
+.info-cta .btn { display: inline-block; padding: 10px 20px; text-decoration: none; font-size: 16px; color: #fff; }
+.info-foot { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; padding: 20px; color: var(--muted); border-top: 1px solid var(--border); }
+.info-foot a { color: var(--muted); }

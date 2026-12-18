@@ -60,6 +60,17 @@ async function serverInfo() {
 /** Pages on the board workspace (the others are full-page sections). */
 const BOARD_PAGES = KAIROS_BOARD_PAGES;
 
+/** The tab's title for each page (home's is the one in index.html). */
+const SITE_TITLE = '5D Chess Lab';
+const PAGE_TITLES = {
+  home: '5D Chess Lab: play, analyse and learn 5D chess online',
+  game: `Online game · ${SITE_TITLE}`, analysis: `Analysis board · ${SITE_TITLE}`, editor: `Board editor · ${SITE_TITLE}`,
+  games: `Games · ${SITE_TITLE}`, rules: `Rules of 5D chess · ${SITE_TITLE}`, openings: `Openings · ${SITE_TITLE}`,
+  practice: `Checkmate practice · ${SITE_TITLE}`, tutorial: `Learn 5D chess · ${SITE_TITLE}`, puzzles: `Puzzles · ${SITE_TITLE}`,
+  puzzlethemes: `Puzzles · ${SITE_TITLE}`, player: `Player · ${SITE_TITLE}`, community: `Community · ${SITE_TITLE}`,
+  admin: `Admin · ${SITE_TITLE}`, variants: `Rule variants · ${SITE_TITLE}`,
+};
+
 function route() {
   // The page and its sections: page.js (also run before the app loads, from the document).
   const { name, params } = kairosPage(location.hash);
@@ -71,6 +82,7 @@ function route() {
   }
   app.route = name;
   kairosShow(name);
+  document.title = PAGE_TITLES[name] || PAGE_TITLES.home;
   delete document.documentElement.dataset.boot;
   if (BOARD_PAGES.includes(name)) app.board.resize();
   startPage(name).then(() => {
