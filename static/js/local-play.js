@@ -140,6 +140,7 @@ export class LocalPlay {
     g.turnDelay = g.clock ? g.clock.delay + g.clock.delayPerTimeline * g.activeTimelines : 0;
     if (v.status === 'checkmate') return this.finish(v.player ? '1-0' : '0-1', 'checkmate');
     if (v.status === 'stalemate') return this.finish('1/2-1/2', 'stalemate');
+    if (v.status === 'repetition') return this.finish('1/2-1/2', 'repetition');
     if (v.status === 'exiled-white') return this.finish('0-1', 'exiled-white');
     if (v.status === 'exiled-black') return this.finish('1-0', 'exiled-black');
     if (g.toMove !== g.humanColor) this.think(v.position);

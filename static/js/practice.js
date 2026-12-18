@@ -55,6 +55,7 @@ const RESULT_TEXT = {
   resignation: (w) => `${w} wins by resignation.`,
   exiled: (w) => `${w} wins: ${w === 'White' ? 'Black' : 'White'} is stalemated, with no king on an active timeline.`,
   stalemate: () => 'Draw by stalemate.',
+  repetition: () => 'Draw by seven-fold repetition.',
 };
 
 export class Practice {
@@ -258,6 +259,7 @@ export class Practice {
     if (v.status === 'exiled-white') return win('b', 'exiled');
     if (v.status === 'exiled-black') return win('w', 'exiled');
     if (v.status === 'stalemate') return { result: '1/2-1/2', reason: 'stalemate', winner: null };
+    if (v.status === 'repetition') return { result: '1/2-1/2', reason: 'repetition', winner: null };
     return null;
   }
 

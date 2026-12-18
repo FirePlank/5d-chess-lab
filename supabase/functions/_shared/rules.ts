@@ -59,7 +59,7 @@ export interface Played {
   toMove: 'w' | 'b';
   /** Timelines active at the start of the next turn (the per-timeline delay counts them). */
   active: number;
-  /** checkmate | stalemate | exiled-white | exiled-black | null */
+  /** checkmate | stalemate | exiled-white | exiled-black | repetition | null */
   status: string | null;
   /** The boards after the action (for positionKey). */
   boards: unknown[][];
@@ -79,7 +79,7 @@ export function playAction(k: Instance, start: string, moves: string[], lan: str
   const r = call(k, { cmd: 'play', node, lan });
   const n = r.tree.nodes[r.node];
   const v = call(k, { cmd: 'view', node: r.node, draft: [] }).view;
-  const status = ['checkmate', 'stalemate', 'exiled-white', 'exiled-black'].includes(v.status) ? v.status : null;
+  const status = ['checkmate', 'stalemate', 'exiled-white', 'exiled-black', 'repetition'].includes(v.status) ? v.status : null;
   return {
     node: r.node, lan: n.lan, san: n.san, sanFull: n.sanFull ?? n.san, lone: !!n.lone,
     toMove: v.player ? 'b' : 'w', active: v.active[1] - v.active[0] + 1, status, boards: v.boards,

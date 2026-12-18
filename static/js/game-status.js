@@ -3,7 +3,7 @@
 import { $ } from './util.js';
 
 /** The view states that end the game. */
-const OVER = new Set(['checkmate', 'stalemate', 'exiled-white', 'exiled-black']);
+const OVER = new Set(['checkmate', 'stalemate', 'exiled-white', 'exiled-black', 'repetition']);
 
 /** Whether view `v` is a finished game. */
 export const isOver = (v) => OVER.has(v.status);
@@ -12,6 +12,7 @@ export const isOver = (v) => OVER.has(v.status);
 export function statusText(v, { present = true } = {}) {
   if (v.status === 'checkmate') return { text: `Checkmate · ${v.player ? 'White' : 'Black'} wins`, cls: 'over' };
   if (v.status === 'stalemate') return { text: 'Stalemate · draw', cls: 'over' };
+  if (v.status === 'repetition') return { text: 'Draw · the position has come round seven times', cls: 'over' };
   if (v.status === 'exiled-white' || v.status === 'exiled-black') {
     return { text: `Stalemate · exiled kings · ${v.status === 'exiled-white' ? 'Black' : 'White'} wins`, cls: 'over' };
   }

@@ -310,7 +310,7 @@ function renderEngineLine() {
 // ---------------------------------------------------------------- following an online game
 const TERMINATION = {
   checkmate: 'by checkmate', time: 'on time', resignation: 'by resignation', disconnect: 'by abandonment',
-  abandonment: 'by abandonment', stalemate: 'by stalemate', agreement: 'by agreement', exiled: 'by exile',
+  abandonment: 'by abandonment', stalemate: 'by stalemate', repetition: 'by repetition', agreement: 'by agreement', exiled: 'by exile',
 };
 
 const follow = {
