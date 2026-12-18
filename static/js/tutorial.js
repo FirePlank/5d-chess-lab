@@ -397,6 +397,24 @@ export class Tutorial {
       if (verdict !== true) {
         // The action stays on the board, to see why it fails, until taken back.
         this.wrong = 'played';
+        this.wrongNode = this.node;
+        // Not checkmate: the opponent plays its way out, which is the explanation.
+        if (st.goal.mate && this.view().status === 'playing') {
+          const escape = this.escapeMove();
+          if (escape) {
+            this.phase = 'busy';
+            this.render(true);
+            this.show();
+            this.timer = setTimeout(() => {
+              this.playOpponent(escape);
+              this.phase = 'doing';
+              this.render(true);
+              this.miss(verdict || 'Not quite.');
+              this.show();
+            }, 650);
+            return;
+          }
+        }
         this.miss(verdict || 'Not quite.');
         this.show();
         return;
@@ -414,6 +432,14 @@ export class Tutorial {
       return;
     }
     this.success();
+  }
+
+  /** The opponent's best reply here (a quick search), or null. */
+  escapeMove() {
+    try {
+      const r = this.rules.call({ cmd: 'search', position: this.view().position, depth: 4, movetime: 400 });
+      return r.bestmove || null;
+    } catch (e) { return null; }
   }
 
   playOpponent(lan) {
@@ -468,7 +494,8 @@ export class Tutorial {
   tryAgain() {
     if (!this.wrong) return;
     if (this.wrong === 'played') {
-      this.rules.call({ cmd: 'delete', node: this.node });
+      // The wrong action, and the reply that showed why it fails, with it.
+      this.rules.call({ cmd: 'delete', node: this.wrongNode != null ? this.wrongNode : this.node });
       this.node = this.stepNode;
     }
     this.wrong = null;
