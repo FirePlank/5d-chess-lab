@@ -127,4 +127,24 @@ assert.equal(Number(g.base_ms), 1200000, 'Kairos plays White with its own clock'
 assert.equal(g.tl_delay_ms, 5000);
 assert.equal(g.black_base_ms, 300000);
 assert.equal(g.black_inc_ms, 2000);
+
+// Lag allowance from each side's own clock, the disconnect timeout from the longer one: 1 minute against 20,
+// whichever seat the short clock has.
+for (const color of [1, 2]) {
+  await reset();
+  const sk2 = await seek(A, 'tabA1', { p_color: color, p_base_ms: 60000, p_inc_ms: 0, p_opp_base_ms: 1200000, p_opp_inc_ms: 0, p_opp_delay_ms: 0, p_opp_tl_delay_ms: 0 });
+  await call('seek_accept', { p_token: B, p_tab: 'tabB1', p_id: sk2.id });
+  const gain = async (side) => Number((await one('select private.lag_gain(g, $2::smallint) as v from public.live_games g where id = $1', [sk2.id, side])).v);
+  const short = color, long = 3 - color; // A (the owner, 1 minute) has `color`
+  assert.equal(await gain(short), 400, 'the 1-minute side: a gain for a 1-minute game');
+  assert.equal(await gain(long), 1000, 'the 20-minute side: a gain for a 20-minute game');
+  const to = await one(`select extract(epoch from private.disconnect_timeout(g))::int as s from public.live_games g where id = $1`, [sk2.id]);
+  assert.equal(to.s, 120, 'the disconnect timeout comes from the longer clock (4 x 30 s), for both');
+}
+// Equal clocks: as before.
+await reset();
+const eq = await seek(A, 'tabA1');
+await call('seek_accept', { p_token: B, p_tab: 'tabB1', p_id: eq.id });
+assert.equal(Number((await one('select private.lag_gain(g, 1::smallint) as v from public.live_games g where id = $1', [eq.id])).v), Number((await one('select private.lag_gain(g, 2::smallint) as v from public.live_games g where id = $1', [eq.id])).v));
+
 console.log('side-clocks-sql: lobby and rated refused, each side its own time, increment and delay, rematch and Kairos games passed');
