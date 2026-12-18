@@ -5,11 +5,68 @@ import { $, $$, el, toast, confirmDialog } from './util.js';
 
 const CHAT_DECISIONS = { dismissed: 'Dismissed', hidden: 'Hidden', muted: 'Muted' };
 
+/** The rule variants' names (a game's `variant` is the id). */
+const VARIANT_NAMES = {
+  four: '4-player 5D', duck: 'Duck', fog: 'Fog of war', koth: 'King of the Hill', atomic: 'Atomic', crazyhouse: 'Crazyhouse',
+  handbrain: 'Hand and Brain', bughouse: 'Bughouse', spell: 'Spell', hex: 'Hex', drawback: 'Drawback',
+};
+const TERMINATIONS = { time: 'time forfeit', resignation: 'resignation', disconnect: 'abandonment', agreement: 'agreement' };
+/** Games per page of the log. */
+const GAMES_PAGE = 50;
+
+/** "5 min ago", "3 h ago", "2 d ago". */
+function ago(iso) {
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 90) return 'just now';
+  if (s < 5400) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400 * 1.5) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} d ago`;
+}
+
+/** Who a side is, in words. */
+function sideName(s) {
+  if (!s) return '?';
+  if (s.empty) return 'open seat';
+  if (s.kairos != null) return s.kairos >= 8 ? 'Kairos' : `Kairos (Level ${s.kairos})`;
+  if (s.guest) return `Anonymous ${s.guest}`;
+  return s.name || 'Someone';
+}
+
+/** How a game stands, for the log: in progress, waiting, or who won and how. */
+function gameResult(g) {
+  if (g.status === 'live' || g.status === 'playing') return 'In progress';
+  if (g.status === 'open') return 'Waiting for players';
+  const r = g.result;
+  if (g.kind === 'standard') {
+    if (r === '*' || g.termination === 'aborted') return 'Aborted';
+    const how = TERMINATIONS[g.termination] || g.termination || '';
+    const word = r === '1-0' ? 'White won' : r === '0-1' ? 'Black won' : 'Draw';
+    return how ? `${word} · ${how}` : word;
+  }
+  if (!r || typeof r !== 'object') return 'Over';
+  const reason = r.reason ? ` · ${r.reason}` : '';
+  if (r.draw || !(r.winners || []).length) return `Draw${reason}`;
+  return `${r.winners.map((i) => sideName(g.sides[i])).join(' & ')} won${reason}`;
+}
+
 export class AdminPage {
   constructor(app) {
     this.app = app;
     this.status = 'open';
     this.caseId = null;
+    this.view = 'fair';
+    // The game log: its filters and the games shown so far.
+    this.gl = { who: 'guests', vs: '', player: null, rows: [], more: false, token: 0, timer: null };
+    $$('#ad-views button').forEach((b) => (b.onclick = () => { location.hash = b.dataset.view === 'games' ? '#/admin?view=games' : '#/admin'; }));
+    $$('#ad-gl-who button').forEach((b) => (b.onclick = () => { this.gl.who = b.dataset.who; this.loadGames(true); }));
+    $$('#ad-gl-vs button').forEach((b) => (b.onclick = () => { this.gl.vs = b.dataset.vs; this.loadGames(true); }));
+    $('#ad-gl-refresh').onclick = () => { this.loadGames(true); this.loadStats(); };
+    $('#ad-gl-more').onclick = () => this.loadGames(false);
+    $('#ad-gl-body').addEventListener('click', (e) => {
+      if (e.target.closest('a, button')) return;
+      const tr = e.target.closest('tr[data-href]');
+      if (tr) location.hash = tr.dataset.href;
+    });
     $$('#ad-tabs button').forEach((b) => (b.onclick = () => { this.status = b.dataset.status; this.loadList(); }));
     $('#ad-list-body').addEventListener('click', (e) => {
       if (e.target.closest('a')) return;
@@ -25,17 +82,118 @@ export class AdminPage {
 
   activate(params) {
     this.caseId = params && params.get('case');
+    this.view = !this.caseId && params && params.get('view') === 'games' ? 'games' : 'fair';
     this.show();
+  }
+
+  deactivate() {
+    clearInterval(this.gl.timer);
+    this.gl.timer = null;
   }
 
   show() {
     const admin = account.profile && account.profile.admin;
+    const games = this.view === 'games' && !this.caseId;
     $('#ad-denied').classList.toggle('hidden', !account.ready || !!admin);
-    $('#ad-list').classList.toggle('hidden', !admin || !!this.caseId);
+    $('#ad-views').classList.toggle('hidden', !admin || !!this.caseId);
+    $$('#ad-views button').forEach((b) => b.classList.toggle('on', b.dataset.view === (games ? 'games' : 'fair')));
+    $('#ad-list').classList.toggle('hidden', !admin || !!this.caseId || games);
+    $('#ad-gamelog').classList.toggle('hidden', !admin || !games);
     $('#ad-case').classList.toggle('hidden', !admin || !this.caseId);
+    clearInterval(this.gl.timer);
+    this.gl.timer = null;
     if (!admin) return;
     if (this.caseId) this.loadCase();
-    else { this.loadList(); this.loadChatReports(); }
+    else if (games) {
+      this.loadGames(true);
+      this.loadStats();
+      // Games change while it is open: refresh the first page now and then (not once more pages are loaded).
+      this.gl.timer = setInterval(() => {
+        if (document.hidden || this.gl.rows.length > GAMES_PAGE) return;
+        this.loadGames(true);
+        this.loadStats();
+      }, 30000);
+    } else { this.loadList(); this.loadChatReports(); }
+  }
+
+  /** The log's counts: games on now, and the last day, week and all time. */
+  async loadStats() {
+    let s;
+    try { s = await query('admin_game_stats'); } catch (e) { report(e); return; }
+    const card = (label, w) => el('div', { class: 'ad-gl-stat' },
+      el('small', { text: label }),
+      el('b', { text: String(w.anon_games) }),
+      el('small', { text: 'games with anonymous players' }),
+      el('small', { text: `${w.anon_vs_kairos} vs Kairos · ${w.anon_vs_people} vs people` }),
+      el('small', { text: `${w.anon_players} anonymous player${w.anon_players === 1 ? '' : 's'} · ${w.games} game${w.games === 1 ? '' : 's'} in all` }));
+    $('#ad-gl-stats').replaceChildren(
+      el('div', { class: 'ad-gl-stat' }, el('small', { text: 'Now' }), el('b', { text: String(s.live) }), el('small', { text: `game${s.live === 1 ? '' : 's'} in progress` })),
+      card('Last 24 hours', s.windows.day), card('Last 7 days', s.windows.week), card('All time', s.windows.all));
+  }
+
+  /** Show only the games of the anonymous player tagged `tag` (null: everyone's). */
+  showPlayer(tag) {
+    const gl = this.gl;
+    // A player's games are all of them, signed in or not; clearing goes back to the filter before.
+    if (tag && !gl.player) gl.whoBefore = gl.who;
+    if (tag) gl.who = 'all';
+    else if (gl.whoBefore) gl.who = gl.whoBefore;
+    gl.player = tag;
+    this.loadGames(true);
+  }
+
+  /** The log: the first page (`reset`) or the next one under the games shown. */
+  async loadGames(reset) {
+    const gl = this.gl;
+    const token = ++gl.token;
+    const before = !reset && gl.rows.length ? gl.rows[gl.rows.length - 1].created_at : null;
+    let rows;
+    try {
+      rows = await query('admin_games', { p_who: gl.who, p_vs: gl.vs || null, p_player: gl.player, p_before: before, p_limit: GAMES_PAGE });
+    } catch (e) {
+      report(e);
+      return;
+    }
+    if (token !== gl.token) return;
+    gl.rows = reset ? rows : gl.rows.concat(rows);
+    gl.more = rows.length === GAMES_PAGE;
+    this.renderGames();
+  }
+
+  renderGames() {
+    const gl = this.gl;
+    $$('#ad-gl-who button').forEach((b) => b.classList.toggle('on', b.dataset.who === gl.who));
+    $$('#ad-gl-vs button').forEach((b) => b.classList.toggle('on', b.dataset.vs === gl.vs));
+    const chip = $('#ad-gl-player');
+    chip.classList.toggle('hidden', !gl.player);
+    chip.replaceChildren(...(gl.player ? [
+      el('span', { text: `Anonymous ${gl.player}` }),
+      el('button', { type: 'button', class: 'ad-gl-clear', title: 'Show everyone\'s games', 'aria-label': 'Show everyone\'s games', text: '×', onclick: () => this.showPlayer(null) })] : []));
+    const side = (g, i) => {
+      const s = g.sides[i];
+      const standard = g.kind === 'standard';
+      const who = s.empty ? el('span', { class: 'muted', text: 'open seat' })
+        : s.kairos != null ? el('span', { class: 'ad-kairos', text: sideName(s) })
+        : s.guest ? el('button', { type: 'button', class: 'ad-guest', title: "List this anonymous player's games", text: sideName(s), onclick: () => this.showPlayer(s.guest) })
+        : s.user ? el('a', { href: profileHref(s.user), text: s.name || 'Someone' })
+        : el('span', { text: sideName(s) });
+      return el('span', { class: 'ad-gl-side' }, standard ? el('span', { class: `ad-dot ${i ? 'b' : 'w'}`, 'aria-hidden': 'true' }) : null, who);
+    };
+    $('#ad-gl-body').replaceChildren(...gl.rows.map((g) => {
+      const live = g.status === 'live' || g.status === 'playing';
+      const href = g.kind === 'variant' ? `#/variants/online/${g.id}` : `#/game/${g.id}`;
+      return el('tr', { class: live ? 'ad-gl-live' : '', dataset: { href }, title: 'Open the game' },
+        el('td', {}, el('a', { href, title: new Date(g.created_at).toLocaleString(), text: ago(g.created_at) })),
+        el('td', {}, el('div', { class: 'ad-gl-sides' }, ...g.sides.map((_, i) => side(g, i)))),
+        el('td', {}, el('span', { text: g.kind === 'variant' ? VARIANT_NAMES[g.variant] || g.variant : g.variant }),
+          g.is_private ? el('span', { class: 'ad-badge', text: 'private' }) : null,
+          g.rated ? el('span', { class: 'ad-badge', text: 'rated' }) : null),
+        el('td', { text: tcLabel(g) }),
+        el('td', { class: live ? 'ad-gl-now' : '', text: gameResult(g) }),
+        el('td', { class: 'num', text: String(g.moves ?? '') }));
+    }));
+    $('#ad-gl-empty').classList.toggle('hidden', gl.rows.length > 0);
+    $('#ad-gl-more').classList.toggle('hidden', !gl.more);
   }
 
   /** Reported chat lines, one row a line (however many reported it). */

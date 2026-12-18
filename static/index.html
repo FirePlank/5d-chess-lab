@@ -828,6 +828,10 @@
   <section class="player-page admin-page hidden" id="admin">
     <div class="player-inner">
       <p class="muted hidden" id="ad-denied">This page is for admins.</p>
+      <nav class="pl-tabs ad-views hidden" id="ad-views" role="tablist">
+        <button type="button" data-view="fair" class="on" role="tab">Fair play</button>
+        <button type="button" data-view="games" role="tab">Game log</button>
+      </nav>
       <div id="ad-list" class="hidden">
         <h1 class="ad-title">Fair play</h1>
         <p class="muted ad-lead">Cases the detector opened from rated games between people. See <a href="https://github.com/FirePlank/5d-chess-lab/blob/main/docs/FAIR_PLAY.md" target="_blank" rel="noopener">how it works</a>.</p>
@@ -860,6 +864,34 @@
             </table>
           </div>
           <p class="muted pl-empty hidden" id="ad-chat-empty">No reports.</p>
+        </section>
+      </div>
+      <div id="ad-gamelog" class="hidden">
+        <h1 class="ad-title">Game log</h1>
+        <p class="muted ad-lead">Every game on the site, newest first: standard games and the rule variants, finished and being played. A player without an account is tagged, the same in every game that browser plays: click a tag to list that player's games.</p>
+        <section class="panel ad-gl-stats" id="ad-gl-stats"></section>
+        <section class="panel">
+          <div class="ad-gl-filters">
+            <div class="seg" id="ad-gl-who" role="tablist">
+              <button type="button" data-who="guests" class="on" role="tab">Anonymous players</button>
+              <button type="button" data-who="all" role="tab">Everyone</button>
+            </div>
+            <div class="seg" id="ad-gl-vs" role="tablist">
+              <button type="button" data-vs="" class="on" role="tab">All</button>
+              <button type="button" data-vs="kairos" role="tab">Vs Kairos</button>
+              <button type="button" data-vs="people" role="tab">Vs people</button>
+            </div>
+            <span class="ad-gl-player hidden" id="ad-gl-player"></span>
+            <button type="button" class="btn sm" id="ad-gl-refresh">Refresh</button>
+          </div>
+          <div class="table-wrap">
+            <table class="games pl-table ad-gl-table">
+              <thead><tr><th>Started</th><th>Players</th><th>Game</th><th>Time</th><th>Result</th><th class="num">Actions</th></tr></thead>
+              <tbody id="ad-gl-body"></tbody>
+            </table>
+          </div>
+          <p class="muted pl-empty hidden" id="ad-gl-empty">No games.</p>
+          <button type="button" class="btn ad-gl-more hidden" id="ad-gl-more">Load more</button>
         </section>
       </div>
       <div id="ad-case" class="hidden">

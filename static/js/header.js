@@ -107,6 +107,7 @@ function renderDasher() {
     item('i-edit', 'Edit profile', { onclick: () => { close(); opts.editProfile(); } }),
     item('i-gear', 'Preferences', { onclick: () => { close(); opts.openSettings(); } }),
     p.admin ? item('i-shield', 'Fair play', { href: '#/admin' }) : null,
+    p.admin ? item('i-eye', 'Game log', { href: '#/admin?view=games' }) : null,
     item('i-power', 'Sign out', { class: 'dasher-item signout', onclick: () => { close(); signOut(); } })) : null;
   d.replaceChildren(...[links,
     el('div', { class: 'dasher-subs' },
