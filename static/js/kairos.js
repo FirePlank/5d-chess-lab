@@ -47,6 +47,20 @@ export function loadModule() {
 const RULES_MAX_PAGES = 8192;
 
 /**
+ * A phone or tablet (iOS, iPadOS, Android). A browser there has a fraction of a desktop's address
+ * space for a tab: on a 4 GB Pixel 7 the pages' cores and the engine's memory ran it out ("could
+ * not allocate memory", then "unreachable" in a core left with a tiny maximum). So the cores
+ * reserve less (128 MB each, 256 MB for the analysis board) and the search memory 1 GB.
+ */
+export const PHONE = (() => {
+  const ua = navigator.userAgent.toLowerCase();
+  return /iphone|ipod|ipad|android/.test(ua) || (ua.includes('macintosh') && navigator.maxTouchPoints > 1);
+})();
+const RULES_PHONE_PAGES = 2048;
+const RULES_PHONE_BIG_PAGES = 4096;
+const ENGINE_PHONE_PAGES = 16384;
+
+/**
  * A shared memory with the module's limits, its maximum at most `cap` pages. A browser that
  * refuses that maximum gets the next smaller one that still holds the module's initial memory:
  * iOS WebKit (Safari and every other iOS browser) refuses a 4 GB one ("Out of memory"), which
@@ -144,10 +158,12 @@ function firstThreadFailure() {
 
 /** Rules and game tree (one game at a time). Calls throw on `ok: false`. */
 export class Rules {
-  static async create() {
+  /** `big`: the analysis board's core, which keeps the most memory on a phone. */
+  static async create({ big = false } = {}) {
     const r = new Rules();
     r.core = await loadModule();
-    r.inst = await instantiate(r.core.module, { memory: newMemory(r.core.memory, RULES_MAX_PAGES) });
+    r.pages = !PHONE ? RULES_MAX_PAGES : big ? RULES_PHONE_BIG_PAGES : RULES_PHONE_PAGES;
+    r.inst = await instantiate(r.core.module, { memory: newMemory(r.core.memory, r.pages) });
     return r;
   }
   raw(req) {
@@ -166,7 +182,7 @@ export class Rules {
     return r;
   }
   async reset() {
-    this.inst = await instantiate(this.core.module, { memory: newMemory(this.core.memory, RULES_MAX_PAGES) });
+    this.inst = await instantiate(this.core.module, { memory: newMemory(this.core.memory, this.pages) });
     this.broken = false;
   }
 }
@@ -239,10 +255,11 @@ export class Engine {
       this.worker = new Worker(new URL('./engine-worker.js', import.meta.url), { type: 'module' });
       this.clock = this.shared ? makeClock() : null;
       // Helper threads: started here, on a memory made here, then handed to the engine worker.
-      const init = { type: 'init', module: core.module, clock: this.clock, hashMb: this.hashMb, memory: core.memory, options: this.options };
+      const memoryCap = PHONE ? ENGINE_PHONE_PAGES : undefined;
+      const init = { type: 'init', module: core.module, clock: this.clock, hashMb: this.hashMb, memory: core.memory, memoryCap, options: this.options };
       const transfer = [];
       if (threadsSupported && this.threads > 1) {
-        const memory = newMemory(core.memory);
+        const memory = newMemory(core.memory, memoryCap);
         try {
           const pool = await startThreadWorkers(this.threads - 1, core.module, memory, this.clock);
           this.helpers = pool.workers;

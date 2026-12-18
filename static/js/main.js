@@ -66,17 +66,49 @@ function route() {
   if (name === 'puzzlethemes' && !location.hash.startsWith('#/puzzles/themes')) history.replaceState(null, '', '#/puzzles/themes');
   if (app.route !== name) {
     const prev = app.pages[app.route];
-    if (prev && prev.deactivate && !failedPages.has(app.route)) prev.deactivate();
+    if (prev && prev.deactivate && !failedPages.has(app.route) && activatedPages.has(app.route)) prev.deactivate();
+    activatedPages.delete(app.route);
   }
   app.route = name;
   kairosShow(name);
   delete document.documentElement.dataset.boot;
   if (BOARD_PAGES.includes(name)) app.board.resize();
-  if (failedPages.has(name)) {
-    toast('This page could not start in this browser (not enough memory for its Kairos core). Reloading may help.', { error: true, ms: 8000 });
-    return;
+  startPage(name).then(() => {
+    if (app.route !== name) return; // the address changed while the page was starting
+    if (failedPages.has(name)) {
+      toast('This page could not start in this browser (not enough memory for its Kairos core). Reloading may help.', { error: true, ms: 8000 });
+      return;
+    }
+    activatedPages.add(name);
+    app.pages[name].activate(params);
+  });
+}
+
+/** Pages activated and not yet left (only those are deactivated). */
+const activatedPages = new Set();
+
+/**
+ * Pages that start (and get a Kairos core of their own, with its reserved memory) when first
+ * opened, not at startup: seven cores at once ran a phone's address space out.
+ */
+const LAZY_PAGES = new Set(['play', 'practice', 'tutorial', 'puzzles', 'game']);
+const startedPages = new Map();
+
+/** Start a page (once): resolves when it is ready to activate, or has failed (failedPages). */
+function startPage(name) {
+  if (!LAZY_PAGES.has(name)) return Promise.resolve();
+  if (!startedPages.has(name)) {
+    startedPages.set(name, (async () => {
+      try {
+        await app.pages[name].init();
+      } catch (e) {
+        console.error(`${name}:`, e);
+        failedPages.add(name);
+        reportCrash({ message: `${name} page: ${e.message || e}`, stage: 'start' }, { notify: false });
+      }
+    })());
   }
-  app.pages[name].activate(params);
+  return startedPages.get(name);
 }
 
 /** Pages whose init failed (main): they are not activated, so the others keep working. */
@@ -265,7 +297,7 @@ async function main() {
   }
   // One page that fails to start must not take the others with it: the routing below is what
   // makes every link and button that changes the address work.
-  for (const name of ['play', 'games', 'editor', 'practice', 'tutorial', 'puzzles', 'puzzlethemes', 'home', 'game']) {
+  for (const name of ['games', 'editor', 'puzzlethemes', 'home']) {
     try {
       await app.pages[name].init();
     } catch (e) {

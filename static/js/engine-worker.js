@@ -38,8 +38,8 @@ function threadPool(ports, slots) {
  * The search's shared memory: the module's limits, or a smaller maximum if the browser won't
  * reserve that much (iOS WebKit refuses 4 GB; see kairos.js's newMemory).
  */
-function sharedMemory(desc) {
-  const own = desc.maximum ?? 65536;
+function sharedMemory(desc, cap = 65536) {
+  const own = Math.min(desc.maximum ?? 65536, cap);
   const maximums = [own];
   for (let m = own >> 1; m >= desc.initial && maximums.length < 6; m >>= 1) maximums.push(m);
   for (let i = 0; ; i++) {
@@ -56,7 +56,7 @@ self.onmessage = async (e) => {
   try {
     if (msg.type === 'init') {
       // The page made the memory when it started thread workers on it.
-      const memory = msg.shared || sharedMemory(msg.memory);
+      const memory = msg.shared || sharedMemory(msg.memory, msg.memoryCap);
       const ports = msg.ports || [];
       const threads = ports.length + 1;
       const threadSpawn = ports.length ? threadPool(ports, new Int32Array(msg.slots)) : () => -6;
