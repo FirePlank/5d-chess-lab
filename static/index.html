@@ -987,6 +987,17 @@
       </ul>
       <p>Why: boards of inactive timelines are not played, so a king exiled on them can’t be checkmated. Hiding the kings there is a way to almost never lose, and stalemate would be the exiled side’s free escape. The rule closes it: running out of moves while your opponent still has a king in play is a loss.</p>
 
+      <h2 id="rules-repetition">Seven-fold repetition</h2>
+      <p>Another community rule, as the exiled-kings rule is:</p>
+      <blockquote>A game is drawn when the same position has arisen seven times.</blockquote>
+      <ul>
+        <li><b>Position:</b> the latest board of every timeline (its pieces, and which of them have moved, for castling and the double step) and the side to move. The boards’ own times do not count: time only moves forward, so the same position comes round a few turns later.</li>
+        <li>On an active timeline, how far its latest board lies from the present counts too. An inactive timeline is never played again, so only its pieces count.</li>
+        <li>With several active timelines, all of them must be back in the same arrangement together. One board repeating while another changes is not a repetition. A new timeline makes a different position.</li>
+        <li>The seven times need not follow each other. Checkmate and stalemate come first: a repeat that gives mate is mate.</li>
+      </ul>
+      <p>Why seven, not chess’s three or five: a bishop, rook or queen can travel across boards and times, so a position has many ways to arise innocently. Seven repeats is a game with nothing left to try.</p>
+
       <h2 id="rules-ending">Endings</h2>
       <table class="rules-table">
         <thead><tr><th>Ending</th><th>Result</th></tr></thead>
@@ -994,6 +1005,7 @@
           <tr><td>Checkmate</td><td>The checking side wins.</td></tr>
           <tr><td>Stalemate, both or neither side exiled</td><td>Draw.</td></tr>
           <tr><td>Stalemate, one side exiled</td><td>The exiled side loses.</td></tr>
+          <tr><td>The same position seven times</td><td>Draw.</td></tr>
           <tr><td>Resignation</td><td>The opponent wins.</td></tr>
           <tr><td>Time forfeit</td><td>The side that ran out of time loses.</td></tr>
         </tbody>
