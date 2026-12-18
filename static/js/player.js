@@ -13,7 +13,7 @@ import { $, $$, el, toast, svg } from './util.js';
 import { finishedRows, countRows, variantsById, seatOf, seatScore, opponentsOf, endingText, rowTc } from './variants/records.js';
 
 const ENDINGS = {
-  checkmate: 'Checkmate', exiled: 'Exiled kings', stalemate: 'Stalemate', time: 'Time', resignation: 'Resignation',
+  checkmate: 'Checkmate', exiled: 'Exiled kings', stalemate: 'Stalemate', repetition: 'Repetition', time: 'Time', resignation: 'Resignation',
   disconnect: 'Abandonment', abandonment: 'Abandonment', agreement: 'Agreement', aborted: 'Aborted',
 };
 const PAGE = 20;

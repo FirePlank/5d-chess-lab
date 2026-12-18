@@ -161,7 +161,7 @@ export class Studio {
     this.pvSet = null;
     this.engPacket = { src: 'studio', key: view.position, depth: 0, score: null, lines: [], arrows: [] };
     this.hooks.send('engine', this.engPacket);
-    if (['checkmate', 'stalemate', 'exiled-white', 'exiled-black'].includes(view.status)) return this.stopSearch();
+    if (['checkmate', 'stalemate', 'exiled-white', 'exiled-black', 'repetition'].includes(view.status)) return this.stopSearch();
     const engine = await this.hooks.engine();
     if (!this.analysing) return;
     this.hooks.report(view);

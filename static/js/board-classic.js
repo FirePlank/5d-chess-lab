@@ -155,7 +155,7 @@ const mod2 = (n) => ((n % 2) + 2) % 2;
 /** The tile colours: a checkerboard of turns by timelines, greyed when the game is over. */
 function tileColors(v) {
   if (v.status === 'checkmate') return [C.tileEndW, C.tileEndB];
-  if (v.status === 'stalemate') return [C.tileDrawW, C.tileDrawB];
+  if (v.status === 'stalemate' || v.status === 'repetition') return [C.tileDrawW, C.tileDrawB];
   return [C.tileW, C.tileB];
 }
 
@@ -181,7 +181,7 @@ function drawTiles(mv, ctx, vx0, vy0, vx1, vy1) {
 export function isPlayable(mv, b, tl) {
   const v = mv.view;
   return !!(tl && !v.noPresent && tl.end[0] === b.t && tl.end[1] === b.c && b.c === v.player
-    && tl.status !== 'unplayable' && !['checkmate', 'stalemate'].includes(v.status));
+    && tl.status !== 'unplayable' && !['checkmate', 'stalemate', 'repetition'].includes(v.status));
 }
 
 /** The outer frame of a board: its border, and the thick one of a board to play. */

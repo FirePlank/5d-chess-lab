@@ -37,7 +37,7 @@ function overScore(v) {
   if (v.status === 'checkmate') return { mate: v.player ? 1 : -1, recorded: true };
   if (v.status === 'exiled-white') return { mate: -1, recorded: true };
   if (v.status === 'exiled-black') return { mate: 1, recorded: true };
-  if (v.status === 'stalemate') return { cp: 0 };
+  if (v.status === 'stalemate' || v.status === 'repetition') return { cp: 0 };
   return null;
 }
 

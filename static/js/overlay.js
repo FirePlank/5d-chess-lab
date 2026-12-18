@@ -322,7 +322,7 @@ function renderPosition() {
   $('#g-tomove').textContent = p.toMove === 'w' ? 'White' : 'Black';
   $('#g-last').textContent = p.last ? `${p.last.num}${p.last.black ? '…' : '.'} ${p.last.text}` : '–';
   $('#g-variant').textContent = p.variant || '';
-  const status = { checkmate: 'Checkmate', stalemate: 'Stalemate', 'exiled-white': 'White exiled', 'exiled-black': 'Black exiled' }[p.status];
+  const status = { checkmate: 'Checkmate', stalemate: 'Stalemate', repetition: 'Draw: repetition', 'exiled-white': 'White exiled', 'exiled-black': 'Black exiled' }[p.status];
   $('#board-status').textContent = status || '';
   $('#board-status').classList.toggle('hidden', !status);
   $('#info-stats').textContent = `Present T${p.turn}` + (p.timelines > 1 ? ` · ${p.active}/${p.timelines} timelines` : '');
@@ -383,7 +383,7 @@ function layoutLive(view) {
 }
 
 // ---------------------------------------------------------------- engine
-const OVER = ['checkmate', 'stalemate', 'exiled-white', 'exiled-black'];
+const OVER = ['checkmate', 'stalemate', 'exiled-white', 'exiled-black', 'repetition'];
 
 function renderEngine() {
   const e = engineInfo();

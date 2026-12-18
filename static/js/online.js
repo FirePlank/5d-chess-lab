@@ -30,7 +30,7 @@ const UNTIMED_MOVETIME = 3000;
 /** Kairos's search is tried this many times (the engine restarted between) before the game is aborted. */
 const ENGINE_TRIES = 3;
 /** Positions the rules end: Kairos has no action there, and the server ends the game. */
-const OVER = new Set(['checkmate', 'stalemate', 'exiled-white', 'exiled-black']);
+const OVER = new Set(['checkmate', 'stalemate', 'exiled-white', 'exiled-black', 'repetition']);
 /** A Kairos turn in a position that is over reads the game again this often (ms), this many times, until the end shows. */
 const OVER_POLL_MS = 1500;
 const OVER_POLLS = 10;
@@ -63,7 +63,7 @@ export function resultText(result, termination) {
   if (termination === 'exiled' && winner) return `${winner} wins: ${winner === 'White' ? 'Black' : 'White'} is stalemated, with no king on an active timeline.`;
   const label = {
     checkmate: 'checkmate', time: 'time forfeit', resignation: 'resignation',
-    disconnect: 'abandonment', stalemate: 'stalemate', agreement: 'agreement', abandonment: 'abandonment',
+    disconnect: 'abandonment', stalemate: 'stalemate', repetition: 'seven-fold repetition', agreement: 'agreement', abandonment: 'abandonment',
   }[termination] || termination;
   return winner ? `${winner} wins by ${label}.` : `Draw by ${label}.`;
 }
