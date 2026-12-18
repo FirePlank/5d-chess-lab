@@ -690,7 +690,11 @@ export const LESSONS = [
       {
         type: 'read', at: [small('4k/r4/5/5/R3K:0:1:w'), TIME_CHECK], check: true,
         say: 'Your king on d2 looks safe. But Black’s rook can slide back two turns, to boards where Black moves, and capture it **where it stood on turn 1**.',
-        mark: { threats: ['(0T3w)e1>(0T1b)e1'] },
+      },
+      {
+        type: 'read', check: true,
+        say: 'Black’s rook only visits boards where Black is to move (ringed). On turn 2 the king has already left e1 there. On turn 1 it hasn’t.',
+        mark: { boards: ['(0T2b)', '(0T1b)'] },
       },
       {
         type: 'choose', check: true, predict: true,
