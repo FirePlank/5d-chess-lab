@@ -586,7 +586,6 @@ export class Tutorial {
     next.textContent = this.step + 1 < this.cur.steps.length ? 'Continue' : 'Finish lesson';
     $('#tut-task').textContent = { play: 'Your move', click: 'Click on the board', choose: 'Pick an answer', read: '' }[st.type] || '';
     $('#tut-task').classList.toggle('hidden', ready || st.type === 'read');
-    $('#tut-back').classList.toggle('hidden', !this.trail.length);
     this.renderHint();
     this.renderDots();
     if (ready) setTimeout(() => next.focus({ preventScroll: true }), 0);
@@ -598,6 +597,8 @@ export class Tutorial {
     const left = this.hintLevels().length - this.hinted;
     $('#tut-hint').classList.toggle('hidden', !(doing && this.stepMisses > 0 && left > 0));
     $('#tut-again').classList.toggle('hidden', !(doing && this.wrong));
+    // Try again takes Back's place while a wrong move is on the board.
+    $('#tut-back').classList.toggle('hidden', !this.trail.length || !!(doing && this.wrong));
     $('#tut-retry').classList.toggle('hidden', !(doing && this.stepMisses > 0 && !this.wrong));
   }
 
