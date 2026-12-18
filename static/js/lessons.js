@@ -765,7 +765,7 @@ export const LESSONS = [
         type: 'choose', at: [TRICKY],
         say: 'A stalemate, but all of Black’s kings are on **inactive** timelines. What is the result on this site?',
         options: ['A draw', 'Black loses: its kings are exiled'], answer: 1,
-        ok: 'The community tournament rule: exiled kings lose a stalemate. Why: nobody has to play inactive boards, so those kings can’t be checkmated, and stalemate would be a free escape. If both or neither side is exiled, it’s a draw.',
+        ok: 'The community tournament rule: exiled kings lose a stalemate. Why: nobody has to play inactive boards, so a king hidden there can’t be checkmated, and a side that exiles its kings could almost never lose; stalemate would be its free escape. If both or neither side is exiled, it’s a draw.',
       },
     ],
   },
