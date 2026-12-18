@@ -40,11 +40,7 @@
     // "classic-dark" was a choice of its own before Classic followed the theme.
     if (b === 'classic-dark') b = 'classic';
     document.documentElement.dataset.board = ['brown', 'blue', 'green', 'classic'].includes(b) ? b : 'brown';
-    // The app area stays hidden until the page the address names is shown (below <noscript>
-  <h1>5D Chess Lab</h1>
-  <p>Play, analyse and learn 5D Chess With Multiverse Time Travel in your browser. This site needs JavaScript. About it: <a href="play/">play online</a>, <a href="tutorial/">learn</a>, <a href="rules/">rules</a>, <a href="analysis/">analysis board</a>, <a href="engine/">the Kairos engine</a>, <a href="variants/">variants</a>.</p>
-</noscript>
-<main>).
+    // The app area stays hidden until the page the address names is shown (below <main>).
     document.documentElement.dataset.boot = '';
     // The home page's "New?" prompt, once dismissed (see home.js's newPlayerPrompt).
     try { if (localStorage.getItem('kairos.homePromptDismissed') === '1') document.documentElement.dataset.homePrompt = 'dismissed'; } catch (e) {}
@@ -104,6 +100,10 @@
   </div>
 </header>
 
+<noscript>
+  <h1>5D Chess Lab</h1>
+  <p>Play, analyse and learn 5D Chess With Multiverse Time Travel in your browser. This site needs JavaScript. About it: <a href="play/">play online</a>, <a href="tutorial/">learn</a>, <a href="rules/">rules</a>, <a href="analysis/">analysis board</a>, <a href="engine/">the Kairos engine</a>, <a href="variants/">variants</a>.</p>
+</noscript>
 <main id="app">
   <!-- ============================== Home: play online, with a friend or against Kairos -->
   <section id="home" class="home hidden" aria-label="Home">
