@@ -94,7 +94,7 @@ export class Analysis {
   }
 
   async init() {
-    this.rules = await Rules.create();
+    this.rules = await Rules.create({ big: true });
     this.source.rules = this.rules;
     this.variants = this.rules.call({ cmd: 'variants' }).variants;
     this.bindUi();
