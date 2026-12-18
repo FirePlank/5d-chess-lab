@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://fireplank.github.io/5d-chess-lab/sitemap.xml

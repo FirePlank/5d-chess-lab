@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kairos: an open-source 5D chess engine in Rust · 5D Chess Lab</title>
+<meta name="description" content="Kairos is an open-source engine for 5D Chess With Multiverse Time Travel, written in Rust. Play it or analyse with it in your browser, or run it natively with the 5DUCI protocol.">
+<link rel="canonical" href="https://fireplank.github.io/5d-chess-lab/engine/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#161512">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="5D Chess Lab">
+<meta property="og:title" content="Kairos: an open-source 5D chess engine in Rust">
+<meta property="og:description" content="Kairos is an open-source engine for 5D Chess With Multiverse Time Travel, written in Rust. Play it or analyse with it in your browser, or run it natively with the 5DUCI protocol.">
+<meta property="og:url" content="https://fireplank.github.io/5d-chess-lab/engine/">
+<meta property="og:image" content="https://fireplank.github.io/5d-chess-lab/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="5D Chess Lab: boards in several timelines linked by branches">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Kairos: an open-source 5D chess engine in Rust">
+<meta name="twitter:description" content="Kairos is an open-source engine for 5D Chess With Multiverse Time Travel, written in Rust. Play it or analyse with it in your browser, or run it natively with the 5DUCI protocol.">
+<meta name="twitter:image" content="https://fireplank.github.io/5d-chess-lab/og-image.png">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../icons/favicon-48.png" sizes="48x48" type="image/png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="manifest" href="../manifest.webmanifest">
+<script>
+  // The site's saved theme (the page reads fine without it).
+  try { let t = localStorage.getItem('kairos.theme'); if (t === 'system') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<link rel="stylesheet" href="../css/app.css">
+<link rel="stylesheet" href="../css/info.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"WebPage","@id":"https://fireplank.github.io/5d-chess-lab/engine/#page","url":"https://fireplank.github.io/5d-chess-lab/engine/","name":"Kairos: an open-source 5D chess engine in Rust","description":"Kairos is an open-source engine for 5D Chess With Multiverse Time Travel, written in Rust. Play it or analyse with it in your browser, or run it natively with the 5DUCI protocol.","inLanguage":"en","isPartOf":{"@id":"https://fireplank.github.io/5d-chess-lab/#website"},"primaryImageOfPage":{"@type":"ImageObject","url":"https://fireplank.github.io/5d-chess-lab/og-image.png"},"breadcrumb":{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"5D Chess Lab","item":"https://fireplank.github.io/5d-chess-lab/"},{"@type":"ListItem","position":2,"name":"Engine","item":"https://fireplank.github.io/5d-chess-lab/engine/"}]}}]</script>
+</head>
+<body class="info">
+<header class="info-head">
+  <a class="info-logo" href="../" aria-label="5D Chess Lab home"><span class="logo-5d">5D</span> Chess Lab</a>
+  <nav aria-label="Sections">
+    <a href="../play/">Play</a>
+    <a href="../tutorial/">Learn</a>
+    <a href="../rules/">Rules</a>
+    <a href="../analysis/">Analysis</a>
+    <a href="../engine/" aria-current="page">Engine</a>
+    <a href="../variants/">Variants</a>
+  </nav>
+</header>
+<main class="info-main">
+<h1>Kairos, a 5D chess engine</h1>
+<p class="lead">Kairos is the engine behind 5D Chess Lab: a Rust program that plays <a href="https://en.wikipedia.org/wiki/5D_Chess_with_Multiverse_Time_Travel">5D Chess With Multiverse Time Travel</a>. It is open source under the GPL-3.0.</p>
+
+<h2>What it plays</h2>
+<ul>
+  <li>The full 5D rules on boards up to 8×8: time travel, branching timelines, the present, odd and even timeline layouts, all the fairy pieces, castling and en passant.</li>
+  <li>Every variant of the original game, and from any position you give it.</li>
+  <li>Some of the site's <a href="../variants/">rule variants</a>, such as Atomic, Duck and Hex.</li>
+</ul>
+
+<h2>How it works</h2>
+<ul>
+  <li><b>Search:</b> iterative deepening principal variation search over whole turns, with a transposition table and a search of the tactical lines at the end. Legal turns are generated lazily and best first, which keeps positions with many timelines tractable.</li>
+  <li><b>Evaluation:</b> material, timeline advantage, king safety (including pieces near a king from neighbouring timelines), mobility and pawn structure, with weights fitted to its own games.</li>
+  <li><b>Opening book:</b> Turn Zero theory from the community guides.</li>
+  <li><b>Strength levels:</b> eight levels from 1 to 8; level 8 runs the full search.</li>
+  <li><b>Protocol:</b> it speaks 5DUCI, so it works with any 5DUCI interface or match runner.</li>
+</ul>
+
+<h2>Where to use it</h2>
+<ul>
+  <li><b>In your browser:</b> 5D Chess Lab compiles Kairos to WebAssembly. <a href="../play/">Play it</a> or <a href="../analysis/">analyse with it</a>.</li>
+  <li><b>On your computer:</b> ready-made builds for Windows, macOS and Linux are on the <a href="https://github.com/FirePlank/5d-chess-engine/releases/latest">releases page</a>, and the 5D Chess Lab Engine app connects them to the analysis board.</li>
+  <li><b>Source code:</b> <a href="https://github.com/FirePlank/5d-chess-engine">github.com/FirePlank/5d-chess-engine</a>.</li>
+</ul>
+<p class="info-cta"><a class="btn primary" href="../#/">Play Kairos</a></p>
+</main>
+<footer class="info-foot">
+  <a href="../">5D Chess Lab</a><span aria-hidden="true">·</span><a href="../privacy.html">Privacy</a><span aria-hidden="true">·</span><a href="../terms.html">Terms</a><span aria-hidden="true">·</span><a href="https://github.com/FirePlank/5d-chess-lab">Source</a>
+</footer>
+</body>
+</html>

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5D chess rules: turns, timelines, check and checkmate · 5D Chess Lab</title>
+<meta name="description" content="The rules of 5D Chess With Multiverse Time Travel as 5D Chess Lab plays them: the present, actions, new timelines, check across time, checkmate and the exiled-kings stalemate rule.">
+<link rel="canonical" href="https://fireplank.github.io/5d-chess-lab/rules/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#161512">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="5D Chess Lab">
+<meta property="og:title" content="5D chess rules: turns, timelines, check and checkmate">
+<meta property="og:description" content="The rules of 5D Chess With Multiverse Time Travel as 5D Chess Lab plays them: the present, actions, new timelines, check across time, checkmate and the exiled-kings stalemate rule.">
+<meta property="og:url" content="https://fireplank.github.io/5d-chess-lab/rules/">
+<meta property="og:image" content="https://fireplank.github.io/5d-chess-lab/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="5D Chess Lab: boards in several timelines linked by branches">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="5D chess rules: turns, timelines, check and checkmate">
+<meta name="twitter:description" content="The rules of 5D Chess With Multiverse Time Travel as 5D Chess Lab plays them: the present, actions, new timelines, check across time, checkmate and the exiled-kings stalemate rule.">
+<meta name="twitter:image" content="https://fireplank.github.io/5d-chess-lab/og-image.png">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../icons/favicon-48.png" sizes="48x48" type="image/png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="manifest" href="../manifest.webmanifest">
+<script>
+  // The site's saved theme (the page reads fine without it).
+  try { let t = localStorage.getItem('kairos.theme'); if (t === 'system') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<link rel="stylesheet" href="../css/app.css">
+<link rel="stylesheet" href="../css/info.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"WebPage","@id":"https://fireplank.github.io/5d-chess-lab/rules/#page","url":"https://fireplank.github.io/5d-chess-lab/rules/","name":"5D chess rules: turns, timelines, check and checkmate","description":"The rules of 5D Chess With Multiverse Time Travel as 5D Chess Lab plays them: the present, actions, new timelines, check across time, checkmate and the exiled-kings stalemate rule.","inLanguage":"en","isPartOf":{"@id":"https://fireplank.github.io/5d-chess-lab/#website"},"primaryImageOfPage":{"@type":"ImageObject","url":"https://fireplank.github.io/5d-chess-lab/og-image.png"},"breadcrumb":{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"5D Chess Lab","item":"https://fireplank.github.io/5d-chess-lab/"},{"@type":"ListItem","position":2,"name":"Rules","item":"https://fireplank.github.io/5d-chess-lab/rules/"}]}}]</script>
+</head>
+<body class="info">
+<header class="info-head">
+  <a class="info-logo" href="../" aria-label="5D Chess Lab home"><span class="logo-5d">5D</span> Chess Lab</a>
+  <nav aria-label="Sections">
+    <a href="../play/">Play</a>
+    <a href="../tutorial/">Learn</a>
+    <a href="../rules/" aria-current="page">Rules</a>
+    <a href="../analysis/">Analysis</a>
+    <a href="../engine/">Engine</a>
+    <a href="../variants/">Variants</a>
+  </nav>
+</header>
+<main class="info-main">
+<h1>5D chess rules</h1>
+<p class="lead">5D chess is chess played across many boards at once. Every move makes a new board, a piece can move into the past, and doing so branches a new timeline. These are the rules 5D Chess Lab and Kairos play by: the original game, with the community tournament standard for stalemate.</p>
+
+<h2>The pieces</h2>
+<p>The pieces move through four dimensions: file and rank (as in chess), turn and timeline.</p>
+<ul>
+  <li><b>Rook:</b> any distance along one dimension.</li>
+  <li><b>Bishop:</b> the same distance along two dimensions.</li>
+  <li><b>Queen:</b> any number of dimensions at once.</li>
+  <li><b>King:</b> one step, in any dimensions.</li>
+  <li><b>Knight:</b> two steps along one dimension and one along another.</li>
+  <li><b>Pawn:</b> forward up the board and up the timelines. It captures diagonally, on the board or through time, one turn back or ahead and one timeline over.</li>
+</ul>
+<p>Boards are up to 8×8. The game also has fairy pieces: princess, unicorn, dragon, brawn, royal queen and common king. Castling and en passant work as in the original game, and pawns promote on the last rank.</p>
+
+<h2>Turns</h2>
+<ul>
+  <li>The <b>present</b> is the earliest of the newest boards among the active timelines. The side whose board it is moves.</li>
+  <li>An <b>action</b> is one move on every playable board in the present, plus any moves on boards further on where it is also that side's turn. Then the side submits.</li>
+  <li>An action is legal only if the mover's royal pieces cannot be captured afterwards.</li>
+</ul>
+
+<h2>Timelines</h2>
+<ul>
+  <li>Moving onto a board that is no longer the newest of its timeline creates a new timeline from that board.</li>
+  <li>White's new timelines are numbered up from the main one, Black's down.</li>
+  <li>A side may create at most one more active timeline than its opponent. Any timeline beyond that is <b>inactive</b>: it stays on the board and can be moved into, but it does not count for the present and never has to be played.</li>
+</ul>
+
+<h2>Check and checkmate</h2>
+<ul>
+  <li><b>Check:</b> a royal piece can be captured next move, from the same board, another board or another time.</li>
+  <li><b>Checkmate:</b> in check, with no legal action.</li>
+  <li><b>Softmate:</b> in check, and every escape is a move into the past that creates a timeline. It is shown with an asterisk in notation and is not a result.</li>
+  <li><b>Stalemate:</b> not in check, with no legal action. A draw, unless the exiled-kings rule applies.</li>
+</ul>
+
+<h2>Exiled kings</h2>
+<blockquote>At a stalemate, a side whose royal pieces all stand on inactive timelines loses.</blockquote>
+<p>Boards on inactive timelines are not played, so a king exiled there cannot be checkmated. Hiding the kings there is a way to almost never lose, and stalemate would be the exiled side's free escape. The rule closes it: running out of moves while your opponent still has a king in play is a loss. If both sides or neither are exiled, a stalemate is a draw.</p>
+
+<h2>How a game ends</h2>
+<table>
+  <thead><tr><th>Ending</th><th>Result</th></tr></thead>
+  <tbody>
+    <tr><td>Checkmate</td><td>The checking side wins.</td></tr>
+    <tr><td>Stalemate, both or neither side exiled</td><td>Draw.</td></tr>
+    <tr><td>Stalemate, one side exiled</td><td>The exiled side loses.</td></tr>
+    <tr><td>Resignation</td><td>The opponent wins.</td></tr>
+    <tr><td>Time forfeit</td><td>The side that ran out of time loses.</td></tr>
+  </tbody>
+</table>
+<p>There is no repetition or fifty-move rule.</p>
+<p>5D Chess Lab is an unofficial fan project, not affiliated with Thunkspace, the makers of the original game.</p>
+<p class="info-cta"><a class="btn primary" href="../#/tutorial">Learn by playing</a></p>
+</main>
+<footer class="info-foot">
+  <a href="../">5D Chess Lab</a><span aria-hidden="true">·</span><a href="../privacy.html">Privacy</a><span aria-hidden="true">·</span><a href="../terms.html">Terms</a><span aria-hidden="true">·</span><a href="https://github.com/FirePlank/5d-chess-lab">Source</a>
+</footer>
+</body>
+</html>

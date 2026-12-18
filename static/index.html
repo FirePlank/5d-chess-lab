@@ -3,10 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>5D Chess Lab · analysis, play and board editor</title>
-<meta name="description" content="5D Chess Lab: an analysis board, a board editor and play against the Kairos engine for 5D Chess With Multiverse Time Travel, all in your browser.">
+<title>5D Chess Lab: play, analyse and learn 5D chess online</title>
+<meta name="description" content="Play 5D Chess With Multiverse Time Travel free in your browser: online games, the Kairos engine, an analysis board, an interactive tutorial, puzzles and rule variants.">
+<link rel="canonical" href="https://fireplank.github.io/5d-chess-lab/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#161512">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="5D Chess Lab">
+<meta property="og:title" content="5D Chess Lab: play, analyse and learn 5D chess online">
+<meta property="og:description" content="Play 5D Chess With Multiverse Time Travel free in your browser: online games, the Kairos engine, an analysis board, an interactive tutorial, puzzles and rule variants.">
+<meta property="og:url" content="https://fireplank.github.io/5d-chess-lab/">
+<meta property="og:image" content="https://fireplank.github.io/5d-chess-lab/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="5D Chess Lab: boards in several timelines linked by branches">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="5D Chess Lab: play, analyse and learn 5D chess online">
+<meta name="twitter:description" content="Play 5D Chess With Multiverse Time Travel free in your browser: online games, the Kairos engine, an analysis board, an interactive tutorial, puzzles and rule variants.">
+<meta name="twitter:image" content="https://fireplank.github.io/5d-chess-lab/og-image.png">
 <meta name="color-scheme" content="dark light">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-48.png" sizes="48x48" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "WebSite", "@id": "https://fireplank.github.io/5d-chess-lab/#website", "url": "https://fireplank.github.io/5d-chess-lab/", "name": "5D Chess Lab", "alternateName": ["5D Chess Lab", "5d-chess-lab"], "description": "Play 5D Chess With Multiverse Time Travel free in your browser: online games, the Kairos engine, an analysis board, an interactive tutorial, puzzles and rule variants.", "inLanguage": "en"}, {"@context": "https://schema.org", "@type": "WebApplication", "@id": "https://fireplank.github.io/5d-chess-lab/#app", "name": "5D Chess Lab", "url": "https://fireplank.github.io/5d-chess-lab/", "description": "Play 5D Chess With Multiverse Time Travel free in your browser: online games, the Kairos engine, an analysis board, an interactive tutorial, puzzles and rule variants.", "applicationCategory": "GameApplication", "operatingSystem": "Any (web browser)", "browserRequirements": "Requires a current browser with WebAssembly", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "image": "https://fireplank.github.io/5d-chess-lab/og-image.png", "sameAs": ["https://github.com/FirePlank/5d-chess-lab", "https://github.com/FirePlank/5d-chess-engine"], "featureList": ["Online games with a lobby, friend challenges and spectators", "Play the Kairos engine at eight strength levels", "Analysis board with live engine lines and game review", "Board editor", "Interactive tutorial, practice and puzzles", "Rule variants: 4-player, Duck, Fog of war, Atomic and more"]}]</script>
 <script src="coi-serviceworker.js"></script>
 <script>
   // Theme and board colours before first paint: the saved choice, else dark.
@@ -20,7 +40,11 @@
     // "classic-dark" was a choice of its own before Classic followed the theme.
     if (b === 'classic-dark') b = 'classic';
     document.documentElement.dataset.board = ['brown', 'blue', 'green', 'classic'].includes(b) ? b : 'brown';
-    // The app area stays hidden until the page the address names is shown (below <main>).
+    // The app area stays hidden until the page the address names is shown (below <noscript>
+  <h1>5D Chess Lab</h1>
+  <p>Play, analyse and learn 5D Chess With Multiverse Time Travel in your browser. This site needs JavaScript. About it: <a href="play/">play online</a>, <a href="tutorial/">learn</a>, <a href="rules/">rules</a>, <a href="analysis/">analysis board</a>, <a href="engine/">the Kairos engine</a>, <a href="variants/">variants</a>.</p>
+</noscript>
+<main>).
     document.documentElement.dataset.boot = '';
     // The home page's "New?" prompt, once dismissed (see home.js's newPlayerPrompt).
     try { if (localStorage.getItem('kairos.homePromptDismissed') === '1') document.documentElement.dataset.homePrompt = 'dismissed'; } catch (e) {}

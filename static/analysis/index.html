@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5D chess analysis board with an engine and game review · 5D Chess Lab</title>
+<meta name="description" content="Analyse 5D chess in your browser: load 5DPGN, 5DFEN or 5DUCI, step through every timeline on one board, see live engine lines, build variations and run a computer review of a whole game.">
+<link rel="canonical" href="https://fireplank.github.io/5d-chess-lab/analysis/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#161512">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="5D Chess Lab">
+<meta property="og:title" content="5D chess analysis board with an engine and game review">
+<meta property="og:description" content="Analyse 5D chess in your browser: load 5DPGN, 5DFEN or 5DUCI, step through every timeline on one board, see live engine lines, build variations and run a computer review of a whole game.">
+<meta property="og:url" content="https://fireplank.github.io/5d-chess-lab/analysis/">
+<meta property="og:image" content="https://fireplank.github.io/5d-chess-lab/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="5D Chess Lab: boards in several timelines linked by branches">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="5D chess analysis board with an engine and game review">
+<meta name="twitter:description" content="Analyse 5D chess in your browser: load 5DPGN, 5DFEN or 5DUCI, step through every timeline on one board, see live engine lines, build variations and run a computer review of a whole game.">
+<meta name="twitter:image" content="https://fireplank.github.io/5d-chess-lab/og-image.png">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../icons/favicon-48.png" sizes="48x48" type="image/png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="manifest" href="../manifest.webmanifest">
+<script>
+  // The site's saved theme (the page reads fine without it).
+  try { let t = localStorage.getItem('kairos.theme'); if (t === 'system') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<link rel="stylesheet" href="../css/app.css">
+<link rel="stylesheet" href="../css/info.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"WebPage","@id":"https://fireplank.github.io/5d-chess-lab/analysis/#page","url":"https://fireplank.github.io/5d-chess-lab/analysis/","name":"5D chess analysis board with an engine and game review","description":"Analyse 5D chess in your browser: load 5DPGN, 5DFEN or 5DUCI, step through every timeline on one board, see live engine lines, build variations and run a computer review of a whole game.","inLanguage":"en","isPartOf":{"@id":"https://fireplank.github.io/5d-chess-lab/#website"},"primaryImageOfPage":{"@type":"ImageObject","url":"https://fireplank.github.io/5d-chess-lab/og-image.png"},"breadcrumb":{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"5D Chess Lab","item":"https://fireplank.github.io/5d-chess-lab/"},{"@type":"ListItem","position":2,"name":"Analysis","item":"https://fireplank.github.io/5d-chess-lab/analysis/"}]}}]</script>
+</head>
+<body class="info">
+<header class="info-head">
+  <a class="info-logo" href="../" aria-label="5D Chess Lab home"><span class="logo-5d">5D</span> Chess Lab</a>
+  <nav aria-label="Sections">
+    <a href="../play/">Play</a>
+    <a href="../tutorial/">Learn</a>
+    <a href="../rules/">Rules</a>
+    <a href="../analysis/" aria-current="page">Analysis</a>
+    <a href="../engine/">Engine</a>
+    <a href="../variants/">Variants</a>
+  </nav>
+</header>
+<main class="info-main">
+<h1>5D chess analysis board</h1>
+<p class="lead">One board for every timeline of a game, with the Kairos engine running beside it. Everything runs in your browser.</p>
+
+<h2>What it does</h2>
+<ul>
+  <li><b>Load games and positions</b> in 5DPGN, 5DFEN or 5DUCI, or start from any of the game's variants.</li>
+  <li><b>Step through every timeline</b> on one board: pan and zoom across the multiverse, and follow a move through time.</li>
+  <li><b>Live engine lines.</b> Kairos shows its best lines with scores and depth, as many as you ask for.</li>
+  <li><b>Variations.</b> Play your own moves from any position and keep the branches in a move tree.</li>
+  <li><b>Game review.</b> A lichess-style computer analysis of a whole game that finds the moves that changed the evaluation.</li>
+  <li><b>Board editor.</b> Set up any position piece by piece, with the 5DFEN kept in sync.</li>
+</ul>
+
+<h2>More engine power</h2>
+<p>The engine in the browser is limited to WebAssembly and part of your processor. The <a href="https://github.com/FirePlank/5d-chess-lab-engine">5D Chess Lab Engine</a> app runs Kairos natively instead, using every core and as much memory as you give it, and connects to the analysis board.</p>
+<p>Read more about the engine on the <a href="../engine/">Kairos page</a>.</p>
+<p class="info-cta"><a class="btn primary" href="../#/analysis">Open the analysis board</a></p>
+</main>
+<footer class="info-foot">
+  <a href="../">5D Chess Lab</a><span aria-hidden="true">·</span><a href="../privacy.html">Privacy</a><span aria-hidden="true">·</span><a href="../terms.html">Terms</a><span aria-hidden="true">·</span><a href="https://github.com/FirePlank/5d-chess-lab">Source</a>
+</footer>
+</body>
+</html>
