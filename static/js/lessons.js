@@ -394,14 +394,14 @@ export const LESSONS = [
   {
     id: 'rook', title: 'The rook', blurb: 'One dimension, any distance.', piece: 'rook', category: 'pieces',
     recap: [
-      'Every square has four coordinates, the four dimensions: file, rank, turn (T) and timeline (L).',
+      'Every square has four coordinates, the four dimensions: turn (T), timeline (L), file and rank.',
       'A rook moves along exactly one dimension, as far as it likes.',
       'Pieces on its path block it, on the board, through time and across timelines.',
     ],
     steps: [
       {
         type: 'play', at: [RB_PAST],
-        say: 'Four dimensions: file, rank, **turn** and **timeline**. A rook moves along one of them. Capture the knight two turns back.',
+        say: 'Four dimensions: **turn**, **timeline**, file and rank. A rook moves along one of them. Capture the knight two turns back.',
         mark: { arrows: ['(0T3)a3>(0T1)a3'] },
         solution: '(0T3)a3(0T1)a3',
         why: { '(0T3)a3(0T2)a3': 'One turn back, a3 is empty. Keep going: two turns back.' },
@@ -430,7 +430,7 @@ export const LESSONS = [
       },
       {
         type: 'choose', at: [RB_FIND], say: 'Your rook is on a3 of turn 3. Which of these is a rook move from there?',
-        options: ['Same square, two turns back', 'One file right and one turn back', 'One timeline down and two squares up'], answer: 0,
+        options: ['Same square, two turns back', 'One turn back and one file right', 'One timeline down and two squares up'], answer: 0,
         ok: 'The move you just made: one dimension, the turn. The other two change two dimensions at once: not rook moves.',
       },
     ],
@@ -439,23 +439,23 @@ export const LESSONS = [
     id: 'bishop', title: 'The bishop', blurb: 'Two dimensions, the same distance in each.', piece: 'bishop', category: 'pieces',
     recap: [
       'A bishop moves along exactly two dimensions at once, the same distance in each.',
-      'Any two: file and rank (as in chess), file and turn, turn and timeline, rank and timeline...',
+      'Any two: turn and timeline, turn and file, timeline and rank, file and rank (as in chess)...',
       'It can go as far as it likes, as long as nothing blocks it.',
     ],
     steps: [
       {
         type: 'play', at: [B_ONE],
-        say: 'A **bishop** moves along two dimensions at once, the same distance in each. Capture: one file right, one turn back.',
+        say: 'A **bishop** moves along two dimensions at once, the same distance in each. Capture: one turn back, one file right.',
         mark: { arrows: ['(0T3)c3>(0T2)d3'] },
         solution: '(0T3)c3(0T2)d3',
-        wrong: 'The knight is one file to the right, one turn back.',
-        ok: 'File and turn, one step each.',
+        wrong: 'The knight is one turn back, one file to the right.',
+        ok: 'Turn and file, one step each.',
       },
       {
         type: 'play', at: [B_TWO],
-        say: 'Bishops go further, too. Capture the knight two files right and **two** turns back.',
+        say: 'Bishops go further, too. Capture the knight **two** turns back and two files right.',
         solution: '(0T3)c3(0T1)e3',
-        wrong: 'Two files right, two turns back: the knight on e3 on turn 1.',
+        wrong: 'Two turns back, two files right: the knight on e3 on turn 1.',
         ok: 'Two and two: the same distance in both dimensions.',
       },
       {
@@ -467,10 +467,10 @@ export const LESSONS = [
       },
       {
         type: 'play', at: [B_RL],
-        say: 'Now rank and timeline: capture the knight two timelines down, two squares up.',
+        say: 'Now timeline and rank: capture the knight two timelines down, two squares up.',
         solution: '(0T3)c1(2T3)c3',
         wrong: 'The knight is on c3 of L2: two timelines down, two ranks up.',
-        ok: 'Rank and timeline, two each.',
+        ok: 'Timeline and rank, two each.',
       },
       {
         type: 'choose', at: [B_TWO], say: 'A bishop goes two turns back. How far must it move in one other dimension?',
@@ -495,23 +495,23 @@ export const LESSONS = [
       },
       {
         type: 'play', at: [Q_THREE],
-        say: 'Three dimensions: capture the knight one rank up, one file right and one turn back.',
+        say: 'Three dimensions: capture the knight one turn back, one file right and one rank up.',
         mark: { arrows: ['(0T3)c2>(0T2)d3'] },
         solution: '(0T3)c2(0T2)d3',
-        wrong: 'One up, one right, one turn back: the knight on d3 of turn 2.',
+        wrong: 'One turn back, one right, one up: the knight on d3 of turn 2.',
         ok: 'Three dimensions in one move.',
       },
       {
         type: 'play', at: [Q_FOUR],
-        say: 'All **four**: capture the knight one up, one right, one turn back and one timeline down.',
+        say: 'All **four**: capture the knight one turn back, one timeline down, one right and one up.',
         solution: '(0T3)c2(1T2)d3',
         wrong: 'The knight is on d3 of L1, one turn back.',
         ok: 'Every dimension at once. That’s why queens are so dangerous in 5D.',
       },
       {
         type: 'choose', at: [Q_THREE], say: 'Your queen is on c2 of turn 3. Which of these is **not** a queen move from there?',
-        options: ['One file right, one rank up and one turn back', 'The same square, two turns back', 'Two files right and one turn back'], answer: 2,
-        ok: 'Two files and one turn aren’t the same distance: that’s a knight move.',
+        options: ['One turn back, one file right and one rank up', 'The same square, two turns back', 'One turn back and two files right'], answer: 2,
+        ok: 'One turn and two files aren’t the same distance: that’s a knight move.',
       },
     ],
   },
@@ -554,19 +554,19 @@ export const LESSONS = [
     steps: [
       {
         type: 'play', at: [N_PAST],
-        say: 'A **knight** moves two steps along one dimension and one along another. Capture: two files right, one turn back.',
+        say: 'A **knight** moves two steps along one dimension and one along another. Capture: one turn back, two files right.',
         mark: { arrows: ['(0T3)b2>(0T2)d2'] },
         solution: '(0T3)b2(0T2)d2',
-        why: { '(0T3)b2(0T1)c2': 'That works too, but find the one two files right and one turn back.' },
+        why: { '(0T3)b2(0T1)c2': 'That works too, but find the one that is one turn back and two files right.' },
         wrong: 'The knight on d2, one turn back, is two files right of yours.',
         ok: 'Two steps in file, one in time.',
       },
       {
         type: 'play', at: [N_PAST],
-        say: 'Now the other knight: one file right, **two** turns back.',
+        say: 'Now the other knight: **two** turns back, one file right.',
         solution: '(0T3)b2(0T1)c2',
-        why: { '(0T3)b2(0T2)d2': 'That one is two files right, one turn back. Find the other.' },
-        wrong: 'The knight on c2 two turns back: one file right, two turns back.',
+        why: { '(0T3)b2(0T2)d2': 'That one is one turn back, two files right. Find the other.' },
+        wrong: 'The knight on c2 two turns back: two turns back, one file right.',
         ok: 'One step in file, two in time.',
       },
       {
@@ -590,7 +590,7 @@ export const LESSONS = [
     id: 'pawn', title: 'The pawn', blurb: 'Forward up the board, and up the timelines.', piece: 'pawn', category: 'pieces',
     recap: [
       'A pawn moves forward: up the board, or one timeline toward the opponent’s (two on its first move, as on the board).',
-      'It captures diagonally: on the board (file and rank), or through time (one timeline forward and one turn back or ahead). Never a mix, like rank and turn.',
+      'It captures diagonally: on the board (file and rank), or through time (one turn back or ahead and one timeline forward). Never a mix, like turn and rank.',
       'It never moves straight through time, and promotes on the last rank. En passant works on a single board only.',
     ],
     steps: [
@@ -618,16 +618,16 @@ export const LESSONS = [
       },
       {
         type: 'play', at: [P_CAPTURE],
-        say: 'Pawns capture **diagonally**: on the board (file and rank), or through time (timeline and turn). Capture the knight.',
+        say: 'Pawns capture **diagonally**: on the board (file and rank), or through time (turn and timeline). Capture the knight.',
         mark: { arrows: ['(0T3)c3>(-1T2)c3'] },
         solution: '(0T3)c3(-1T2)c3',
         wrong: 'The knight is one timeline up and one turn back.',
         ok: 'A diagonal capture through time and timeline.',
       },
       {
-        type: 'choose', at: [P_CAPTURE], say: 'Could a pawn capture one rank up and one turn back?',
+        type: 'choose', at: [P_CAPTURE], say: 'Could a pawn capture one turn back and one rank up?',
         options: ['Yes', 'No'], answer: 1,
-        ok: 'Only file and rank, or timeline and turn: never a mix of the two pairs.',
+        ok: 'Only turn and timeline, or file and rank: never a mix of the two pairs.',
       },
       {
         type: 'play', at: [small('5/1P3/4k/5/K4:0:1:w')],
@@ -775,28 +775,28 @@ export const LESSONS = [
       'Princess: a queen that can’t move along three or four dimensions at once: only rook and bishop moves.',
       'Unicorn: exactly three dimensions at once, the same distance in each.',
       'Dragon: exactly four dimensions at once. Neither can move on a single board.',
-      'Brawn: a pawn that also captures one step along any two dimensions, as long as its steps in rank and timeline are forward (at least one of them).',
+      'Brawn: a pawn that also captures one step along any two dimensions, as long as its steps in timeline and rank are forward (at least one of them).',
     ],
     steps: [
       {
         type: 'play', at: [FAIRY_PRINCESS],
-        say: 'Some variants add fairy pieces. A **princess** is a queen that can’t move along three or four dimensions at once. Capture the knight: one file right, one turn back.',
+        say: 'Some variants add fairy pieces. A **princess** is a queen that can’t move along three or four dimensions at once. Capture the knight: one turn back, one file right.',
         solution: '(0T3)c3(0T2)d3',
-        wrong: 'One file right, one turn back: a bishop-like move.',
+        wrong: 'One turn back, one file right: a bishop-like move.',
         ok: 'A queen could also go along three or four dimensions at once; a princess never can.',
       },
       {
         type: 'play', at: [FAIRY_UNICORN],
-        say: 'A **unicorn** moves along exactly three dimensions. Capture: one up, one right, one turn back.',
+        say: 'A **unicorn** moves along exactly three dimensions. Capture: one turn back, one right, one up.',
         solution: '(0T3)c2(0T2)d3',
-        wrong: 'One rank up, one file right, one turn back.',
+        wrong: 'One turn back, one file right, one rank up.',
         ok: 'Three dimensions, never fewer.',
       },
       {
         type: 'play', at: [FAIRY_DRAGON],
         say: 'A **dragon** moves along all four dimensions at once. Capture the knight on L1.',
         solution: '(0T3)c2(1T2)d3',
-        wrong: 'One up, one right, one turn back, one timeline down.',
+        wrong: 'One turn back, one timeline down, one right, one up.',
         ok: 'All four, every time.',
       },
       {
@@ -806,17 +806,17 @@ export const LESSONS = [
       },
       {
         type: 'play', at: [FAIRY_BRAWN],
-        say: 'A **brawn** is a pawn that captures one step along any two dimensions, if its rank and timeline steps go forward. Capture: one timeline up, one file right.',
+        say: 'A **brawn** is a pawn that captures one step along any two dimensions, if its timeline and rank steps go forward. Capture: one timeline up, one file right.',
         solution: '(0T1)c3(-1T1)d3',
         wrong: 'One timeline up, one file right.',
         ok: 'A pawn couldn’t: across timelines it captures only with a step forward and one sideways in time.',
       },
       {
         type: 'play', at: [FAIRY_BRAWN_TIME],
-        say: 'Back in time is fine too, while the rank step goes forward. Capture the knight’s past self: one rank forward and one turn back.',
+        say: 'Back in time is fine too, while the rank step goes forward. Capture the knight’s past self: one turn back and one rank forward.',
         solution: '(0T2)c3(0T1)c4',
-        wrong: 'One rank forward, one turn back: the knight on c4 on turn 1.',
-        ok: 'Forward in rank, back in time: every rank or timeline step a brawn takes is forward.',
+        wrong: 'One turn back, one rank forward: the knight on c4 on turn 1.',
+        ok: 'Back in time, forward in rank: every timeline or rank step a brawn takes is forward.',
       },
     ],
   },
@@ -855,7 +855,7 @@ export const LESSONS = [
         say: 'Your knight can travel back and take the black bishop on **e3** of turn 1, with check. Try it.',
         mark: { arrows: ['(0T2)e1>(0T1)e3'] },
         solution: '(0T2)e1(0T1)e3', reply: '(0T2)e3(1T1)e3',
-        wrong: 'Your knight on e1 goes two ranks up and one turn back.',
+        wrong: 'Your knight on e1 goes one turn back and two ranks up.',
         ok: 'The bishop’s **future self** on L0 took back: one turn back, one timeline down. A **self recapture**.',
       },
       {
@@ -1258,7 +1258,7 @@ export const LESSONS = [
         type: 'play', say: 'Sac on **f7** of turn 1 with your bishop, with check.',
         mark: { arrows: ['(0T7)f1>(0T1)f7'] },
         solution: '(0T7)f1(0T1)f7', reply: '(1T1)e8f7',
-        wrong: 'Your bishop on f1 goes six squares up and six turns back, to f7.',
+        wrong: 'Your bishop on f1 goes six turns back and six squares up, to f7.',
         ok: 'The king took. On L1 both queens are back: that timeline starts before the trade.',
       },
       {
