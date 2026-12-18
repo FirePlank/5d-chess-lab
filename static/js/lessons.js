@@ -394,14 +394,14 @@ export const LESSONS = [
   {
     id: 'rook', title: 'The rook', blurb: 'One dimension, any distance.', piece: 'rook', category: 'pieces',
     recap: [
-      'Every square has four coordinates, the four dimensions: turn (T), timeline (L), file and rank.',
+      'Every square has four coordinates, the four dimensions: file, rank, turn (T) and timeline (L).',
       'A rook moves along exactly one dimension, as far as it likes.',
       'Pieces on its path block it, on the board, through time and across timelines.',
     ],
     steps: [
       {
         type: 'play', at: [RB_PAST],
-        say: 'Four dimensions: **turn**, **timeline**, file and rank. A rook moves along one of them. Capture the knight two turns back.',
+        say: 'Four dimensions: file, rank, **turn** and **timeline**. A rook moves along one of them. Capture the knight two turns back.',
         mark: { arrows: ['(0T3)a3>(0T1)a3'] },
         solution: '(0T3)a3(0T1)a3',
         why: { '(0T3)a3(0T2)a3': 'One turn back, a3 is empty. Keep going: two turns back.' },
@@ -439,7 +439,7 @@ export const LESSONS = [
     id: 'bishop', title: 'The bishop', blurb: 'Two dimensions, the same distance in each.', piece: 'bishop', category: 'pieces',
     recap: [
       'A bishop moves along exactly two dimensions at once, the same distance in each.',
-      'Any two: turn and timeline, turn and file, timeline and rank, file and rank (as in chess)...',
+      'Any two: file and rank (as in chess), file and turn, turn and timeline, rank and timeline...',
       'It can go as far as it likes, as long as nothing blocks it.',
     ],
     steps: [
@@ -627,7 +627,7 @@ export const LESSONS = [
       {
         type: 'choose', at: [P_CAPTURE], say: 'Could a pawn capture one turn back and one rank up?',
         options: ['Yes', 'No'], answer: 1,
-        ok: 'Only turn and timeline, or file and rank: never a mix of the two pairs.',
+        ok: 'Only file and rank, or turn and timeline: never a mix of the two pairs.',
       },
       {
         type: 'play', at: [small('5/1P3/4k/5/K4:0:1:w')],
@@ -775,7 +775,7 @@ export const LESSONS = [
       'Princess: a queen that can’t move along three or four dimensions at once: only rook and bishop moves.',
       'Unicorn: exactly three dimensions at once, the same distance in each.',
       'Dragon: exactly four dimensions at once. Neither can move on a single board.',
-      'Brawn: a pawn that also captures one step along any two dimensions, as long as its steps in timeline and rank are forward (at least one of them).',
+      'Brawn: a pawn that also captures one step along any two dimensions, as long as its steps in rank and timeline are forward (at least one of them).',
     ],
     steps: [
       {
@@ -806,7 +806,7 @@ export const LESSONS = [
       },
       {
         type: 'play', at: [FAIRY_BRAWN],
-        say: 'A **brawn** is a pawn that captures one step along any two dimensions, if its timeline and rank steps go forward. Capture: one timeline up, one file right.',
+        say: 'A **brawn** is a pawn that captures one step along any two dimensions, if its rank and timeline steps go forward. Capture: one timeline up, one file right.',
         solution: '(0T1)c3(-1T1)d3',
         wrong: 'One timeline up, one file right.',
         ok: 'A pawn couldn’t: across timelines it captures only with a step forward and one sideways in time.',
