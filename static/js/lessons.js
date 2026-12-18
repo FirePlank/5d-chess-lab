@@ -136,8 +136,10 @@ export const goals = {
   /** The action includes move `lan`. */
   has: (lan, why) => ({ moves }) => moves.some((m) => moveLan(m) === lan) || why,
   /** Checkmate. */
-  mate: (why) => ({ after }) => after.status === 'checkmate' || (after.status === 'stalemate'
+  mate: (why) => Object.assign(({ after }) => after.status === 'checkmate' || (after.status === 'stalemate'
     ? 'Stalemate! Black has no move, but isn’t in check: that’s only a draw.' : why || 'Not checkmate: Black still has a way out.'),
+  // The tutorial answers a miss by playing the opponent's escape (the move that shows why).
+  { mate: true }),
 };
 
 /** The sections of the lesson list (after lichess.org/learn's), in order. */
@@ -719,7 +721,7 @@ export const LESSONS = [
     steps: [
       {
         type: 'play', at: [small('k4/5/K4/5/4R:0:1:w')], goal: goals.mate(),
-        say: 'Checkmate in one move. Careful: one rook move leaves Black stuck but not in check.',
+        say: 'Checkmate in one move.',
         solution: '(0T1)e1e5',
         ok: 'Checkmate! On a single board with no past, it works just like chess.',
       },
