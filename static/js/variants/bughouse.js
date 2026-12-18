@@ -9,7 +9,7 @@ import * as R from './core/rules.js';
 import { replayBoard, handsKey, ROOM, partnerSeat, teamOf, PRESETS } from './bughouse/ruleset.js';
 import { VariantBoard } from './board.js';
 import { el } from '../util.js';
-import { live, sb, serverNow } from '../net.js';
+import { live, sb, rowById, serverNow } from '../net.js';
 import { sounds } from '../sound.js';
 
 const GLYPH = { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛' };
@@ -86,7 +86,7 @@ export function makeBughouseTable(OnlineTable, { toast, fmtClock, seatRot, resul
     async refreshOther() {
       const c = sb();
       if (!c || this.stopped || !this.bh) return;
-      const { data } = await c.from('variant_games').select('*').eq('id', this.bh.other.id).maybeSingle();
+      const { data } = await rowById('variant_games', this.bh.other.id);
       if (data) this.onOther(data, true);
     }
 

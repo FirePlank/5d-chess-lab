@@ -7,7 +7,7 @@ import {
   CastLink, castRoom, newRoom, validRoom, overlayUrl, SCENES, defaultCastState, mergeState, positionPacket, enginePacket,
 } from './cast.js';
 import { Rules, Engine, parseInfo, defaultEngineSettings } from './kairos.js';
-import { sb, live, syncClock, serverNow, query } from './net.js';
+import { sb, live, syncClock, serverNow, query, rowById } from './net.js';
 import * as fairplay from './fairplay.js';
 import { Studio } from './studio.js';
 import { EngineSwitch, externalEngines, engineChoice, setEngineChoice, onEngineChoice } from './external-engine.js';
@@ -350,7 +350,7 @@ async function startFollow() {
   syncClock();
   const c = sb();
   if (!c) return followStatus('Could not reach 5D Chess Lab’s server.', 'err');
-  const { data } = await c.from('live_games').select('*').eq('id', id).maybeSingle();
+  const { data } = await rowById('live_games', id);
   if (follow.id !== id) return;
   if (data) {
     applyRow(data);
@@ -365,7 +365,7 @@ async function startFollow() {
 }
 
 async function refetch(id) {
-  const { data } = await sb().from('live_games').select('*').eq('id', id).maybeSingle();
+  const { data } = await rowById('live_games', id);
   if (follow.id !== id) return;
   if (data) {
     if (follow.row && ((follow.row.result && !data.result) || data.ply < follow.row.ply)) return;
@@ -375,7 +375,7 @@ async function refetch(id) {
 
 /** The finished game's record (the live row goes once both players leave). */
 async function loadRecord(id) {
-  const { data } = await sb().from('games').select('*').eq('id', id).maybeSingle();
+  const { data } = await rowById('games', id);
   if (follow.id !== id) return;
   if (!data) return followStatus('No game with that id.', 'err');
   follow.finished = true;

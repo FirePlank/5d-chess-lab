@@ -11,7 +11,7 @@ import { sounds } from './sound.js';
 import { moveText } from './notation.js';
 import { preview } from './openings.js';
 import { gameView, setGameView } from './prefs.js';
-import { sb, rpc, query, edge, pid, tab, live, setPresence, serverNow, syncClock, onConnection, onPing, intent, isOutstanding, report } from './net.js';
+import { sb, rowById, rpc, query, edge, pid, tab, live, setPresence, serverNow, syncClock, onConnection, onPing, intent, isOutstanding, report } from './net.js';
 import { tcLabel, tcText, speed, clockText } from './tc.js';
 import { account, ratingText, profileHref, refreshAccount } from './account.js';
 import { refreshChallenges } from './header.js';
@@ -443,7 +443,7 @@ export class OnlineGame {
 
   async refetch() {
     if (!this.row) return;
-    const { data } = await sb().from('live_games').select('*').eq('id', this.id).maybeSingle();
+    const { data } = await rowById('live_games', this.id);
     if (!data) return this.evicted();
     // A read from before what realtime has told us since (it answered late) never takes the game back.
     const held = this.row;
@@ -455,7 +455,7 @@ export class OnlineGame {
   async evicted() {
     if (this.detached) return;
     this.detached = true;
-    const { data } = await sb().from('games').select('*').eq('id', this.id).maybeSingle();
+    const { data } = await rowById('games', this.id);
     if (data) {
       this.finished = data;
       // The row we hold may predate the end (the update never reached us, or the row went
