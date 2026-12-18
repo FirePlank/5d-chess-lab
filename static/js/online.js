@@ -393,7 +393,7 @@ export class OnlineGame {
     }
     if (this.id !== id) return;
     if (!r.game) {
-      toast('That game does not exist.', { error: true });
+      toast(r.private ? 'That game is private.' : 'That game does not exist.', { error: true });
       location.hash = '#/';
       return;
     }
@@ -411,7 +411,7 @@ export class OnlineGame {
     }
     if (this.role) setPresence('game', id);
     const channel = live(`game-${id}`, {
-      table: 'live_games', filter: `id=eq.${id}`,
+      table: 'live_games', filter: `id=eq.${id}`, feed: r.game.feed || undefined,
       onChange: (p) => {
         if (p.eventType === 'DELETE') this.evicted();
         else this.applyRow(p.new);

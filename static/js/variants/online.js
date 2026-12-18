@@ -210,7 +210,7 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
       // The players' and the watchers' pages on the game (the watcher count; whether the opponent
       // is still here after the game, for the rematch).
       this.off = live(`variant:${row.id}`, {
-        table: 'variant_games', filter: `id=eq.${row.id}`,
+        table: 'variant_games', filter: `id=eq.${row.id}`, feed: row.feed || undefined,
         onChange: (p) => {
           if (p.new && p.new.id) this.onRow(p.new);
           else if (p.eventType === 'DELETE') this.roomGone();

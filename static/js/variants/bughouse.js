@@ -27,12 +27,12 @@ export function makeBughouseTable(OnlineTable, { toast, fmtClock, seatRot, resul
       this.chatId = room.id;
       this.buildOther();
       this.roomOff = live(`variant:${room.id}`, {
-        table: 'variant_games', filter: `id=eq.${room.id}`,
+        table: 'variant_games', filter: `id=eq.${room.id}`, feed: room.feed || undefined,
         onChange: (p) => { if (p.new && p.new.id) this.onRoom(p.new); },
       });
       const oid = rows[1 - b].id;
       this.otherOff = live(`variant:${oid}`, {
-        table: 'variant_games', filter: `id=eq.${oid}`,
+        table: 'variant_games', filter: `id=eq.${oid}`, feed: rows[1 - b].feed || undefined,
         onChange: (p) => { if (p.new && p.new.id) this.onOther(p.new); },
         onSync: () => this.refreshOther(),
       });

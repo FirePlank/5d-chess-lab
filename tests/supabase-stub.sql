@@ -10,3 +10,10 @@ create table auth.identities (user_id uuid not null references auth.users (id), 
 create function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
 $$;
+
+-- Realtime: realtime.send only records what it was asked to send (realtime.sent), for the tests.
+create schema realtime;
+create table realtime.sent (topic text, event text, payload jsonb, is_private boolean);
+create function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void language sql as $$
+  insert into realtime.sent values (topic, event, payload, private)
+$$;
