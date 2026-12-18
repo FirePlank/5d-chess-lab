@@ -8,7 +8,7 @@
 import { query, report, sb, forgetToken } from './net.js';
 import { account, ratingText, profileHref, openSignIn, setProfile } from './account.js';
 import { profileControls } from './admin.js';
-import { tcLabel, tcText } from './tc.js';
+import { gameLabel, gameText } from './tc.js';
 import { $, $$, el, toast, svg } from './util.js';
 import { finishedRows, countRows, variantsById, seatOf, seatScore, opponentsOf, endingText, rowTc } from './variants/records.js';
 
@@ -270,7 +270,6 @@ export class PlayerPage {
   }
 
   row(g) {
-    const tc = { base_ms: g.base_ms, inc_ms: g.inc_ms, delay_ms: g.delay_ms, tl_delay_ms: g.tl_delay_ms };
     const outcome = g.result === '*' ? 'aborted' : g.score === 1 ? 'win' : g.score === 0 ? 'loss' : 'draw';
     const who = (o) => (o.opponent_id ? el('a', { href: profileHref(o.opponent_id), text: o.opponent || 'Player' }) : el('span', { class: 'muted', text: o.opponent || 'Anonymous' }));
     const opponent = g.others && g.others.length > 1
@@ -293,7 +292,7 @@ export class PlayerPage {
       el('td', { text: g.ending || ENDINGS[g.termination] || g.termination }),
       el('td', { class: 'num', text: String(g.moves) }),
       el('td', { text: (g.variant || '').replace(/^Standard - /, '') }),
-      el('td', { title: tcText(tc), text: tcLabel(tc) }));
+      el('td', { title: gameText(g), text: gameLabel(g) }));
   }
 }
 

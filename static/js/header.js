@@ -157,7 +157,11 @@ function sideText(c) {
 
 /** A challenge's line: rated or casual, the clock, the variant (a rule variant's name, with its start), the side. */
 function challengeProps(c, tc) {
-  const words = (name) => `${c.rated ? 'Rated' : 'Casual'} · ${c.base_ms == null ? 'Unlimited' : tcLabel(tc)} · ${name} · ${sideText(c)}`;
+  // Different clocks: the challenger's is in the challenge's own fields, yours in opp_*.
+  const clock = c.opp_base_ms != null
+    ? `You ${tcLabel({ base_ms: c.opp_base_ms, inc_ms: c.opp_inc_ms, delay_ms: c.opp_delay_ms, tl_delay_ms: c.opp_tl_delay_ms })} vs ${tcLabel(tc)}`
+    : c.base_ms == null ? 'Unlimited' : tcLabel(tc);
+  const words = (name) => `${c.rated ? 'Rated' : 'Casual'} · ${clock} · ${name} · ${sideText(c)}`;
   const start = c.variant.replace(/^Standard - /, '');
   const line = el('div', { class: 'challenge-props muted', text: words(c.rules ? (c.variant === 'Standard' ? c.rules : `${c.rules} · ${start}`) : start) });
   if (c.rules) {

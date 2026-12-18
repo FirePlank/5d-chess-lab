@@ -44,6 +44,19 @@ export function timeControl(b: Json) {
   return { base_ms: base * 60000, inc_ms: inc * 1000, delay_ms: delay * 1000, tl_delay_ms: tl * 1000 };
 }
 
+/**
+ * The other side's own clock, when the two sides play different ones (a challenge to a friend or a game against
+ * Kairos; the database refuses it elsewhere). Null: the same clock for both.
+ */
+export function opponentClock(b: Json) {
+  const o = b.opp;
+  if (o == null) return null;
+  if (typeof o !== 'object' || b.base_ms == null) throw new UserError('Both sides need a clock.');
+  const tc = timeControl(o as Json);
+  if (tc.base_ms == null) throw new UserError('Both sides need a clock.');
+  return { p_opp_base_ms: tc.base_ms, p_opp_inc_ms: tc.inc_ms, p_opp_delay_ms: tc.delay_ms, p_opp_tl_delay_ms: tc.tl_delay_ms };
+}
+
 /** The start position (a built-in variant's name or a 5DUCI position), checked, with its record headers. */
 async function start(variant: unknown) {
   if (typeof variant !== 'string' || !variant.trim()) throw new UserError('Choose a start position.');
@@ -101,7 +114,7 @@ export async function handle(body: Json, db: Db): Promise<Json> {
         p_token: token, p_tab: tab, p_private: !!body.private, p_variant: s.variant, p_position: s.position,
         p_setup: s.setup, p_start_to_move: s.toMove === 'w' ? 1 : 2, p_start_active: s.active,
         p_base_ms: tc.base_ms, p_inc_ms: tc.inc_ms, p_delay_ms: tc.delay_ms, p_tl_delay_ms: tc.tl_delay_ms,
-        p_color: color(body.color), p_rated: body.rated === true,
+        p_color: color(body.color), p_rated: body.rated === true, ...opponentClock(body),
         // A challenge to a player (sent only then, so that other seeks never depend on it).
         ...(typeof body.to_user === 'string' && /^[0-9a-f-]{36}$/i.test(body.to_user) ? { p_to_user: body.to_user } : {}),
       });
@@ -116,7 +129,7 @@ export async function handle(body: Json, db: Db): Promise<Json> {
         p_start_to_move: s.toMove === 'w' ? 1 : 2, p_start_active: s.active,
         p_base_ms: tc.base_ms, p_inc_ms: tc.inc_ms, p_delay_ms: tc.delay_ms, p_tl_delay_ms: tc.tl_delay_ms,
         p_color: color(body.color), p_level: level, p_version: String(body.version ?? 'unknown').slice(0, 40),
-        p_book: body.book !== false,
+        p_book: body.book !== false, ...opponentClock(body),
       });
     }
     case 'move': {

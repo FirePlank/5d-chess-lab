@@ -1,8 +1,8 @@
 // The "Game options" dialog behind the home page's three buttons (after infinitechess.org's):
 // variant, time (timed with minutes, increment and the 5D per-timeline delay, or unlimited), side,
 // rated or casual against people (rated needs an account, a clock and a rated variant), and
-// against Kairos its strength and opening book, and against Kairos or a friend the view (Normal
-// or Blindfold, this browser's display only). The last choices are remembered. Submitting
+// against Kairos its strength and opening book, and against Kairos or a friend Blindfold (this
+// browser's display only) and a clock of its own for each side. The last choices are remembered. Submitting
 // creates a lobby seek, a private challenge (and opens its page), a challenge to a player (from
 // their profile; they see it in their header), or a game against Kairos.
 import { VariantPicker } from './variant-picker.js';
@@ -35,6 +35,12 @@ export class GameSetup {
     if (!MINUTES.includes(this.o.minutes)) this.o.minutes = DEFAULTS.minutes;
     if (!INCREMENTS.includes(this.o.inc)) this.o.inc = DEFAULTS.inc;
     if (!TL_DELAYS.includes(this.o.tl)) this.o.tl = DEFAULTS.tl;
+    // The other side's clock, when the sides play different ones (this.o.split).
+    this.o.opp = { ...(this.o.opp || { minutes: this.o.minutes, inc: this.o.inc, tl: this.o.tl }) };
+    if (!MINUTES.includes(this.o.opp.minutes)) this.o.opp.minutes = this.o.minutes;
+    if (!INCREMENTS.includes(this.o.opp.inc)) this.o.opp.inc = this.o.inc;
+    if (!TL_DELAYS.includes(this.o.opp.tl)) this.o.opp.tl = this.o.tl;
+    this.clockSide = 'me'; // whose clock the sliders show: 'me' or 'opp'
     this.custom = null;
     this.variants = variants;
     this.rulesList = []; // the rule variants (registry.js), once loaded
@@ -44,8 +50,8 @@ export class GameSetup {
     const slider = (id, list, key) => {
       const input = $(id);
       input.max = list.length - 1;
-      input.value = Math.max(0, list.indexOf(this.o[key]));
-      input.oninput = () => { this.o[key] = list[+input.value]; this.render(); };
+      input.value = Math.max(0, list.indexOf(this.clock()[key]));
+      input.oninput = () => { this.clock()[key] = list[+input.value]; this.render(); };
       input.onchange = () => this.save();
     };
     slider('#setup-minutes', MINUTES, 'minutes');
@@ -53,7 +59,7 @@ export class GameSetup {
     slider('#setup-tl', TL_DELAYS, 'tl');
     $('#setup-presets').replaceChildren(...PRESETS.map((p) => el('button', {
       type: 'button', dataset: { m: p.m, i: p.i, tl: p.tl }, title: p.title || '',
-      onclick: () => { Object.assign(this.o, { minutes: p.m, inc: p.i, tl: p.tl, timed: true }); this.syncSliders(); this.save(); },
+      onclick: () => { Object.assign(this.clock(), { minutes: p.m, inc: p.i, tl: p.tl }); this.o.timed = true; this.syncSliders(); this.save(); },
     }, p.label || `${p.m}+${p.i}`)));
     $$('#setup-side button').forEach((b) => (b.onclick = () => { this.o.side = b.dataset.v; this.save(); }));
     $('#setup-level').replaceChildren(...Array.from({ length: 8 }, (_, i) => {
@@ -62,7 +68,16 @@ export class GameSetup {
         el('input', { type: 'radio', name: 'setup-level', value: level, 'aria-label': `Level ${level}`, onchange: () => { this.o.level = level; this.save(); } }),
         el('span', { text: level }));
     }));
-    $$('#setup-view button').forEach((b) => (b.onclick = () => { this.o.view = b.dataset.v; this.save(); }));
+    $('#setup-blind').onchange = () => { this.o.view = $('#setup-blind').checked ? 'blindfold' : 'normal'; this.save(); };
+    $('#setup-split').onchange = () => {
+      this.o.split = $('#setup-split').checked;
+      // The other side starts from this one's clock.
+      if (this.o.split) this.o.opp = { minutes: this.o.minutes, inc: this.o.inc, tl: this.o.tl };
+      this.clockSide = 'me';
+      this.syncSliders();
+      this.save();
+    };
+    $$('#setup-clock-side button').forEach((b) => (b.onclick = () => { this.clockSide = b.dataset.v; this.syncSliders(); this.render(); }));
     $('#setup-book').onchange = () => { this.o.book = $('#setup-book').checked; this.save(); };
     $('#setup-native').onchange = () => { setNativePlay($('#setup-native').checked); this.render(); };
     app.playEngine.on((m) => { if ((m.type === 'status' || m.type === 'switch') && this.dialog.open) this.render(); });
@@ -170,10 +185,29 @@ export class GameSetup {
     tlRow.title = TL_TITLE;
   }
 
+  /** The clock the sliders edit: yours, or (with different clocks) the other side's. */
+  clock() {
+    return this.splitting() && this.clockSide === 'opp' ? this.o.opp : this.o;
+  }
+
+  /** Whether each side may have its own clock: with a friend or Kairos (never the lobby), a timed standard game. */
+  splitAllowed() {
+    return this.o.timed && !this.ruleVariant() && !this.opening && this.mode !== 'online';
+  }
+
+  /** Whether the sides play different clocks. */
+  splitting() { return !!this.o.split && this.splitAllowed(); }
+
+  /** What the other side is called in the clock tabs. */
+  opponentName() {
+    return this.mode === 'computer' ? 'Kairos' : this.mode === 'challenge' && this.target ? this.target.name : 'Opponent';
+  }
+
   syncSliders() {
-    $('#setup-minutes').value = MINUTES.indexOf(this.o.minutes);
-    $('#setup-inc').value = INCREMENTS.indexOf(this.o.inc);
-    $('#setup-tl').value = TL_DELAYS.indexOf(this.o.tl);
+    const c = this.clock();
+    $('#setup-minutes').value = MINUTES.indexOf(c.minutes);
+    $('#setup-inc').value = INCREMENTS.indexOf(c.inc);
+    $('#setup-tl').value = TL_DELAYS.indexOf(c.tl);
   }
 
   save() {
@@ -189,34 +223,55 @@ export class GameSetup {
     return { base_ms: this.o.minutes * 60000, inc_ms: this.o.inc * 1000, delay_ms: 0, tl_delay_ms: this.o.tl * 1000 };
   }
 
+  /** The other side's clock in ms, when the sides play different ones (else null). */
+  opponentClock() {
+    if (!this.splitting()) return null;
+    const o = this.o.opp;
+    return { base_ms: o.minutes * 60000, inc_ms: o.inc * 1000, delay_ms: 0, tl_delay_ms: o.tl * 1000 };
+  }
+
   render() {
     this.renderRules();
     const timed = this.o.timed;
     $$('#setup-timed button').forEach((b) => b.classList.toggle('on', (b.dataset.v === 'timed') === timed));
     $('#setup-clock').classList.toggle('hidden', !timed);
-    $('#setup-minutes-v').textContent = this.o.minutes;
-    $('#setup-inc-v').textContent = `${this.o.inc} s`;
-    $('#setup-tl-v').textContent = `${this.o.tl} s`;
-    $$('#setup-presets button').forEach((b) => b.classList.toggle('on', +b.dataset.m === this.o.minutes && +b.dataset.i === this.o.inc && +b.dataset.tl === this.o.tl));
+    // Different clocks: a tab for each side, showing its time control.
+    const split = this.splitting();
+    if (!split) this.clockSide = 'me';
+    const c = this.clock();
+    $('#setup-split-row').classList.toggle('hidden', !this.splitAllowed());
+    $('#setup-split').checked = split;
+    $('#setup-clock-side').classList.toggle('hidden', !split);
+    if (split) {
+      const tabs = $$('#setup-clock-side button');
+      tabs[0].textContent = `You · ${tcLabel(this.timeControl())}`;
+      tabs[1].textContent = `${this.opponentName()} · ${tcLabel(this.opponentClock())}`;
+      tabs.forEach((b) => { b.classList.toggle('on', b.dataset.v === this.clockSide); b.setAttribute('aria-selected', String(b.dataset.v === this.clockSide)); });
+    }
+    $('#setup-minutes-v').textContent = c.minutes;
+    $('#setup-inc-v').textContent = `${c.inc} s`;
+    $('#setup-tl-v').textContent = `${c.tl} s`;
+    $$('#setup-presets button').forEach((b) => b.classList.toggle('on', +b.dataset.m === c.minutes && +b.dataset.i === c.inc && +b.dataset.tl === c.tl));
     $$('#setup-side button').forEach((b) => b.classList.toggle('on', b.dataset.v === this.o.side));
     $$('#setup-level input').forEach((i) => { i.checked = +i.value === this.o.level; });
     $('#setup-book').checked = this.o.book !== false;
-    $$('#setup-view button').forEach((b) => b.classList.toggle('on', b.dataset.v === (this.o.view || 'normal')));
+    $('#setup-blind').checked = this.o.view === 'blindfold';
     $('#setup-view-row').classList.toggle('hidden', !this.viewable());
     this.renderNative();
     const computer = this.mode === 'computer';
     $$('.setup-computer').forEach((n) => n.classList.toggle('hidden', !computer));
     // A rule variant against Kairos: its strength only (no opening book; the desktop app plays it
     // when it can, as the switch below says, else the browser's engine).
-    $('#setup-book').closest('.toggle-pair').classList.toggle('hidden', !computer || !!this.ruleVariant());
+    $('#setup-book-row').classList.toggle('hidden', !computer || !!this.ruleVariant());
     $$('.setup-human').forEach((n) => n.classList.toggle('hidden', computer));
     const why = this.unratedReason();
     $('#setup-rated').disabled = !!why;
     $('#setup-rated').checked = !why && this.o.rated !== false;
     $('#setup-rated-note').textContent = why || '';
+    $('#setup-rated-note').classList.toggle('hidden', !why || computer);
     $('#setup-submit').textContent = this.mode === 'challenge' ? `Challenge ${this.target.name}` : SUBMIT[this.mode] || SUBMIT.online;
     $('#setup-title').textContent = this.mode === 'challenge' ? `Challenge ${this.target.name}` : 'Game options';
-    $('#setup-submit').title = timed ? tcLabel(this.timeControl()) : 'Unlimited time';
+    $('#setup-submit').title = !timed ? 'Unlimited time' : split ? `You ${tcLabel(this.timeControl())} · ${this.opponentName()} ${tcLabel(this.opponentClock())}` : tcLabel(this.timeControl());
     if (this.ruleVariant() && this.mode !== 'challenge') $('#setup-title').textContent = this.ruleVariant().meta.name + (this.opening ? ' · from the position on your board' : '');
   }
 
@@ -238,6 +293,7 @@ export class GameSetup {
       this.picker.setCustom('__custom', 'Custom position');
     }
     $('#setup-error').classList.add('hidden');
+    this.clockSide = 'me';
     this.syncSliders();
     this.render();
     if (!this.dialog.open) this.dialog.showModal();
@@ -248,6 +304,7 @@ export class GameSetup {
     if (this.ruleVariant()) return 'Rule variants are casual for now';
     if (!account.profile) return 'Sign in to play rated';
     if (!this.o.timed) return 'Rated games need a clock';
+    if (this.splitting()) return 'Different clocks are not rated';
     if (!RATED_VARIANTS.includes(this.variant())) return 'Rated: Standard and Turn Zero';
     return null;
   }
@@ -271,7 +328,8 @@ export class GameSetup {
     if (btn.disabled) return;
     btn.disabled = true;
     const color = this.o.side === 'w' ? 1 : this.o.side === 'b' ? 2 : null;
-    const body = { variant: this.variant(), color, ...this.timeControl() };
+    const opp = this.opponentClock();
+    const body = { variant: this.variant(), color, ...this.timeControl(), ...(opp ? { opp } : {}) };
     if (!body.variant) {
       $('#setup-error').textContent = 'The custom position is no longer here: choose a start position.';
       $('#setup-error').classList.remove('hidden');
@@ -365,7 +423,7 @@ export class GameSetup {
    */
   renderNative() {
     const e = this.app.playEngine.chosen;
-    $('#setup-native-row').classList.toggle('hidden', !e);
+    $('#setup-native-row').classList.toggle('hidden', !e || this.mode !== 'computer' || !!this.ruleVariant());
     if (!e) return;
     const on = nativePlay();
     $('#setup-native').checked = on;

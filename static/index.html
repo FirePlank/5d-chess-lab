@@ -1096,10 +1096,15 @@
       <span>Time control</span>
       <div class="seg" id="setup-timed"><button type="button" data-v="timed">Timed</button><button type="button" data-v="unlimited">Unlimited</button></div>
       <div class="setup-clock" id="setup-clock">
+        <div class="seg hidden" id="setup-clock-side" role="tablist" aria-label="Whose clock"><button type="button" data-v="me" role="tab"></button><button type="button" data-v="opp" role="tab"></button></div>
         <label class="slider-row"><span>Minutes per side</span><input type="range" id="setup-minutes" min="0" max="25" step="1"><output id="setup-minutes-v"></output></label>
         <label class="slider-row"><span>Increment in seconds</span><input type="range" id="setup-inc" min="0" max="26" step="1"><output id="setup-inc-v"></output></label>
         <label class="slider-row" id="setup-tl-row" title="Each turn the clock first waits this long per active timeline; unused delay is lost (the 5D tournament format: 5 minutes and 3 s per timeline)"><span>Delay per active timeline</span><input type="range" id="setup-tl" min="0" max="10" step="1"><output id="setup-tl-v"></output></label>
         <div class="tc-presets" id="setup-presets"></div>
+        <div class="field book-row hidden" id="setup-split-row" title="Give the two sides different clocks (time odds). Not for the lobby, and not rated.">
+          <label class="switch"><input type="checkbox" id="setup-split" aria-label="Different time for each side"><span></span></label>
+          <span>Different time for each side</span>
+        </div>
       </div>
     </div>
     <div class="field">
@@ -1111,18 +1116,17 @@
         <button type="button" data-v="b" title="Black"><img src="pieces/king-black.svg" alt="Black"></button>
       </div>
     </div>
-    <div class="field setup-view" id="setup-view-row" title="Blindfold: the pieces are not drawn (the moves are listed; hold Peek to see the board). Kairos plays as usual.">
-      <span>View</span>
-      <div class="seg" id="setup-view"><button type="button" data-v="normal">Normal</button><button type="button" data-v="blindfold">Blindfold</button></div>
-    </div>
-    <div class="field book-row setup-human" id="setup-rated-row">
-      <label class="switch"><input type="checkbox" id="setup-rated" aria-label="Rated"><span></span></label>
-      <span>Rated</span>
-      <span class="muted setup-rated-note" id="setup-rated-note"></span>
-    </div>
     <fieldset class="field skill-field setup-computer"><legend>Strength</legend><div class="skill-pick" id="setup-level"></div></fieldset>
-    <div class="toggle-pair setup-computer">
-      <div class="field book-row" title="Play known opening theory when available">
+    <div class="toggle-pair">
+      <div class="field book-row setup-human" id="setup-rated-row">
+        <label class="switch"><input type="checkbox" id="setup-rated" aria-label="Rated"><span></span></label>
+        <span>Rated</span>
+      </div>
+      <div class="field book-row hidden" id="setup-view-row" title="Blindfold: the pieces are not drawn (the moves are listed; hold Peek to see the board). Kairos plays as usual.">
+        <label class="switch"><input type="checkbox" id="setup-blind" aria-label="Blindfold"><span></span></label>
+        <span>Blindfold</span>
+      </div>
+      <div class="field book-row setup-computer" id="setup-book-row" title="Play known opening theory when available">
         <label class="switch"><input type="checkbox" id="setup-book" checked aria-label="Opening book"><span></span></label>
         <span>Opening book</span>
       </div>
@@ -1132,6 +1136,7 @@
         <i class="engine-tech" id="setup-native-tag">Native</i>
       </div>
     </div>
+    <p class="muted setup-rated-note hidden" id="setup-rated-note"></p>
     <p class="setup-error hidden" id="setup-error"></p>
     <div class="modal-actions">
       <button class="btn" type="button" id="setup-close">Cancel</button>
