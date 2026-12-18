@@ -198,6 +198,7 @@ export class Tutorial {
     this.step = k;
     this.stepMisses = 0;
     this.found = new Set();
+    this.nudgeLen = null;
     this.hinted = 0; // hint levels shown (hintLevels())
     this.wrong = null; // a wrong move left in the action, or 'played' (a wrong action on the board)
     const st = this.st;
@@ -324,9 +325,11 @@ export class Tutorial {
       this.wrong = null;
       this.renderHint();
     }
+    // The action taken back (or cleared) below what the nudge was for: it goes with it.
+    if (this.nudgeLen != null && draft.length < this.nudgeLen) this.clearNudge();
     if (!draft.length) return;
     // A goal step's action, complete: Submit is asked for.
-    if (st.goal) this.askSubmit(v.canSubmit);
+    if (st.goal) this.askSubmit(v.canSubmit, draft.length);
   }
 
   /**
@@ -367,7 +370,7 @@ export class Tutorial {
       this.miss((st.why && st.why[lan]) || 'Not that move. Look at the marks on the board.');
       return true;
     }
-    if (played.length + 1 === fits[0].length) this.askSubmit(true);
+    if (played.length + 1 === fits[0].length) this.askSubmit(true, played.length + 1);
     return true;
   }
 
@@ -375,11 +378,19 @@ export class Tutorial {
    * An action ready (`ready`) or not: the tutorial never submits for the learner, as in a game
    * nothing is played until Submit, so it asks for it and makes the button pulse.
    */
-  askSubmit(ready) {
+  askSubmit(ready, len = null) {
     $('#draft-submit').classList.toggle('tut-pulse', ready);
-    if (!ready) return;
+    if (!ready) { this.clearNudge(); return; }
+    this.nudgeLen = len;
     const first = this.lesson === 0;
     this.say(first ? 'Good. Now press **Submit** (or F) to end your turn.' : 'Now press **Submit** (or F).', 'nudge');
+  }
+
+  /** Take the "press Submit" message down (the action it was for is gone). */
+  clearNudge() {
+    this.nudgeLen = null;
+    $('#draft-submit').classList.remove('tut-pulse');
+    if ($('#tut-feedback').classList.contains('nudge')) this.say('', '');
   }
 
   async submit(moves) {
