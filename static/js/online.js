@@ -12,7 +12,7 @@ import { moveText } from './notation.js';
 import { preview } from './openings.js';
 import { gameView, setGameView } from './prefs.js';
 import { sb, rowById, rpc, query, edge, pid, tab, live, setPresence, serverNow, syncClock, onConnection, onPing, intent, isOutstanding, report } from './net.js';
-import { tcLabel, tcText, speed, clockText } from './tc.js';
+import { tcLabel, tcText, speed, clockText, sideClock, gameLabel, gameText, gameSpeed } from './tc.js';
 import { account, ratingText, profileHref, refreshAccount } from './account.js';
 import { refreshChallenges } from './header.js';
 import * as fairplay from './fairplay.js';
@@ -239,6 +239,12 @@ export class OnlineGame {
     $('#challenge').classList.remove('hidden');
     const s = st.seek;
     const tc = { base_ms: s.base_ms, inc_ms: s.inc_ms, delay_ms: s.delay_ms, tl_delay_ms: s.tl_delay_ms };
+    // Different clocks: the owner's is in the seek's own fields, the opponent's in opp_*.
+    const oppTc = s.opp_base_ms != null ? { base_ms: s.opp_base_ms, inc_ms: s.opp_inc_ms, delay_ms: s.opp_delay_ms, tl_delay_ms: s.opp_tl_delay_ms } : null;
+    const [myTc, theirTc] = oppTc ? (st.owner ? [tc, oppTc] : [oppTc, tc]) : [tc, tc];
+    const clockSpan = oppTc
+      ? el('span', { title: `You: ${tcText(myTc)}. ${st.owner ? 'Your opponent' : s.owner_name || 'Your opponent'}: ${tcText(theirTc)}`, text: `You ${tcLabel(myTc)} · ${st.owner ? 'Opponent' : s.owner_name || 'Opponent'} ${tcLabel(theirTc)}` })
+      : el('span', { title: tcText(tc), text: `${speed(tc)} ${tcLabel(tc)}` });
     const to = s.to_user ? s.to_name : null;
     $('#challenge-title').textContent = to ? (st.owner ? `Challenge to ${to}` : `Challenge from ${s.owner_name}`)
       : st.owner ? 'Challenge a friend' : 'Open challenge';
@@ -246,7 +252,7 @@ export class OnlineGame {
       : 'Send this link to your friend to play:';
     const side = s.color ? (st.owner ? (s.color === 1 ? 'You play White' : 'You play Black') : (s.color === 1 ? 'You play Black' : 'You play White')) : 'Sides drawn at random';
     $('#challenge-props').replaceChildren(...[
-      el('span', { text: s.variant }), ' · ', el('span', { title: tcText(tc), text: `${speed(tc)} ${tcLabel(tc)}` }), ' · ',
+      el('span', { text: s.variant }), ' · ', clockSpan, ' · ',
       el('span', { text: s.rated ? 'Rated' : 'Casual' }), ' · ', el('span', { text: side }),
       !st.owner && s.owner_name ? el('span', { text: ` · from ${s.owner_name}${s.owner_rating != null ? ` (${ratingText(s.owner_rating, s.owner_provisional)})` : ''}` }) : null,
     ].filter((x) => x != null));
@@ -770,8 +776,9 @@ export class OnlineGame {
     this.searchFor = r.ply;
     const position = view.position;
     const left = this.timeLeft(r.engine_color);
+    const own = sideClock(r, r.engine_color); // Kairos's clock (a game can give each side its own)
     const limits = r.base_ms != null
-      ? { movetime: null, timeLeft: Math.max(100, Math.round(left.ms)), increment: r.inc_ms, delay: r.delay_ms, delayPerTimeline: r.tl_delay_ms }
+      ? { movetime: null, timeLeft: Math.max(100, Math.round(left.ms)), increment: own.inc_ms, delay: own.delay_ms, delayPerTimeline: own.tl_delay_ms }
       : { movetime: UNTIMED_MOVETIME };
     const p = this.engine.search({ position, newGame: r.ply <= 1, book: r.engine_book !== false, skillLevel: r.engine_level || 8, ...limits });
     this.searchId = this.engine.reqId;
@@ -1128,7 +1135,7 @@ export class OnlineGame {
       this.firstMoverOf = this.start;
       this.firstMover = this.rules.call({ cmd: 'view', node: 0, draft: [] }).view.player === 1 ? 2 : 1;
     }
-    const out = { 1: g.base_ms, 2: g.base_ms };
+    const out = { 1: sideClock(g, 1).base_ms, 2: sideClock(g, 2).base_ms };
     const moves = g.moves || [];
     for (let i = 0; i < Math.min(n.ply, moves.length); i++) {
       if (moves[i].clk != null) out[i % 2 === 0 ? this.firstMover : 3 - this.firstMover] = moves[i].clk;
@@ -1146,7 +1153,7 @@ export class OnlineGame {
       $(`#og-${pos}-delay`).textContent = '';
       const bar = $(`#og-${pos}`);
       bar.classList.remove('running', 'delaying');
-      bar.classList.toggle('lowtime', past[side] < g.base_ms / 8);
+      bar.classList.toggle('lowtime', past[side] < sideClock(g, side).base_ms / 8);
     }
   }
 
@@ -1170,7 +1177,7 @@ export class OnlineGame {
         const bar = $(`#og-${pos}`);
         bar.classList.toggle('running', running && delayLeft <= 0);
         bar.classList.toggle('delaying', running && delayLeft > 0);
-        bar.classList.toggle('lowtime', ms < r.base_ms / 8);
+        bar.classList.toggle('lowtime', ms < sideClock(r, side).base_ms / 8);
       }
       // A flag fell on this display: the server decides (once per turn).
       if (running && ms <= 0 && this.flagFor !== r.turn_started_at) {
@@ -1183,7 +1190,7 @@ export class OnlineGame {
         }, 2200);
       }
       // Our clock below an eighth of the start: one sound per game.
-      if (running && side === this.role && !this.lowtimePlayed && ms < r.base_ms / 8 && r.base_ms >= 60000) {
+      if (running && side === this.role && !this.lowtimePlayed && ms < sideClock(r, side).base_ms / 8 && sideClock(r, side).base_ms >= 60000) {
         this.lowtimePlayed = true;
         sounds.play('end', { volume: 0.7 });
       }
@@ -1375,17 +1382,16 @@ export class OnlineGame {
     if (!this.active) return;
     const g = this.row || this.finished;
     if (!g) return;
-    const tc = { base_ms: g.base_ms, inc_ms: g.inc_ms, delay_ms: g.delay_ms, tl_delay_ms: g.tl_delay_ms };
     const mins = Math.round((Date.now() - Date.parse(g.created_at)) / 60000);
     const ago = mins < 1 ? 'just now' : mins < 60 ? `${mins} minute${mins === 1 ? '' : 's'} ago` : `${Math.round(mins / 60)} h ago`;
     // Blindfold, and how many times the player peeked (this browser's own record).
     const view = this.role ? gameView(this.id) : null;
     const peeks = view && view.peeks ? ` · ${view.peeks} peek${view.peeks === 1 ? '' : 's'}` : '';
     $('#og-meta').replaceChildren(
-      el('div', { class: 'og-meta-line' }, el('b', { text: g.variant }), ` · ${speed(tc)} ${tcLabel(tc)}`,
+      el('div', { class: 'og-meta-line' }, el('b', { text: g.variant }), ` · ${gameSpeed(g)} ${gameLabel(g)}`,
         (this.row && this.row.engine_color) ? ' · Against Kairos' : g.rated ? ' · Rated' : ' · Casual', g.private ? ' · Private' : '',
         view && view.mode === 'blindfold' ? ` · Blindfold${peeks}` : ''),
-      el('div', { class: 'og-meta-line muted', title: tcText(tc), text: `Started ${ago}` }));
+      el('div', { class: 'og-meta-line muted', title: gameText(g), text: `Started ${ago}` }));
     $('#og-watchers').classList.toggle('hidden', !this.spectators);
     $('#og-watchers-n').textContent = this.spectators;
   }

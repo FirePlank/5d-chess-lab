@@ -8,7 +8,7 @@ import { GameSetup } from './setup.js';
 import { preview } from './openings.js';
 import { sounds } from './sound.js';
 import { sb, rpc, query, pid, tab, live, setPresence, serverNow, syncClock, report, onConnection } from './net.js';
-import { tcLabel, tcText, speed, clockText } from './tc.js';
+import { tcLabel, tcText, speed, clockText, gameLabel, gameText } from './tc.js';
 import { account, ratingText } from './account.js';
 import { loadAll } from './variants/registry.js';
 import { $, el, toast, store } from './util.js';
@@ -396,7 +396,7 @@ export class Home {
   async loadGames() {
     pid.then((p) => { this.mePid = p; });
     const { data, error } = await sb().from('live_games')
-      .select('id,variant,position,moves,ply,white,black,engine_color,engine_level,private,base_ms,inc_ms,delay_ms,tl_delay_ms,white_ms,black_ms,color_ticking,turn_started_at,turn_delay_ms,result,termination,ended_at,updated_at,rated,white_name,black_name,white_rating,black_rating,white_rd,black_rd')
+      .select('id,variant,position,moves,ply,white,black,engine_color,engine_level,private,base_ms,inc_ms,delay_ms,tl_delay_ms,black_base_ms,black_inc_ms,black_delay_ms,black_tl_delay_ms,white_ms,black_ms,color_ticking,turn_started_at,turn_delay_ms,result,termination,ended_at,updated_at,rated,white_name,black_name,white_rating,black_rating,white_rd,black_rd')
       .order('updated_at', { ascending: false }).limit(50);
     if (error) return;
     this.games = new Map(data.map((g) => [g.id, g]));
@@ -488,9 +488,8 @@ export class Home {
       board.classList.add('fg-board');
     } catch (e) { /* the card shows no board */ }
     const result = g.result ? el('div', { class: 'fg-result', text: g.result === '*' ? 'Aborted' : g.result.replace('1/2-1/2', '½-½') }) : null;
-    const tc = { base_ms: g.base_ms, inc_ms: g.inc_ms, delay_ms: g.delay_ms, tl_delay_ms: g.tl_delay_ms };
-    return el('a', { class: 'featured-card', href: `#/game/${g.id}`, dataset: { id: g.id }, title: `${g.variant} · ${tcText(tc)}` },
-      bar(2), board, bar(1), el('div', { class: 'fg-meta', text: `${g.variant.replace(/^Standard - /, '')} · ${tcLabel(tc)} · ${g.ply} action${g.ply === 1 ? '' : 's'}` }), result);
+    return el('a', { class: 'featured-card', href: `#/game/${g.id}`, dataset: { id: g.id }, title: `${g.variant} · ${gameText(g)}` },
+      bar(2), board, bar(1), el('div', { class: 'fg-meta', text: `${g.variant.replace(/^Standard - /, '')} · ${gameLabel(g)} · ${g.ply} action${g.ply === 1 ? '' : 's'}` }), result);
   }
 
   tickClocks() {

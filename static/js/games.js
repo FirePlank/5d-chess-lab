@@ -9,7 +9,7 @@ import { listGames, deleteGame, clearGames, recordLine, updateGame } from './his
 import { sb, pid } from './net.js';
 import { resultText } from './online.js';
 import { account } from './account.js';
-import { tcLabel } from './tc.js';
+import { tcLabel, gameLabel } from './tc.js';
 import { finishedRows, variantsById, seatOf, seatScore, opponentsOf, endingText, rowTc, migrateSaved } from './variants/records.js';
 
 /** Your online games from the server (finished, with at least one action), newest first. */
@@ -19,7 +19,7 @@ async function onlineGames() {
   const me = await pid;
   const user = account.profile && account.profile.user_id;
   const { data, error } = await c.from('player_games')
-    .select('color, score, game:games(id, created_at, ended_at, variant, result, termination, move_count, base_ms, inc_ms, delay_ms, tl_delay_ms, white_name, black_name)')
+    .select('color, score, game:games(id, created_at, ended_at, variant, result, termination, move_count, base_ms, inc_ms, delay_ms, tl_delay_ms, black_base_ms, black_inc_ms, black_delay_ms, black_tl_delay_ms, white_name, black_name)')
     .or(user ? `player.eq.${me},user_id.eq.${user}` : `player.eq.${me}`).limit(500);
   if (error || !data) return [];
   return data.filter((r) => r.game).map((r) => {
@@ -30,7 +30,7 @@ async function onlineGames() {
       id: `o:${g.id}`, online: g.id, kind: 'online', started: Date.parse(g.created_at), ended: Date.parse(g.ended_at),
       variant: g.variant, human, white: r.color === 1 ? 'You' : opponent, black: r.color === 2 ? 'You' : opponent,
       result: g.result, reason: resultText(g.result, g.termination), moves: { length: g.move_count },
-      timeControl: tcLabel(g), engine: /^Kairos/.test(opponent) ? { version: opponent } : null,
+      timeControl: gameLabel(g), engine: /^Kairos/.test(opponent) ? { version: opponent } : null,
     };
   });
 }

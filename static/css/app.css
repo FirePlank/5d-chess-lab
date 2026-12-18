@@ -1512,7 +1512,10 @@ html[data-home-prompt="dismissed"] .new-prompt { display: none; }
 .acct-provider.discord { background: #5865f2; border-color: #5865f2; color: #fff; }
 .acct-provider.discord:hover { background: #4752c4; }
 .acct-small { font-size: 12.5px; }
-.setup-rated-note { margin-left: auto; font-size: 12.5px; }
+.setup-rated-note { margin: -6px 0 14px; font-size: 12.5px; }
+#setup-split-row { margin: 2px 0 0; }
+#setup-clock-side { margin: 0; align-self: flex-start; }
+#setup-clock-side button { max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .seek-rating, .fg-rating { margin-left: 6px; color: var(--muted); font-weight: 500; }
 .seek-rated { margin-left: 8px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
   background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--strong); }
