@@ -49,6 +49,32 @@ function stars(n, cls = '') {
   return el('span', { class: 'tut-stars ' + cls, title: n ? `${n} of 3 stars` : 'Not completed yet' }, svg(n >= 1), svg(n >= 2), svg(n >= 3));
 }
 
+/**
+ * A reading step that is followed, on the same position, by a step that asks for a move would make
+ * the learner press Continue before the move it already told them to make: the two become one
+ * (the reading first in the text, the marks of both on the board).
+ */
+function mergeReads() {
+  const join = (a, b) => {
+    const out = { ...(a || {}) };
+    for (const [k, v] of Object.entries(b || {})) out[k] = Array.isArray(v) ? [...(out[k] || []), ...v] : v;
+    return out;
+  };
+  for (const l of LESSONS) {
+    if (l.merged) continue;
+    l.merged = true;
+    const steps = [];
+    for (let i = 0; i < l.steps.length; i++) {
+      const a = l.steps[i], b = l.steps[i + 1];
+      if (a.type === 'read' && b && b.type === 'play' && !b.at && !b.then && !a.then && !a.inactive) {
+        steps.push({ ...a, ...b, type: 'play', say: `${a.say} ${b.say}`, mark: join(a.mark, b.mark), check: a.check || b.check });
+        i++;
+      } else steps.push(a);
+    }
+    l.steps = steps;
+  }
+}
+
 export class Tutorial {
   constructor(app) {
     this.app = app;
@@ -57,6 +83,7 @@ export class Tutorial {
     this.lesson = null; // index into LESSONS
     this.step = 0;
     this.node = 0;
+    this.trail = []; // the steps left behind: {step, node it began at}, for Back
     this.phase = 'idle'; // 'doing' | 'done' | 'busy' | 'complete'
     this.source = {
       mode: 'tutorial',
@@ -75,7 +102,9 @@ export class Tutorial {
     this.rules = await Rules.create();
     this.source.rules = this.rules;
     this.rules.call({ cmd: 'new', position: 'Standard' });
+    mergeReads();
     $('#tut-next').onclick = () => this.next();
+    $('#tut-back').onclick = () => this.back();
     $('#tut-hint').onclick = () => this.hint();
     $('#tut-retry').onclick = () => this.enter(this.step, { retry: true });
     $('#tut-again').onclick = () => this.tryAgain();
@@ -150,6 +179,7 @@ export class Tutorial {
   // ---------------------------------------------------------------- lessons and steps
   start(i) {
     this.lesson = i;
+    this.trail = [];
     this.help = 0; // the most help a step of this lesson took: 0 none, 1 a clue or the piece, 2 the move
     this.board.fitted = false;
     $('#tut-title').textContent = this.cur.title;
@@ -200,8 +230,18 @@ export class Tutorial {
   next() {
     if (this.phase === 'complete') return this.nextLesson();
     if (this.phase !== 'done' && !(this.st.type === 'read' && this.phase === 'doing')) return;
+    this.trail.push({ step: this.step, node: this.entryNode });
     if (this.step + 1 < this.cur.steps.length) this.enter(this.step + 1);
     else this.complete();
+  }
+
+  /** The step before: as it began (the position it left, and the opponent's opening action again). */
+  back() {
+    if (this.phase === 'busy' || this.phase === 'complete') return;
+    const t = this.trail.pop();
+    if (!t) return;
+    this.entryNode = t.node;
+    this.enter(t.step, { retry: true });
   }
 
   complete() {
@@ -508,6 +548,7 @@ export class Tutorial {
     next.textContent = this.step + 1 < this.cur.steps.length ? 'Continue' : 'Finish lesson';
     $('#tut-task').textContent = { play: 'Your move', click: 'Click on the board', choose: 'Pick an answer', read: '' }[st.type] || '';
     $('#tut-task').classList.toggle('hidden', ready || st.type === 'read');
+    $('#tut-back').classList.toggle('hidden', !this.trail.length);
     this.renderHint();
     this.renderDots();
     if (ready) setTimeout(() => next.focus({ preventScroll: true }), 0);

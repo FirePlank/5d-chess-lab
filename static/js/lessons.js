@@ -63,6 +63,9 @@ const P_CAPTURE = small('4k/5/2P2/5/K4:0:1:w', '4k/5/2P2/5/1K3:0:1:b', '4k/5/2P2
 // A black rook on L1 attacks the white king on L0 across timelines.
 const CHECK = small('4k/5/2N2/5/2K2:0:1:w', '3k1/5/5/5/B1r2:1:1:w');
 // White's king left e1 on turn 2; Black's rook has reached e1 since and can slide back to turn 1.
+// A black piece travels only to the boards where Black is to move: that is, back over (0T2b),
+// where the king has already left e1 (the white-to-move board of turn 2, where it still stands,
+// is not on the way), to (0T1b), where it is still on e1.
 const TIME_CHECK = '(0T1)a1a2 submit (0T1)a4e4 submit (0T2)e1d2 submit (0T2)e4e1 submit';
 // The 5D game's "Tricky Checkmates 3" (two even timelines, +0 and -0): mate by making Black
 // play both, where its only piece on +0 is a pawn.
@@ -134,7 +137,7 @@ export const goals = {
   has: (lan, why) => ({ moves }) => moves.some((m) => moveLan(m) === lan) || why,
   /** Checkmate. */
   mate: (why) => ({ after }) => after.status === 'checkmate' || (after.status === 'stalemate'
-    ? 'Stalemate! Black has no move, but isn’t in check: that’s only a draw.' : why || 'Not mate: Black still has a way out.'),
+    ? 'Stalemate! Black has no move, but isn’t in check: that’s only a draw.' : why || 'Not checkmate: Black still has a way out.'),
 };
 
 /** The sections of the lesson list (after lichess.org/learn's), in order. */
@@ -333,7 +336,7 @@ export const LESSONS = [
     ],
   },
   {
-    id: 'active', title: 'Active timelines', blurb: 'Why you can’t branch forever.',
+    id: 'active', title: 'Active timelines', blurb: 'Why branching is limited.',
     recap: [
       'Each side may lead by one timeline at most.',
       'Extra timelines are inactive: faded, they don’t hold the present back, and nobody has to play them.',
@@ -380,9 +383,9 @@ export const LESSONS = [
         mark: { boards: ['(2T4w)', '(-1T4w)'] },
       },
       {
-        type: 'choose', say: 'Why do you think this rule exists?',
-        options: ['Without it, you could dodge any attack by branching into the past forever', 'To keep the screen tidy'], answer: 0,
-        ok: 'Each new timeline can drag the present back. Without a limit, a player could stall forever.',
+        type: 'choose', say: 'What is one reason for this rule?',
+        options: ['Without it, you could dodge a huge number of attacks by branching into the past', 'To keep the screen tidy'], answer: 0,
+        ok: 'Each new timeline can drag the present back, so without a limit a player could keep dodging for a very long time. (Not forever, since the board is finite, but a lot.) That is one reason for the rule; it also keeps the game from filling with timelines nobody has to play.',
       },
     ],
   },
@@ -426,9 +429,9 @@ export const LESSONS = [
         ok: 'That knight differed from your rook in one dimension only: the turn.',
       },
       {
-        type: 'choose', say: 'Which of these is a rook move?',
-        options: ['Same square, three turns back', 'One file right and one turn back', 'One timeline down and two squares up'], answer: 0,
-        ok: 'One dimension at a time. The other two change two dimensions: not rook moves.',
+        type: 'choose', at: [RB_FIND], say: 'Your rook is on a3 of turn 3. Which of these is a rook move from there?',
+        options: ['Same square, two turns back: a3 of turn 1', 'One file right and one turn back: b3 of turn 2', 'One timeline down and two squares up'], answer: 0,
+        ok: 'The move you just made: one dimension, the turn. The other two change two dimensions at once: not rook moves.',
       },
     ],
   },
@@ -506,9 +509,9 @@ export const LESSONS = [
         ok: 'Every dimension at once. That’s why queens are so dangerous in 5D.',
       },
       {
-        type: 'choose', at: [Q_THREE], say: 'Which of these is **not** a queen move?',
-        options: ['Same square, two turns back', 'One step in all four dimensions', 'Two files right and one turn back'], answer: 2,
-        ok: 'Two and one aren’t the same distance: that’s a knight move.',
+        type: 'choose', at: [Q_THREE], say: 'Your queen is on c2 of turn 3. Which of these is **not** a queen move from there?',
+        options: ['The knight on d3 of turn 2: one file right, one rank up, one turn back', 'The same square, c2, two turns back', 'e2 of turn 2: two files right and one turn back'], answer: 2,
+        ok: 'Two files and one turn aren’t the same distance: that’s a knight move.',
       },
     ],
   },
@@ -686,8 +689,8 @@ export const LESSONS = [
     steps: [
       {
         type: 'read', at: [small('4k/r4/5/5/R3K:0:1:w'), TIME_CHECK], check: true,
-        say: 'Your king on d2 looks safe. But the rook can slide back in time and capture it **where it stood on turn 1**.',
-        mark: { threats: ['(0T3w)e1>(0T1w)e1'] },
+        say: 'Your king on d2 looks safe. But Black’s rook can slide back two turns, to boards where Black moves, and capture it **where it stood on turn 1**.',
+        mark: { threats: ['(0T3w)e1>(0T1b)e1'] },
       },
       {
         type: 'choose', check: true, predict: true,
@@ -707,7 +710,7 @@ export const LESSONS = [
     id: 'mate', title: 'Checkmate', blurb: 'Leave no escape, in space or in time.', category: 'fundamentals',
     recap: [
       'Checkmate: in check, with no legal turn at all. You win.',
-      'In 5D, kings can escape through time and across timelines; a mate must stop those too.',
+      'In 5D, kings can escape through time and across timelines; a checkmate must stop those too.',
     ],
     steps: [
       {
@@ -722,22 +725,22 @@ export const LESSONS = [
         mark: { arrows: ['(0T3)e2>(0T3)e5'] },
         solution: '(0T3)e2e5', reply: '(0T3)a5(0T2)a5',
         wrong: 'Move the rook up to e5.',
-        ok: 'The king **escaped into the past**, where your rook wasn’t on the fifth rank yet. Not mate!',
+        ok: 'The king **escaped into the past**, where your rook wasn’t on the fifth rank yet. Not checkmate!',
       },
       {
         type: 'play', at: [small('k4/5/K4/5/5:0:1:w', '3RR/5/K4/5/4n:1:1:w')], goal: goals.mate(),
-        say: 'Mate the king on L0 using a rook from L1. Escapes onto L1 must be covered too.',
+        say: 'Checkmate the king on L0 using a rook from L1. Escapes onto L1 must be covered too.',
         solution: '(1T1)e5(0T1)e5',
-        ok: 'Checkmate across timelines! One rook mates on L0 while the other guards L1.',
+        ok: 'Checkmate across timelines! One rook checkmates on L0 while the other guards L1.',
       },
     ],
   },
   {
-    id: 'stalemate', title: 'Stalemate or mate?', blurb: 'When no legal turn is a draw, and when it’s a loss.', category: 'fundamentals',
+    id: 'stalemate', title: 'Stalemate or checkmate?', blurb: 'When no legal turn is a draw, and when it’s a loss.', category: 'fundamentals',
     recap: [
       'No legal turn and not in check: stalemate, a draw.',
       'No legal turn while in check: checkmate. Remember a turn must play every board in the present.',
-      'On this site (the tournament rule), a stalemated side whose kings are all on inactive timelines loses.',
+      'On this site (the tournament rule), a stalemated side whose kings are all on inactive timelines loses. Why: nobody plays inactive boards, so those kings are safe from checkmate, and a draw by stalemate would be a free escape.',
     ],
     steps: [
       {
@@ -748,15 +751,15 @@ export const LESSONS = [
       },
       {
         type: 'play', goal: goals.mate(), submit: 'self',
-        say: 'Mate in one. Black must play **both** timelines, and its only piece on L+0 is a pawn. Use your bishop and a pawn.',
+        say: 'Checkmate in one. Black must play **both** timelines, and its only piece on L+0 is a pawn. Use your bishop and a pawn.',
         solution: '(-1T1)b1e4 (0T1)a1a3',
-        ok: 'The pawn blocks Black’s only piece on L+0, and Be4 attacks the king’s past self. Black can’t answer both: mate!',
+        ok: 'The pawn blocks Black’s only piece on L+0, and Be4 attacks the king’s past self. Black can’t answer both: checkmate!',
       },
       {
         type: 'choose', at: [TRICKY],
         say: 'A stalemate, but all of Black’s kings are on **inactive** timelines. What is the result on this site?',
         options: ['A draw', 'Black loses: its kings are exiled'], answer: 1,
-        ok: 'The community tournament rule: exiled kings lose a stalemate. If both or neither side is exiled, it’s a draw.',
+        ok: 'The community tournament rule: exiled kings lose a stalemate. Why: nobody has to play inactive boards, so those kings can’t be checkmated, and stalemate would be a free escape. If both or neither side is exiled, it’s a draw.',
       },
     ],
   },
@@ -816,7 +819,7 @@ export const LESSONS = [
   {
     id: 'fairy2', title: 'Royal pieces', blurb: 'Royal queen and common king.', piece: 'royalqueen', category: 'advanced',
     recap: [
-      'Royal queen: moves like a queen, but is royal: it can be checked and mated like a king.',
+      'Royal queen: moves like a queen, but is royal: it can be checked and checkmated like a king.',
       'Common king: moves like a king, but is not royal: it can be captured like any piece.',
     ],
     steps: [
@@ -864,7 +867,7 @@ export const LESSONS = [
         ok: 'The king stepped to e4.',
       },
       {
-        type: 'play', goal: goals.mate(), say: 'Now take the bishop on e3 of turn 1: two turns back. Mate in one.',
+        type: 'play', goal: goals.mate(), say: 'Now take the bishop on e3 of turn 1: two turns back. Checkmate in one.',
         solution: '(0T3)d3(0T1)e3',
         ok: 'Checkmate. The bishop’s future self can’t reach back: timing made the capture safe.',
       },
@@ -891,7 +894,7 @@ export const LESSONS = [
         ok: 'Black had to take. The game now has a past.',
       },
       {
-        type: 'play', goal: goals.mate(), say: 'Mate in one: the other knight checks, and your bishop guards the king’s escape into the past.',
+        type: 'play', goal: goals.mate(), say: 'Checkmate in one: the other knight checks, and your bishop guards the king’s escape into the past.',
         solution: '(0T2)g3f5', alts: ['(0T2)e3f5'],
         ok: 'Checkmate! Your bishop also checks the king’s self of turn 1, two turns back: that needed the board the sacrifice made.',
       },
@@ -918,7 +921,7 @@ export const LESSONS = [
         ok: 'A piece in between shuts that line, so the queen stays where it is, safe. That’s **closing the door**.',
       },
       {
-        type: 'play', goal: goals.mate(), say: 'Close the door with your bishop. Mate in one.',
+        type: 'play', goal: goals.mate(), say: 'Close the door with your bishop. Checkmate in one.',
         solution: '(0T5)f1b5',
         ok: 'Checkmate: Bb5 shuts the line between the bishop and your queen, and the queen checks the king four turns back, its path still open.',
       },
@@ -943,7 +946,7 @@ export const LESSONS = [
         ok: 'The window is open only now. Next turn, the path runs through boards where the pawn still blocks.',
       },
       {
-        type: 'play', goal: goals.mate(), say: 'Phase through: mate in one.',
+        type: 'play', goal: goals.mate(), say: 'Phase through: checkmate in one.',
         solution: '(0T3)c2d3',
         ok: 'Checkmate, through the gap the pawn left. That’s **phasing**.',
       },
@@ -967,7 +970,7 @@ export const LESSONS = [
         ok: 'One more turn.',
       },
       {
-        type: 'play', goal: goals.mate(), say: 'Turn 4: wait once more, on this board. Any move here mates. Can you see why?',
+        type: 'play', goal: goals.mate(), say: 'Turn 4: wait once more, on this board. Any move here checkmates. Can you see why?',
         solution: '(0T4)c3c2',
         ok: 'Checkmate: from turn 5 the bishop checks f5 of turn 1, through squares your pawn had already left. Phasing by waiting.',
       },
@@ -982,7 +985,7 @@ export const LESSONS = [
     steps: [
       {
         type: 'play', at: [TCHAIKOVSKY, TCHAIKOVSKY_CASTLED], goal: goals.mate(),
-        say: 'Black castled on turn 1. Your bishop can travel to **g7** of turn 1, next to where the king went. Mate in one.',
+        say: 'Black castled on turn 1. Your bishop can travel to **g7** of turn 1, next to where the king went. Checkmate in one.',
         mark: { squares: ['(0T2b)g8'] },
         solution: '(0T3)g5(0T1)g7',
         ok: 'A **Tchaikovsky**. Castling is risky in 5D: guard the pawns first, or fianchetto.',
@@ -995,12 +998,12 @@ export const LESSONS = [
         ok: 'The king took, and now stands on e5.',
       },
       {
-        type: 'play', goal: goals.mate(), say: 'Now send your knight back to turn 1, before the king moved, where it attacks the king’s new square. Mate in one.',
+        type: 'play', goal: goals.mate(), say: 'Now send your knight back to turn 1, before the king moved, where it attacks the king’s new square. Checkmate in one.',
         solution: '(0T2)e1(0T1)e3',
         ok: 'Checkmate! From the new timeline the knight checks the king on e5 across timelines, where the king can’t take it.',
       },
       {
-        type: 'play', at: [TCHAIKOVSKY_MATE2], say: 'Your turn, no hints on the board. Mate in two: first force the king to move.',
+        type: 'play', at: [TCHAIKOVSKY_MATE2], say: 'Your turn, no hints on the board. Checkmate in two: first force the king to move.',
         solution: '(0T1)f4d6', reply: '(0T1)d7d6',
         wrong: 'Look for a check that the king has to answer by capturing.',
         ok: 'The king took on d6.',
@@ -1032,12 +1035,12 @@ export const LESSONS = [
         ok: 'The king stepped to d6.',
       },
       {
-        type: 'play', goal: goals.mate(), say: 'Send your bishop back to turn 1, taking on **a6**. On the timeline that makes, your queen is still alive. Mate in one.',
+        type: 'play', goal: goals.mate(), say: 'Send your bishop back to turn 1, taking on **a6**. On the timeline that makes, your queen is still alive. Checkmate in one.',
         solution: '(0T3)a4(0T1)a6',
         ok: 'An **auto Tchaikovsky**: on the new timeline the queen you sacrificed checks the king across timelines.',
       },
       {
-        type: 'play', at: [TCHAIKOVSKY_DOUBLE], say: 'Mate in three, no hints: pull the king out twice.',
+        type: 'play', at: [TCHAIKOVSKY_DOUBLE], say: 'Checkmate in three, no hints: pull the king out twice.',
         solution: '(0T1)e3e6', reply: '(0T1)d7e6',
         wrong: 'Start with a sacrifice that gives check.',
         ok: 'The king took.',
@@ -1056,9 +1059,9 @@ export const LESSONS = [
     ],
   },
   {
-    id: 'smothered', title: '5D smothered mate', blurb: 'A king boxed in through every dimension.', category: 'tactics',
+    id: 'smothered', title: '5D smothered checkmate', blurb: 'A king boxed in through every dimension.', category: 'tactics',
     recap: [
-      'A smothered mate in 5D: the king’s own pieces block it in every dimension, and a knight checks.',
+      'A smothered checkmate in 5D: the king’s own pieces block it in every dimension, and a knight checks.',
       'A knight two turns back works best: one turn back, the king can often escape into the future.',
     ],
     steps: [
@@ -1067,10 +1070,10 @@ export const LESSONS = [
         say: 'Black’s king on f6 is surrounded by its own pieces. Can it escape through time or across timelines?',
         mark: { squares: ['(0T2w)f6'] },
         options: ['Yes, into the past', 'No: its own pieces block it in every dimension'], answer: 1,
-        ok: 'Fully blocked by its own pieces: a knight check that nothing can capture will be mate.',
+        ok: 'Fully blocked by its own pieces: a knight check that nothing can capture will be checkmate.',
       },
       {
-        type: 'play', goal: goals.mate(), say: 'Mate in one with your knight.',
+        type: 'play', goal: goals.mate(), say: 'Checkmate in one with your knight.',
         solution: '(0T2)d3(0T1)d5',
         ok: 'Checkmate: smothered in all four dimensions.',
       },
@@ -1090,7 +1093,7 @@ export const LESSONS = [
         ok: 'Black had to spend its −0 move on the check, and couldn’t defend anything else.',
       },
       {
-        type: 'play', goal: goals.mate(), say: 'Now travel with your queen to the timeline Black couldn’t defend. Mate in one.',
+        type: 'play', goal: goals.mate(), say: 'Now travel with your queen to the timeline Black couldn’t defend. Checkmate in one.',
         solution: '(0T2)d5(-1T1)d6',
         ok: 'Checkmate. The check on −0 trapped that timeline, so its defence never came.',
       },
@@ -1121,7 +1124,7 @@ export const LESSONS = [
         mark: { squares: ['(1T1w)c5', '(-1T1w)e8'] },
       },
       {
-        type: 'play', goal: goals.mate(), say: 'Mate in one: you play two boards. One queen move keeps the king from escaping, the other attacks diagonally through timelines.',
+        type: 'play', goal: goals.mate(), say: 'Checkmate in one: you play two boards. One queen move keeps the king from escaping, the other attacks diagonally through timelines.',
         solution: '(-2T1)c5e5 (1T1)c5(-1T1)e7',
         ok: 'Checkmate, along a diagonal through timelines. Those lines get longer with every new timeline.',
       },
@@ -1185,7 +1188,7 @@ export const LESSONS = [
         type: 'play', say: 'Queen to **b3**, with check. Can the king go anywhere on this board?',
         solution: '(1T5)d1b3',
         wrong: 'Your queen on d1 of L1 goes to b3.',
-        ok: 'No square left on L1: the board is mated. But Black has one escape left, through time. That’s the next lesson.',
+        ok: 'No square left on L1: the board is checkmated. But Black has one escape left, through time. That’s the next lesson.',
       },
     ],
   },
@@ -1223,7 +1226,7 @@ export const LESSONS = [
         type: 'play', say: 'Knight to **f4**. Does the king have a square left on this board?',
         solution: '(1T5)h3f4',
         wrong: 'Your knight on h3 goes to f4.',
-        ok: 'None: L1’s board is mated again. Both patterns end the same way, with Black needing an escape through time.',
+        ok: 'None: L1’s board is checkmated again. Both patterns end the same way, with Black needing an escape through time.',
       },
     ],
   },
@@ -1282,24 +1285,24 @@ export const LESSONS = [
     ],
   },
   {
-    id: 'softmate', title: 'Softmate: an example', blurb: 'A mate that time can delay, and one way to finish it.', category: 'f7',
+    id: 'softmate', title: 'Softmate: an example', blurb: 'A checkmate that time can delay, and one way to finish it.', category: 'f7',
     recap: [
-      'A softmate is mate on one board that the defender delays by travelling: the present goes back, and the mated board waits.',
+      'A softmate is checkmate on one board that the defender delays by travelling: the present goes back, and the checkmated board waits.',
       'Each escape makes a new timeline, often another undeveloped board. Sac on f7 again there.',
       'This was one line: Black has other escapes, and each needs its own answer. The idea stays the same.',
-      'Kairos rates the f7 sac about +3 for White, and the first pattern’s softmate is mate in 3.',
+      'Kairos rates the f7 sac about +3 for White, and the first pattern’s softmate is checkmate in 3.',
     ],
     steps: [
       {
         type: 'read', at: [T0, F7_SOFTMATE], then: '(0T5)f6(0T3)f5',
-        say: 'The first pattern’s mate. But Black’s knight on L0 jumped two turns back, making timeline **L−1**.',
+        say: 'The first pattern’s checkmate. But Black’s knight on L0 jumped two turns back, making timeline **L−1**.',
         mark: { boards: ['(-1T4w)'] },
       },
       {
         type: 'choose', say: 'The present is back on **turn 4**. Must Black answer the check on L1 now?',
         mark: { boards: ['(1T5b)'] },
         options: ['Yes, at once', 'No: L1 is ahead of the present, so it waits'], answer: 1,
-        ok: 'Mate on a board that a travel can delay is a **softmate**. It isn’t over: the travel gave you a new board.',
+        ok: 'Checkmate on a board that a travel can delay is a **softmate**. It isn’t over: the travel gave you a new board.',
       },
       {
         type: 'play', say: 'L−1 is another early board, with your queen on b3 and f7 guarded only by the king. Sac on **f7** again!',
@@ -1314,7 +1317,7 @@ export const LESSONS = [
         ok: 'The king fled into the past: to g7 of L0, turn 4, making another timeline.',
       },
       {
-        type: 'play', goal: goals.mate(), say: 'Find the mate on the timeline the king just made.',
+        type: 'play', goal: goals.mate(), say: 'Find the checkmate on the timeline the king just made.',
         mark: { boards: ['(-2T5w)'] },
         solution: '(-2T5)b5d7',
         ok: 'Checkmate, by the bishop from b5! Softmates are won like this: every escape into the past makes a board you can attack again.',
@@ -1327,7 +1330,7 @@ export const LESSONS = [
       'There are three kinds of defence. These lines are one example of each: every kind has many setups.',
       'Block the path: a pawn (or a piece) on the queen’s route back in time stops the sac before it starts.',
       'Parallel defence: bring a piece from another timeline to guard the mating square.',
-      'Counter-travel: let White attack, and mate first through time. The Danrelle is the classic one.',
+      'Counter-travel: let White attack, and checkmate first through time. The Danrelle is the classic one.',
     ],
     steps: [
       {
@@ -1355,9 +1358,9 @@ export const LESSONS = [
       },
       {
         type: 'play', at: [T0, F7_DANRELLE], check: true, goal: goals.mate(),
-        say: 'White’s queen checks you from f3. Don’t defend: your queen on b6 can reach **f2** of turn 1. Mate!',
+        say: 'White’s queen checks you from f3. Don’t defend: your queen on b6 can reach **f2** of turn 1. Checkmate!',
         solution: '(0T5)b6(0T1)f2',
-        ok: 'The **Danrelle**: Black let White attack, then mated first, through time. Risky, and it needs theory.',
+        ok: 'The **Danrelle**: Black let White attack, then checkmated first, through time. Risky, and it needs theory.',
       },
     ],
   },
