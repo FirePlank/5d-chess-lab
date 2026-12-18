@@ -11,7 +11,7 @@ import { prefs } from './prefs.js';
 import { positionFromView, continueFrom } from './position.js';
 import { openingAt, renderOpening, openingLink } from './opening.js';
 import { apiGet } from './static-api.js';
-import { sb, query } from './net.js';
+import { sb, query, rowById } from './net.js';
 import { puzzleRecord } from './puzzles.js';
 import { getGame, saveGame, putGame, recordLine } from './history.js';
 import { $, $$, el, toast, fmtScore, fmtNodes, winChance, recordScore, parseLan, store, confirmDialog, onWindow } from './util.js';
@@ -219,7 +219,7 @@ export class Analysis {
   async loadOnline(id, black = false, review = false) {
     const c = sb();
     if (!c) return toast('Online games are not available right now.', { error: true });
-    const { data, error } = await c.from('games').select('record').eq('id', id).maybeSingle();
+    const { data, error } = await rowById('games', id);
     if (error || !data) return toast(error ? 'Could not load the game: ' + error.message : 'That game does not exist (or has not finished).', { error: true });
     try {
       this.load(data.record.replace(/ ?\{\[%clk [^\]]*\]\}/g, ''));

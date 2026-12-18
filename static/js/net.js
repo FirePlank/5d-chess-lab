@@ -139,6 +139,21 @@ export function rpc(fn, args = {}) {
   return p;
 }
 
+/**
+ * One row of live_games, games or variant_games by its id, as {data, error} (data null if there is
+ * none). Private games are found this way by whoever has the id (their link), never in a listing.
+ */
+export async function rowById(table, id) {
+  try { return { data: (await query('row_by_id', { p_table: table, p_id: id })) || null, error: null }; }
+  catch (e) { return { data: null, error: e }; }
+}
+
+/** Variant rows by their ids (a bughouse match's boards), as {data, error}. */
+export async function variantRows(ids) {
+  try { return { data: (await query('variant_rows', { p_ids: ids })) || [], error: null }; }
+  catch (e) { return { data: null, error: e }; }
+}
+
 /** Call a database function that reads public data (no player token). Throws ServerError. */
 export function query(fn, args = {}) {
   return call(fn, args, false);

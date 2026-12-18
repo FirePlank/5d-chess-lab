@@ -12,7 +12,7 @@ import { sounds } from '../sound.js';
 import { el, svg, store, confirmDialog } from '../util.js';
 import { account, profileHref } from '../account.js';
 import { CHAT_PRESETS, NOTICES } from '../online.js'; // the standard game's chat: the same quick messages and notices
-import { edge, rpc, query, live, sb, pid, tab, serverNow, syncClock, report, setPresence, onConnection } from '../net.js';
+import { rowById, variantRows, edge, rpc, query, live, sb, pid, tab, serverNow, syncClock, report, setPresence, onConnection } from '../net.js';
 import { gameView, setGameView } from '../prefs.js';
 import { tcLabel, tcText, speed } from '../tc.js';
 import { refreshChallenges } from '../header.js';
@@ -107,7 +107,7 @@ export class OnlineVariants {
     this.page.root.replaceChildren(el('p', { class: 'muted vr-loading', text: 'Opening the game…' }));
     const c = sb();
     if (!c) { this.deps.toast('Online play is not available here', { error: true }); return; }
-    const { data: row } = await c.from('variant_games').select('*').eq('id', id).maybeSingle();
+    const { data: row } = await rowById('variant_games', id);
     if (!row) { this.deps.toast('That game is gone', { error: true }); location.hash = '#/variants'; return; }
     const v = await loadVariant(row.variant);
     if (!v) { this.deps.toast('That variant could not be loaded', { error: true }); location.hash = '#/variants'; return; }
@@ -126,7 +126,7 @@ export class OnlineVariants {
     // Bughouse: a board's link opens its match; a match under way shows the player's board.
     if (row.match) { location.hash = `#/variants/online/${row.match}`; return; }
     if (row.boards) {
-      const { data: rows } = await c.from('variant_games').select('*').in('id', row.boards);
+      const { data: rows } = await variantRows(row.boards);
       if (!rows || rows.length !== 2) { this.deps.toast('That game is gone', { error: true }); location.hash = '#/variants'; return; }
       rows.sort((a, b) => a.board - b.board);
       const Bug = await bughouseTable(OnlineTable, this.deps);
@@ -591,7 +591,7 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
     async refresh() {
       const c = sb();
       if (!c || this.stopped) return;
-      const { data } = await c.from('variant_games').select('*').eq('id', this.online.id).maybeSingle();
+      const { data } = await rowById('variant_games', this.online.id);
       if (data) this.onRow(data, true);
     }
 

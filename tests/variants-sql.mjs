@@ -203,7 +203,8 @@ assert.equal(await game(o), undefined, 'a stale open room is dropped');
 const grants = await q(`select p.proname, has_function_privilege('anon', p.oid, 'execute') as anon
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'variant%'`);
 const anon = Object.fromEntries(grants.map((x) => [x.proname, x.anon]));
-assert.deepEqual(anon, { variant_create: false, variant_create_kairos: false, variant_get: false, variant_apply: false, variant_join: true, variant_leave: true, variant_rooms: true, variant_check: true,
+assert.deepEqual(anon, { variant_create: false, variant_create_kairos: false, variant_get: false, variant_apply: false, variant_join: true, variant_leave: true, variant_rooms: true,
+ variant_rows: true, variant_check: true,
   variant_hb_engine: true, variant_hb_swap: true, variant_hb_start: true, variant_hb_step: false,
   variant_chat: true, variant_say: true, variant_chat_report: true,
   variant_offer_draw: true, variant_decline_draw: true, variant_abort: true, variant_claim: true, variant_rematch: true, variant_challenge: true, variant_room_engine: true, variant_room_start: true, variant_room_swap: true, variant_drawback_reveal: false, variant_drawback_set: false, variant_dealt_get: false, variant_dealt_put: false });

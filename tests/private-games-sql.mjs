@@ -117,10 +117,11 @@ sent = await q(`select * from realtime.sent where payload ->> 'eventType' = 'DEL
 assert.equal(sent.length, 1);
 assert.equal(sent[0].payload.old.id, 'live-priv');
 
-// Opening a game by id (the game page): a stranger gets "private", players and admins the game.
+// Opening a game by id (the game page): anyone with the id (the link), players with their side.
 const open = (t, id) => readAs('anon', t, async () => (await q('select public.game_open($1, $2, $3) r', [t || TC, 'tab12345', id]))[0].r);
 let r = await open(TC, 'priv');
-assert.equal(r.game, null); assert.equal(r.private, true);
+assert.equal(r.game.id, 'priv', 'a stranger with the link opens a private game');
+assert.equal(r.role ?? null, null, 'but is not a player of it');
 assert.equal((await open(TC, 'pub')).game.id, 'pub');
 r = await open(TA, 'priv');
 assert.equal(r.game.id, 'priv'); assert.equal(r.role, 1);
@@ -138,5 +139,13 @@ const listed = (who) => readAs(who === 'anon' ? 'anon' : who, null, async () => 
 assert.deepEqual(await listed('anon'), ['pub']);
 assert.deepEqual(await listed(U1), ['priv-acct', 'pub']);
 assert.deepEqual(await listed(ADM), ['priv-acct', 'pub']);
-console.log('private-games-sql: private games read by their players and admins only, realtime on the feed, game_open and profiles gated');
+// By the link: a row by its id for anyone (live, finished, variant), though no listing shows it.
+const byId = (t, id) => readAs('anon', TC, async () => (await q('select public.row_by_id($1, $2) r', [t, id]))[0].r);
+assert.equal((await byId('games', 'priv')).id, 'priv');
+assert.equal((await byId('variant_games', 'v-priv')).id, 'v-priv');
+assert.equal(await byId('games', 'nothing'), null);
+assert.equal(await byId('players', 'priv'), null);
+assert.equal(await readAs('anon', TC, async () => (await q('select public.variant_rows($1::text[]) r', [['bh-1', 'bh-2']]))[0].r.length), 2);
+assert.deepEqual((await readAs('anon', TC, all)).games, ['pub'], 'still no listing');
+console.log('private-games-sql: private games listed to their players and admins only, opened by link by anyone, realtime on the feed, profiles gated');
 await db.close();
