@@ -67,6 +67,16 @@ export function sb() {
   if (!client && self.supabase && self.supabase.createClient) {
     client = self.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce', storageKey: 'kairos.auth' },
+      // Private games are readable by their players: a signed-in account by its session, a browser
+      // by the player token every read carries (the database matches it to the game's players).
+      global: { fetch: (url, init = {}) => {
+        if (String(url).startsWith(`${SUPABASE_URL}/rest/v1/`)) {
+          const headers = new Headers(init.headers);
+          headers.set('x-player-token', token);
+          init = { ...init, headers };
+        }
+        return fetch(url, init);
+      } },
     });
   }
   return client;
@@ -320,12 +330,21 @@ export async function syncClock() {
  * ({key, state}), join the channel's presence. Calls `onChange(payload)` per change, `onSync()`
  * every time the subscription is (re)established (refetch then), `onPresence(state)` on presence
  * changes. Returns an unsubscribe function.
+ *
+ * A private game's row reaches only its players, and realtime cannot tell a browser by its token:
+ * with `feed` (the row's secret, which only its players and admins can read) the row's changes
+ * come on that broadcast topic instead (the database sends them there), in the same shape.
  */
-export function live(name, { table, filter, onChange, onSync, presence, onPresence, broadcast } = {}) {
+export function live(name, { table, filter, feed, onChange, onSync, presence, onPresence, broadcast } = {}) {
   const c = sb();
   if (!c) return Object.assign(() => {}, { send: () => {} });
   const channel = c.channel(name, presence ? { config: { presence: { key: presence.key } } } : undefined);
-  if (table) {
+  let feedChannel = null;
+  if (table && feed) {
+    feedChannel = c.channel(`feed:${feed}`);
+    feedChannel.on('broadcast', { event: 'row' }, (m) => onChange && onChange(m.payload));
+    feedChannel.subscribe((status) => { if (status === 'SUBSCRIBED' && onSync) onSync(); });
+  } else if (table) {
     channel.on('postgres_changes', { event: '*', schema: 'public', table, ...(filter ? { filter } : {}) }, (p) => onChange && onChange(p));
   }
   // Messages between the pages on this channel (not the database's): {event: handler(payload)}.
@@ -344,7 +363,7 @@ export function live(name, { table, filter, onChange, onSync, presence, onPresen
       setOnline(false);
     }
   });
-  const off = () => { c.removeChannel(channel); };
+  const off = () => { c.removeChannel(channel); if (feedChannel) c.removeChannel(feedChannel); };
   /** Broadcast `payload` as `event` to the channel's other pages. */
   off.send = (event, payload) => channel.send({ type: 'broadcast', event, payload }).catch(() => {});
   return off;
