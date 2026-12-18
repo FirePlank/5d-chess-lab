@@ -61,6 +61,7 @@ html[data-theme="dark"] {
 
   --mv-bg: #161512;
   --mv-lane: rgba(255, 255, 255, .022);
+  --mv-tile: rgba(255, 255, 255, .05);
   --mv-text: #6f6b67;
   --mv-text-strong: #bababa;
   --mv-frame-w: #c9c5c0;
@@ -106,6 +107,7 @@ html[data-theme="light"] {
 
   --mv-bg: #e8e6e2;
   --mv-lane: rgba(28, 25, 23, .025);
+  --mv-tile: rgba(28, 25, 23, .045);
   --mv-text: #8c8781;
   --mv-text-strong: #33312e;
   --mv-frame-w: #ffffff;

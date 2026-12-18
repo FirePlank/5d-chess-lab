@@ -261,7 +261,7 @@ export class MultiverseView {
     }
     const v = (n) => cs.getPropertyValue(n).trim();
     this.colors = {
-      bg: v('--mv-bg'), lane: v('--mv-lane'), text: v('--mv-text'), textStrong: v('--mv-text-strong'),
+      bg: v('--mv-bg'), lane: v('--mv-lane'), tile: v('--mv-tile'), text: v('--mv-text'), textStrong: v('--mv-text-strong'),
       frameW: v('--mv-frame-w'), frameB: v('--mv-frame-b'), outline: v('--mv-outline'), present: v('--mv-present'),
       branch: v('--mv-branch'), presentEdge: v('--mv-present-edge'),
       // The present band, in the colour of the side to move (fill, edge); pages that don't set
@@ -1155,14 +1155,20 @@ export class MultiverseView {
       this.classicChecks = checkBoards(this, this.visibleChecks());
       tiles = drawClassicBackground(this, ctx, visible, [vx0, vy0, vx1, vy1]);
     } else {
-      // Timeline lanes: every other line faintly shaded, like table rows.
-      const laneX0 = this.boardX(firstV) - GAP_X / 2, laneX1 = this.boardX(lastV + 1) - GAP_X / 2;
-      ctx.fillStyle = C.lane;
-      for (let l = lMin; l <= lMax; l++) {
-        if ((l & 1) === 0) continue;
-        const y = this.boardY(l) - GAP_Y / 2;
-        if (y > vy1 || y + this.py < vy0) continue;
-        ctx.fillRect(laneX0, y, laneX1 - laneX0, this.py);
+      // The checkerboard of turns by timelines, as Classic's: every other tile faintly shaded, so
+      // that the turns count at a glance and the boards of a timeline read as one row.
+      {
+        const tileW = this.n * this.px, tileH = this.py;
+        const t0 = Math.floor((vx0 + GAP_X / 2) / tileW) - 1, t1 = Math.ceil((vx1 + GAP_X / 2) / tileW) + 1;
+        const r0 = Math.floor((vy0 + GAP_Y / 2) / tileH) - 1, r1 = Math.ceil((vy1 + GAP_Y / 2) / tileH) + 1;
+        const od = px1 / (this.dpr || 1); // overdraw by a device pixel: no seams
+        ctx.fillStyle = C.tile || C.lane;
+        for (let t = t0; t <= t1; t++) {
+          for (let r = r0; r <= r1; r++) {
+            if (((t + r) % 2 + 2) % 2 === 0) continue;
+            ctx.fillRect(t * tileW - GAP_X / 2 - od / 2, r * tileH - GAP_Y / 2 - od / 2, tileW + od, tileH + od);
+          }
+        }
       }
       // The present: a band down the whole view through the present's boards, in the colour of
       // the side to move (as the 5D Chess app's), so that it reads apart from the accent rims
