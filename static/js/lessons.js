@@ -122,10 +122,27 @@ const SMOTHERED = sized('6x6', '1qr*1nk*/p*p*2p*p*/6/2PN2/P*P*4/K*1B3:0:1:w', '1
 // Time trap: two even timelines (+0 and -0).
 const TIME_TRAP = sized('6x6 even', '1k*1n2/p*p*p*p*2/6/3Q2/P*P*P*3/1K*4:+0:1:w', '1k*4/p*p*p*1p*q/5p/3Nq1/P*P*P*2n/1K*4:-0:1:w');
 const TIME_TRAP_QUEEN = sized('6x6 even', '1k*4/1p*p*3/3p2/1P4/P*1P*3/1K*N3:+0:1:w', '3k*2/2p*1p*1/3pq1/BP4/P*1P*3/1K*4:-0:1:w');
-// Four timelines; the white queen on L1 sees e7 of L−1 along a diagonal through timelines.
-const DIAGONALS = sized('8x8', 'r*2qk*b2/b1p*p*1p*p*p*/p3pn2/1pQ5/8/1P2P3/P*2P*1P*P*P*/R*N2K*BNR*:0:1:w', 'r*2qk*b2/b1p*p*1p*p*p*/p3p1n1/1pQ5/8/1P2P2N/P*2P*1P*P*P*/R*N2K*B1R*:0:1:b',
-  'r*2qk*b2/2p*p*1p*p*1/p3p1np/1pb5/8/1P2P2N/P*2P*1P*P*P*/R*N2K*B1R*:0:2:w', 'r*2qk*b2/2p*p*p*p*p*p*/p4n2/1p6/8/1P2P3/P*2P*1P*P*P*/R*N2K*BNR*:-1:1:w',
-  'r*2qk*b2/2p*p*p*p*p*p*/p4n2/1pQ5/8/1P2P3/P*2P*1P*P*P*/R*N2K*BNR*:1:1:w', 'r*2qk*b2/2p*p*p*p*p*p*/p4n2/1pQ5/8/1P2P3/P*2P*1P*P*P*/R*N2K*BNR*:-2:1:w');
+// Multitimeline checks (positions by Los Bro SPQR, 6x6, four timelines, White to move on L2).
+// One move on L2's single board (the present) checks the king on L-1 along a line through the
+// timelines: a bishop d2-c3 (L2 to L-1, timeline and rank: a long diagonal); a queen c1-a3
+// through timeline, file and rank (a triagonal); and, with a longer history, through timeline,
+// turn, file and rank (a quadragonal).
+const MULTI_DIAGONAL = sized('6x6 odd', '2k*3/1p*1p*2/2p3/6/1P*1P*2/2K*3:0:1:w', '2k*3/1p*1p*2/2p3/6/1P*1P*2/2K*3:0:1:b', '2k*3/1p*4/2pp2/6/1P*1P*2/2K*3:0:2:w',
+  '1k*4/1p*1p*2/2p3/6/1P*P*P*2/2K*3:-1:1:w', '1k*4/1p*1p*2/2p3/2P3/1P*1P*2/2K*3:-1:1:b', '2k*3/1p*1p*2/2p3/2P3/1P*1P*2/2K*3:-1:2:w',
+  '2k*3/1p*p*p*2/6/6/1P*1P*2/3K*2:1:1:w', '2k*3/1p*p*p*2/6/6/1P*1P*2/2K*3:1:1:b', '3k*2/1p*p*p*2/6/6/1P*1P*2/2K*3:1:2:w',
+  '2k*3/1p*1p*2/2p3/6/1P*1B2/2K*3:2:1:w');
+const MULTI_TRIAGONAL = sized('6x6 odd', '4k*1/p*p*1p*p*1/2p3/2P3/3P*2/3K*2:0:1:w', '4k*1/p*p*1p*p*1/2p3/2P3/3P*2/2K*3:0:1:b', '4k*1/1p*1p*p*1/p1p3/2P3/3P*2/2K*3:0:2:w',
+  '4k*1/p*p*1p*p*1/2p3/2P3/3P*2/3K*2:-1:1:w', '4k*1/p*p*1p*p*1/2p3/2P3/3P*2/2K*3:-1:1:b', '3k*2/p*p*1p*p*1/2p3/2P3/3P*2/2K*3:-1:2:w',
+  '4k*1/p*2p*p*1/2p3/2P3/3P*2/3K*2:1:1:w', '4k*1/p*2p*p*1/2p3/2P3/3P*2/2K*3:1:1:b',
+  '4k*1/p*2p*p*1/2p3/2P3/2P*P*P*q/2QK*2:2:1:w');
+const MULTI_QUADRAGONAL = sized('6x6 odd', '4k*1/p*p*1p*p*1/2p3/2P3/3P*2/3K*2:0:1:w', '4k*1/p*p*1p*p*1/2p3/2P3/3P*2/2K*3:0:1:b', '4k*1/1p*1p*p*1/p1p3/2P3/3P*2/2K*3:0:2:w',
+  '4k*1/1p*1p*p*1/p1p3/2P3/3P*2/2K*3:0:2:b', '4k*1/1p*1p*p*1/p1p3/2P3/3P*2/2K*3:0:3:w', '4k*1/1p*1p*p*1/2p3/p1P3/3P*2/2K*3:0:3:b',
+  '4k*1/1p*1p*p*1/2p3/p1P3/2KP*2/6:0:4:w', '4k*1/1p*1p*p*1/2p3/p1P3/3P*2/3K*2:-1:1:w', '4k*1/1p*1p*p*1/2p3/p1P3/3P*2/2K*3:-1:1:b',
+  '4k*1/1p*1p*p*1/2p3/2P3/p2P*2/2K*3:-1:2:w', '4k*1/1p*1p*p*1/2p3/2P3/p1KP*2/6:-1:2:b', '3k*2/1p*1p*p*1/2p3/2P3/p1KP*2/6:-1:3:w',
+  '3k*2/1p*1p*p*1/2p3/2PP2/p1K3/6:-1:3:b', '3k*2/1p*1p*p*1/2p3/2PP2/2K3/q5:-1:4:w', '3k*2/1p*1p*p*1/2p3/2PP2/3K2/q5:-1:4:b',
+  '3k*2/3p*p*1/2p3/2P3/q1KP*2/6:-1:5:w', '4k*1/p*2p*p*1/2p3/2P3/3P*2/3K*2:1:1:w', '4k*1/p*2p*p*1/2p3/2P3/2KP*2/6:1:1:b',
+  '4k*1/3p*p*1/2p3/p1P3/2KP*2/6:1:2:w', '4k*1/3p*p*1/2p3/p1P3/3P*2/3K*2:1:2:b', '4k*1/3p*p*1/2p3/2P3/p2P*2/3K*2:1:3:w',
+  '4k*1/p*2p*p*1/2p3/2P3/2P*P*P*q/2QK*2:2:1:w');
 
 /** Goals: each judges a submitted action ({moves, before, after}): true, or why not. */
 export const goals = {
@@ -1118,21 +1135,44 @@ export const LESSONS = [
     ],
   },
   {
-    id: 'diagonals', title: 'Long diagonals', blurb: 'Lines through many timelines at once.', category: 'tactics',
+    id: 'multicheck', title: 'Multitimeline checks', blurb: 'Checks along lines through many timelines.', category: 'tactics',
     recap: [
-      'With many timelines, diagonals run through boards above and below: a queen can reach a king several timelines away.',
-      'They are easy to miss: keep an eye on every king’s lines through timelines, not only on its board.',
+      'A line can run through many timelines at once: a bishop moves along two dimensions, a queen along up to four.',
+      'Look from the king along every dimension, not just its board: a check can come from timelines, turns and ranks away, through empty squares.',
     ],
     steps: [
       {
-        type: 'read', at: [DIAGONALS],
-        say: 'Four timelines. Look at the queen on **c5** of L1 and the black king on L−1.',
-        mark: { squares: ['(1T1w)c5', '(-1T1w)e8'] },
+        type: 'read', at: [MULTI_DIAGONAL],
+        say: 'The black king is on L−1, three timelines from your bishop on L2. A bishop moves the same distance in two dimensions: here timeline and rank.',
+        mark: { squares: ['(2T1w)d2', '(-1T2w)c6'] },
       },
       {
-        type: 'play', goal: goals.mate(), say: 'Checkmate in one: you play two boards. One queen move keeps the king from escaping, the other attacks diagonally through timelines.',
-        solution: '(-2T1)c5e5 (1T1)c5(-1T1)e7',
-        ok: 'Checkmate, along a diagonal through timelines. Those lines get longer with every new timeline.',
+        type: 'play', goal: goals.mate(), say: 'Checkmate in one: step the bishop so that its diagonal through the timelines hits the king.',
+        solution: '(2T1)d2c3',
+        wrong: 'Your bishop on d2 of L2 steps to c3. Then c4 on L1, c5 on L0 and c6 on L−1 make one long diagonal.',
+        ok: 'Checkmate. From c3 the bishop sees c4 on L1, c5 on L0 and the king on c6 of L−1: a **long diagonal** through timelines.',
+      },
+      {
+        type: 'read', at: [MULTI_TRIAGONAL],
+        say: 'A queen moves along up to four dimensions at once. Here it can use three, a **triagonal**: timeline, file and rank. The black king is on d6 of L−1.',
+        mark: { squares: ['(2T1w)c1', '(-1T2w)d6'] },
+      },
+      {
+        type: 'play', goal: goals.mate(), say: 'Checkmate in one: move the queen so that three equal steps in timeline, file and rank reach the king.',
+        solution: '(2T1)c1a3',
+        wrong: 'Your queen on c1 of L2 goes to a3. Then b4 on L1, c5 on L0 and d6 on L−1 make one line to the king.',
+        ok: 'Checkmate. Black must move on L1 and L2 first, then the queen on a3 reaches d6 through the empty b4 on L1 and c5 on L0: three timelines, files and ranks.',
+      },
+      {
+        type: 'read', at: [MULTI_QUADRAGONAL],
+        say: 'The last one: all **four** dimensions at once, a **quadragonal**. The black king is on d6 of L−1, turn 5. The queen moves equally in each dimension.',
+        mark: { squares: ['(2T1w)c1', '(-1T5w)d6'] },
+      },
+      {
+        type: 'play', goal: goals.mate(), say: 'Checkmate in one: put the queen where three steps in every dimension reach the king.',
+        solution: '(2T1)c1a3',
+        wrong: 'Your queen on c1 of L2 goes to a3. From there b4 (L1, turn 3), c5 (L0, turn 4) and d6 (L−1, turn 5) lead to the king.',
+        ok: 'Checkmate. From a3 the queen goes three turns ahead, three timelines up, three files across and three ranks up: a **quadragonal**.',
       },
     ],
   },
