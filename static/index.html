@@ -358,6 +358,7 @@
             <button class="icon-btn sm" id="engine-deeper" title="Go deeper: search this position to depth 64" aria-label="Go deeper"><svg><use href="#i-plus"/></svg></button>
             <button class="icon-btn sm" id="engine-settings-btn" title="Engine settings" aria-label="Engine settings" aria-expanded="false"><svg><use href="#i-gear"/></svg></button>
           </div>
+          <div class="muted" id="steam-notice" hidden>Tournament monitoring is on. Search summaries are kept for seven days. <a href="privacy.html" target="_blank" rel="noopener">Details</a></div>
           <div class="ceval-settings hidden" id="engine-settings">
             <div class="setting engine-pick solo" id="set-engine-row">
               <span>Engine</span>
@@ -860,6 +861,43 @@
       <div id="ad-list" class="hidden">
         <h1 class="ad-title">Fair play</h1>
         <section class="panel ad-coverage">
+          <details id="steam-tools">
+            <summary>Steam games and tournament monitoring</summary>
+            <h3>1. Monitor the Analysis board</h3>
+            <p class="muted">Optional. Announce monitoring before play. While active, the site records search summaries for everyone using the Analysis board. Records expire after seven days. You can import older games for move analysis alone.</p>
+            <form id="steam-window" class="steam-grid">
+              <label>Event name<input name="event" required maxlength="80" placeholder="Winter Open"></label>
+              <label>Duration<select name="minutes"><option value="60">1 hour</option><option value="180" selected>3 hours</option><option value="360">6 hours</option><option value="720">12 hours</option></select></label>
+              <button type="submit" class="btn sm">Start monitoring</button>
+              <button type="button" class="btn sm" id="steam-stop" hidden>Stop monitoring</button>
+              <button type="button" class="btn sm" id="steam-refresh">Refresh</button>
+            </form>
+            <p id="steam-status" aria-live="polite"></p>
+            <h3>2. Review a finished Steam game</h3>
+            <form id="steam-game">
+              <label>Monitoring window<select name="window"><option value="">Move analysis only</option></select></label>
+              <div id="steam-times" class="steam-grid" hidden>
+                <label>Game start · local time<input type="datetime-local" step="1" name="start"></label>
+                <label>Game end · local time<input type="datetime-local" step="1" name="end"></label>
+                <label>Observer site names<input name="observers" placeholder="Caster, Referee"></label>
+              </div>
+              <p class="muted">Use exact site usernames to link searches to White and Black. Leave unknown accounts blank. Only link accounts you have verified.</p>
+              <div class="steam-grid">
+                <label>White site name<input name="white" maxlength="40"></label>
+                <label>Black site name<input name="black" maxlength="40"></label>
+                <label>Round<input name="round" type="number" min="1" max="999" value="1" required></label>
+              </div>
+              <label>Paste a game record or open a file<input type="file" id="steam-file" accept=".5dpgn,.pgn,.txt,.jsonl"></label>
+              <textarea name="record" required rows="5" maxlength="200000" placeholder="Paste one game copied from Steam, including the board header."></textarea>
+              <p class="muted">The game runs locally. Matching sends position hashes and the selected names and times. Keep this tab open. Download your report before reloading. No automatic case, Discord message or ban.</p>
+              <div class="ad-actions"><button type="submit" class="btn primary">Analyse game</button>
+                <button id="steam-cancel" class="btn sm" type="button" hidden>Cancel</button>
+                <button id="steam-export" class="btn sm" type="button" disabled>Download reviews</button>
+                <button id="steam-clear" class="btn sm" type="button" disabled>Clear reviews</button></div>
+            </form>
+            <p id="steam-progress" aria-live="polite"></p>
+            <div id="steam-reviews"></div>
+          </details>
           <div class="ad-actions"><h2>Game coverage</h2><button class="btn sm" type="button" id="ad-health-refresh">Refresh</button></div>
           <p id="ad-health" aria-live="polite"></p>
           <details>
