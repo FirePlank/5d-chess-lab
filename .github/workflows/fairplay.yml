@@ -1,7 +1,39 @@
+# Fair play: Kairos analyses eligible games between people, including private challenges
+# (scripts/review-runner.mjs; docs/FAIR_PLAY.md). Started only by the database
+# (private.fairplay_dispatch, every two minutes when work is due) or by hand.
+#
+# The logs of this repository's runs are public, so nothing here prints anything: the detector
+# is silent and only its exit code says whether it worked. What it finds goes to the database,
+# where only admins can read it.
 name: Fair play
-on: workflow_dispatch
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fairplay
+  cancel-in-progress: false
+
 jobs:
-  review:
-    runs-on: ubuntu-latest
+  detect:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
     steps:
-      - run: echo "Review service maintained separately"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The detector verifies the pinned WASM against the fitted model before taking work.
+      - name: Analyse the waiting games
+        env:
+          FAIRPLAY_KEY: ${{ secrets.FAIRPLAY_KEY }}
+          FAIRPLAY_DISCORD_WEBHOOK: ${{ secrets.FAIRPLAY_DISCORD_WEBHOOK }}
+        run: node scripts/review-runner.mjs > /dev/null 2>&1
