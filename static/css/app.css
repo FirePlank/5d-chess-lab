@@ -1801,6 +1801,15 @@ circle.pl-dot { fill: var(--panel); stroke: var(--accent); stroke-width: 1.6; bo
 .ad-decide { display: flex; flex-direction: column; gap: 10px; }
 .ad-decide textarea { height: 64px; font: inherit; font-size: 13px; }
 .ad-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.ad-coverage .ad-actions { align-items: center; justify-content: space-between; }
+.ad-coverage h2 { font-size: 16px; margin: 0; }
+.ad-coverage summary, .ad-game summary { cursor: pointer; }
+.ad-coverage form { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-top: 12px; }
+.ad-coverage label { display: grid; gap: 4px; font-size: 13px; }
+.ad-coverage input { padding: 6px; max-width: 100%; }
+.ad-coverage .table-wrap { max-height: 360px; }
+.ad-game .ad-table td:nth-child(4), .ad-game .ad-table td:nth-child(5), .ad-game .ad-table td:nth-child(8) { white-space: normal; min-width: 145px; overflow-wrap: anywhere; }
+.ad-head p { overflow-wrap: anywhere; }
 #ad-games { display: flex; flex-direction: column; gap: 12px; }
 .ad-game.flagged { border-color: var(--bad); }
 .ad-game-head { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; font-size: 13.5px; }

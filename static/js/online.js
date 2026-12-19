@@ -607,7 +607,8 @@ export class OnlineGame {
     // The spectators' chat: the players read it once the game is over.
     if ((!this.role || row.result) && row.spec_chat_count > this.specSince) this.loadSpecChat();
     if (row.result) this.stopEngine();
-    this.fairplayTrack();
+    if (changed || resync) this.turnOn = false;
+    this.fairplayTrack(initial || changed || resync);
     this.render();
     this.maybeThink();
   }
@@ -616,17 +617,21 @@ export class OnlineGame {
    * Fair play (fairplay.js): time our turns, in every game we play (against Kairos too), and
    * announce a live game against a person to this browser's other tabs.
    */
-  fairplayTrack() {
+  fairplayTrack(partial = false) {
     const r = this.row;
     if (!r || !this.role || !this.live() || !this.active) {
       fairplay.gameOver();
       this.turnOn = false;
       return;
     }
-    if (!r.engine_color) fairplay.gameLive(this.id, this.rules.call({ cmd: 'view', node: this.lastNode(), draft: [] }).view, r.ply);
-    const mine = r.to_move === this.role && !this.pending;
-    if (mine && !this.turnOn) fairplay.turnStarted();
-    this.turnOn = mine;
+    const ply = this.ahead ? this.ahead.ply + 1 : r.ply;
+    if (!r.engine_color) {
+      const position = this.lans.length === ply ? this.lastNode() : this.nodeAtPly(ply);
+      fairplay.gameLive(this.id, this.rules.call({ cmd: 'view', node: position, draft: [] }).view, ply);
+    }
+    const mine = (this.ahead ? 3 - r.to_move : r.to_move) === this.role && !this.pending;
+    if (mine && this.turnOn !== ply + 1) fairplay.turnStarted(partial && ply > 0);
+    this.turnOn = mine ? ply + 1 : false;
   }
 
   nodeAtPly(ply) {
@@ -724,6 +729,7 @@ export class OnlineGame {
     // The mover's clock stops here on this page; the database starts ours when it has the action.
     this.ahead = { ply: m.ply, lan, at: serverNow() };
     if (this.role === 3 - r.to_move) this.turnSeen = { ply: m.ply + 1, at: performance.now() };
+    this.fairplayTrack();
     if (atEnd) {
       this.input.reset();
       this.cur = p.node;

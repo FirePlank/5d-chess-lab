@@ -859,6 +859,10 @@ export class Analysis {
     const prev = this.cache.get(s.node);
     if (!prev || next.depth >= prev.depth || s.regress) {
       this.cache.set(s.node, next);
+      if (!s.reported && s.node === this.cur && this.engineOn && this.view) {
+        s.reported = true;
+        fairplay.reportAnalysis(this.view, (key, fp) => query('fairplay_seen', { p_key:key, p_fp:fp, p_result:true }), true);
+      }
       if (prev && next.depth >= prev.depth) s.regress = false;
     }
   }
