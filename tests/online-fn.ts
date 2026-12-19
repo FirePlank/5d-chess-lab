@@ -8,13 +8,17 @@ import { pgcrypto } from 'npm:@electric-sql/pglite@0.5.11/contrib/pgcrypto';
 // The server's single-threaded build (`cargo wasm-server`), as the edge function fetches it.
 const wasm = new URL('../target/wasm32-wasip1/release/kairos_wasm.wasm', import.meta.url);
 Deno.env.set('KAIROS_WASM_URL', wasm.href);
-const { handle, timeControl } = await import('../supabase/functions/game/index.ts');
+const { handle, timeControl, signals } = await import('../supabase/functions/game/index.ts');
 const { rules, call } = await import('../supabase/functions/_shared/rules.ts');
 // The page's fair-play module (its tab channel left out: nothing here listens).
 (globalThis as any).BroadcastChannel = undefined;
 const fairplay = await import('../static/js/fairplay.js');
 
 const assert = (ok: unknown, what: string) => { if (!ok) throw new Error('failed: ' + what); };
+const partial = signals({turn_ms:4200, away_ms:5000, first_input_ms:4500, elapsed_ms:1, credit_ms:1, partial:true});
+assert(partial?.unmeasured && partial.partial && partial.elapsed_ms == null && partial.credit_ms == null,
+  'inconsistent turns excluded, server-only timings cannot be supplied by clients');
+assert(signals({unmeasured:true})?.unmeasured, 'unmeasured survives edge validation');
 
 const db = new PGlite({ extensions: { pgcrypto } });
 await db.exec(Deno.readTextFileSync(new URL('./supabase-stub.sql', import.meta.url)));

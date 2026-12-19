@@ -90,7 +90,14 @@ export function signals(v: unknown): Json | null {
     const n = (v as Json)[k];
     if (typeof n === 'number' && Number.isFinite(n)) out[k] = Math.max(0, Math.min(max, Math.round(n)));
   }
-  for (const k of ['engine_tab', 'engine_paused']) if ((v as Json)[k] === true) out[k] = true;
+  for (const k of ['away_ms', 'return_ms', 'match_ply']) {
+    const n = (v as Json)[k];
+    if (typeof n === 'number' && Number.isFinite(n)) out[k] = Math.max(0, Math.min(86400000, Math.round(n)));
+  }
+  for (const k of ['engine_tab', 'engine_paused', 'partial', 'unmeasured']) if ((v as Json)[k] === true) out[k] = true;
+  for (const k of ['hidden_ms', 'blurred_ms', 'away_ms', 'return_ms', 'first_input_ms']) {
+    if (typeof out[k] === 'number' && typeof out.turn_ms === 'number' && Number(out[k]) > out.turn_ms) out.unmeasured = true;
+  }
   if (typeof (v as Json).fp === 'string' && /^[0-9a-f]{32}$/.test((v as Json).fp)) out.fp = (v as Json).fp;
   return Object.keys(out).length ? out : null;
 }

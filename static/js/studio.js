@@ -162,8 +162,9 @@ export class Studio {
     this.engPacket = { src: 'studio', key: view.position, depth: 0, score: null, lines: [], arrows: [] };
     this.hooks.send('engine', this.engPacket);
     if (['checkmate', 'stalemate', 'exiled-white', 'exiled-black', 'repetition'].includes(view.status)) return this.stopSearch();
+    if (this.hooks.allowSearch?.() === false) return this.stopSearch();
     const engine = await this.hooks.engine();
-    if (!this.analysing) return;
+    if (!this.analysing || this.hooks.allowSearch?.() === false) return;
     this.hooks.report(view);
     this.searchView = view;
     this.searchNode = this.node;
@@ -194,7 +195,8 @@ export class Studio {
   }
 
   publishEngine(set) {
-    if (!set || !this.searchView) return;
+    if (!set || !this.searchView || this.hooks.allowSearch?.() === false) return;
+    if (!this.engPacket?.depth) this.hooks.report(this.searchView, true);
     this.engPacket = enginePacket(this.rules, this.searchNode, set, { src: 'studio', key: this.searchView.position, player: this.searchView.player });
     if (!this.sendTimer) {
       this.sendTimer = setTimeout(() => {

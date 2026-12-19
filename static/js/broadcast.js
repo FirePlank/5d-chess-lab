@@ -73,7 +73,7 @@ function sendAll() {
   sendState();
   sendClock();
   if (follow.posPacket) link.send('position', follow.posPacket);
-  if (follow.engPacket) link.send('engine', follow.engPacket);
+  if (follow.engPacket && !suppressRatedAnalysis()) link.send('engine', follow.engPacket);
   if (studio) studio.resend();
 }
 
@@ -445,11 +445,7 @@ function applyRow(row) {
     if (variant === 'Standard - Turn Zero') variant = 'Turn Zero';
     follow.posPacket = positionPacket(rules, follow.tree, follow.node, { src: 'online', variant, recent: 16 });
     follow.view = follow.posPacket.view;
-    // Fair play, exactly as on the Analysis board: running the engine on a live game here is
-    // reported (its position hash and this browser's fingerprint). The server keeps a match only
-    // for a player of that game (their account or their browser), so a caster following someone
-    // else's game is never matched, and a player following their own game is. The engine also
-    // refuses while this browser plays an online game in another tab (kairos.js).
+    // Board views and available engine output are distinct client reports.
     if (!row.result) {
       fairplay.analysing(follow.view);
       fairplay.reportAnalysis(follow.view, (key, fp) => query('fairplay_seen', { p_key: key, p_fp: fp }));
@@ -457,7 +453,7 @@ function applyRow(row) {
     link.send('position', follow.posPacket);
     if (state.source === 'online') feedStudio();
     // While a variation is shown, Kairos analyses it (the game's search resumes after).
-    if (!state.studio) startSearch();
+    if (!state.studio || suppressRatedAnalysis()) startSearch();
   }
   // The result.
   if (row.result && row.result !== '*' && (!prevRow || !prevRow.result || !follow.resultShown)) {
@@ -475,11 +471,24 @@ function applyRow(row) {
   followStatus(`Following ${follow.id}${over} · move ${p && p.next ? p.next.num : 1},${p && p.toMove === 'b' ? 'Black' : 'White'} to move`, 'ok');
 }
 
+function suppressRatedAnalysis() {
+  return !!(follow.row?.rated && !follow.row.result && !$('#rated-delay').checked);
+}
+
+$('#rated-delay').onchange = () => {
+  if (suppressRatedAnalysis() && studio?.analysing) {
+    studio.stopSearch();
+    studio.engPacket = null;
+    link.send('engine', {src:'studio',key:studio.packet().view.position,depth:0,score:null,lines:[],arrows:[]});
+  }
+  if (follow.engine && follow.view) startSearch();
+};
+
 function startSearch() {
   const v = follow.view;
   follow.pvSet = null;
   follow.engPacket = null;
-  if (!v || isOver(v)) {
+  if (!v || isOver(v) || suppressRatedAnalysis()) {
     follow.engine.stop();
     follow.searchId = null;
     follow.engPacket = { src: 'online', key: v ? v.position : null, depth: 0, score: null, lines: [], arrows: [] };
@@ -511,6 +520,10 @@ function onEngine(m) {
 
 function publishEngine(set) {
   if (!set || !follow.view) return;
+  if (suppressRatedAnalysis()) return;
+  if (!follow.engPacket && !follow.row?.result) {
+    fairplay.reportAnalysis(follow.view, (key, fp) => query('fairplay_seen', {p_key:key,p_fp:fp,p_result:true}), true);
+  }
   follow.engPacket = enginePacket(follow.rules, follow.node, set, { src: 'online', key: follow.view.position, player: follow.view.player });
   if (!follow.sendTimer) {
     follow.sendTimer = setTimeout(() => {
@@ -650,7 +663,11 @@ function feedStudio() {
 
 function startStudio() {
   studio = new Studio({
-    send: (type, data) => link && link.send(type, data),
+    send: (type, data) => {
+      if(type==='engine' && state.source==='online' && suppressRatedAnalysis() && data.depth) return;
+      if(link) link.send(type,data);
+    },
+    allowSearch: () => state.source!=='online' || !suppressRatedAnalysis(),
     camera: () => state.camera,
     goFree: () => {
       if (state.camera.mode === 'free') return;
@@ -665,9 +682,9 @@ function startStudio() {
       if (!on && state.source === 'online' && follow.id && follow.view && follow.engine) startSearch();
     },
     // Fair play, as for the followed game (applyRow): a position analysed here is reported.
-    report: (view) => {
+    report: (view, result = false) => {
       fairplay.analysing(view);
-      fairplay.reportAnalysis(view, (key, fp) => query('fairplay_seen', { p_key: key, p_fp: fp }));
+      fairplay.reportAnalysis(view, (key, fp) => query('fairplay_seen', { p_key: key, p_fp: fp, p_result: result }), result);
     },
   });
   studio.board.setFlipped(!!state.camera.flip);

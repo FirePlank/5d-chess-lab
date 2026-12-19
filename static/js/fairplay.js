@@ -7,8 +7,7 @@
 // another tab of this browser showed the game's live position on the analysis board
 // (`engine_tab`), whether another tab tried to run the engine meanwhile (`engine_paused`), and this
 // browser's fingerprint (`fp`, below).
-// They are kept privately for fair play only (see the Privacy Policy), and can only ever count
-// against a player, never for them: a page is the player's to change.
+// These private signals are client reports. Review them alongside server timing and game evidence.
 //
 // Between tabs (a BroadcastChannel): the game's tab announces its live game every 2 s with its
 // position; any other tab's engine refuses to search while an announcement is fresh, and an
@@ -24,7 +23,8 @@ const FRESH_MS = 5000;
 /** Positions this early are common to many games: a match there means nothing. */
 const MIN_PLY = 6;
 
-let liveElsewhere = null; // {at, key, ply} from another tab
+const liveTabs = new Map();
+const tabId = globalThis.crypto?.randomUUID?.() || String(Math.random());
 let mine = null; // {id, key, ply, timer} while this tab holds a live game against a person
 let turn = null; // the current turn's measurements
 let flags = { engine_tab: false, engine_paused: false };
@@ -32,9 +32,12 @@ let flags = { engine_tab: false, engine_paused: false };
 if (channel) {
   channel.onmessage = (e) => {
     const m = e.data || {};
-    if (m.type === 'live') liveElsewhere = { at: Date.now(), key: m.key, ply: m.ply };
-    else if (m.type === 'over') liveElsewhere = null;
-    else if (mine && m.type === 'match' && m.key === mine.key) flags.engine_tab = true;
+    if (m.type === 'live') liveTabs.set(m.tab, { at: Date.now(), key: m.key, ply: m.ply });
+    else if (m.type === 'over') liveTabs.delete(m.tab);
+    else if (mine && m.type === 'match' && m.key === mine.key && mine.ply >= MIN_PLY) {
+      flags.engine_tab = true;
+      flags.match_ply = mine.ply;
+    }
     else if (mine && m.type === 'paused') flags.engine_paused = true;
   };
 }
@@ -52,7 +55,8 @@ export async function positionKey(view) {
 
 /** Whether this browser has an online game against a person live in another tab. */
 export function gameElsewhere() {
-  return !!liveElsewhere && Date.now() - liveElsewhere.at < FRESH_MS;
+  for (const [tab, live] of liveTabs) if (Date.now() - live.at >= FRESH_MS) liveTabs.delete(tab);
+  return liveTabs.size > 0;
 }
 
 /** An engine search was refused here because of that game: its tab hears of it. */
@@ -62,9 +66,9 @@ export function enginePaused() {
 
 /** The analysis board shows `view`: if it is the live game's position, that game's tab hears of it. */
 export function analysing(view) {
-  if (!channel || !gameElsewhere() || liveElsewhere.ply < MIN_PLY) return;
+  if (!channel || !gameElsewhere()) return;
   const key = boardsKey(view);
-  if (key === liveElsewhere.key) channel.postMessage({ type: 'match', key });
+  if ([...liveTabs.values()].some(t => t.ply >= MIN_PLY && key === t.key)) channel.postMessage({ type: 'match', key });
 }
 
 // This browser's fingerprint: a hash of what it and its device show every site (its user agent,
@@ -105,21 +109,22 @@ if (typeof document !== 'undefined') browserPrint().then((p) => (printNow = p), 
 // this browser's fingerprint), which matches it against the live rated game of the signed-in
 // account or of the browser with that fingerprint; when there is none, the board stays quiet for
 // a minute.
-let seen = { key: null, at: 0, quietUntil: 0, timer: null };
+const seen = { key: null, at: 0, quietUntil: 0, timer: null, result: false };
 
 /** The analysis board shows `view`. */
-export function reportAnalysis(view, send) {
+export function reportAnalysis(view, send, result = false) {
   clearTimeout(seen.timer);
   if (Date.now() < seen.quietUntil) return;
   seen.timer = setTimeout(async () => {
     const key = await positionKey(view);
-    if (key === seen.key && Date.now() - seen.at < 30000) return;
+    if (key === seen.key && Date.now() - seen.at < 30000 && (!result || seen.result)) return;
     seen.key = key;
+    seen.result = result;
     seen.at = Date.now();
     let live = true;
-    try { live = await send(key, await browserPrint()); } catch (e) { return; }
+    try { live = await send(key, await browserPrint()); } catch (e) { seen.key = null; return; }
     if (!live) seen.quietUntil = Date.now() + 60000;
-  }, 1000);
+  }, result ? 100 : 500);
 }
 
 /** This tab holds live game `id` against a person, now at `view` after `ply` actions. */
@@ -136,16 +141,17 @@ export function gameLive(id, view, ply) {
 }
 
 function announce() {
-  if (channel && mine) channel.postMessage({ type: 'live', key: mine.key, ply: mine.ply });
+  if (channel && mine) channel.postMessage({ type: 'live', tab:tabId, key: mine.key, ply: mine.ply });
 }
 
 /** The game this tab held is over (or the page left it). */
 export function gameOver() {
+  turn = null;
+  flags = { engine_tab: false, engine_paused: false };
   if (!mine) return;
   clearInterval(mine.timer);
   mine = null;
-  turn = null;
-  if (channel) channel.postMessage({ type: 'over' });
+  if (channel) channel.postMessage({ type: 'over', tab:tabId });
 }
 
 // ---------------------------------------------------------------- the turn's measurements
@@ -154,19 +160,32 @@ const now = () => performance.now();
 function hiddenNow() { return typeof document !== 'undefined' && document.visibilityState === 'hidden'; }
 function blurredNow() { return typeof document !== 'undefined' && !document.hasFocus(); }
 
+// Count the union, even if a visibility transition overlaps a focus transition.
+function focusChanged() {
+  if (!turn) return;
+  if (turn.hiddenSince != null || turn.blurredSince != null) turn.awaySince ??= now();
+  else if (turn.awaySince != null) {
+    turn.returned = now();
+    turn.away += turn.returned - turn.awaySince;
+    turn.awaySince = null;
+  }
+}
+
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (!turn) return;
-    if (hiddenNow()) { turn.hides++; turn.hiddenSince = now(); } else if (turn.hiddenSince != null) { turn.hidden += now() - turn.hiddenSince; turn.hiddenSince = null; }
+    if (hiddenNow()) { turn.hides++; turn.hiddenSince ??= now(); } else if (turn.hiddenSince != null) { turn.hidden += now() - turn.hiddenSince; turn.hiddenSince = null; }
+    focusChanged();
   });
-  addEventListener('blur', () => { if (turn && turn.blurredSince == null) { turn.blurs++; turn.blurredSince = now(); } });
-  addEventListener('focus', () => { if (turn && turn.blurredSince != null) { turn.blurred += now() - turn.blurredSince; turn.blurredSince = null; } });
+  addEventListener('blur', () => { if (turn && turn.blurredSince == null) { turn.blurs++; turn.blurredSince = now(); focusChanged(); } });
+  addEventListener('focus', () => { if (turn && turn.blurredSince != null) { turn.blurred += now() - turn.blurredSince; turn.blurredSince = null; focusChanged(); } });
 }
 
 /** The player's turn began (or the page opened on it). */
-export function turnStarted() {
-  turn = { at: now(), hidden: 0, hides: 0, blurred: 0, blurs: 0, first: null,
+export function turnStarted(partial = false) {
+  turn = { at: now(), partial, away: 0, hidden: 0, hides: 0, blurred: 0, blurs: 0, first: null,
     hiddenSince: hiddenNow() ? now() : null, blurredSince: blurredNow() ? now() : null };
+  focusChanged();
 }
 
 /** The player touched the board (selected a piece or played a move) during their turn. */
@@ -177,7 +196,7 @@ export function boardTouched() {
 /** The signals of the turn now ending (for its action), and a fresh start for the flags. */
 export function takeSignals() {
   const t = turn;
-  const s = { engine_tab: flags.engine_tab || undefined, engine_paused: flags.engine_paused || undefined, fp: printNow || undefined };
+  const s = { engine_tab: flags.engine_tab || undefined, match_ply: flags.match_ply, engine_paused: flags.engine_paused || undefined, fp: printNow || undefined };
   flags = { engine_tab: false, engine_paused: false };
   turn = null;
   if (!t) return { ...s, unmeasured: true };
@@ -185,5 +204,7 @@ export function takeSignals() {
   const hidden = t.hidden + (t.hiddenSince != null ? end - t.hiddenSince : 0);
   const blurred = t.blurred + (t.blurredSince != null ? end - t.blurredSince : 0);
   return { ...s, turn_ms: end - t.at, hidden_ms: hidden, hides: t.hides, blurred_ms: blurred, blurs: t.blurs,
+    partial: t.partial || undefined, away_ms: Math.max(hidden, blurred, t.away + (t.awaySince != null ? end - t.awaySince : 0)),
+    return_ms: t.returned != null && t.awaySince == null ? t.returned - t.at : undefined,
     first_input_ms: t.first == null ? undefined : t.first };
 }

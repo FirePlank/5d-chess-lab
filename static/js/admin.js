@@ -77,6 +77,17 @@ export class AdminPage {
     $$('#ad-chat-tabs button').forEach((b) => (b.onclick = () => { this.chatStatus = b.dataset.status; this.loadChatReports(); }));
     $('#ad-dismiss').onclick = () => this.decide('dismiss');
     $('#ad-ban').onclick = () => this.decide('ban');
+    $('#ad-health-refresh').onclick = () => this.health();
+    $('#ad-event').onsubmit = async e => {
+      e.preventDefault();
+      const data = new FormData(e.target);
+      try {
+        await query('fairplay_event', {p_event:data.get('event'), p_round:Number(data.get('round')),
+          p_ids:[...new Set(data.get('ids').trim().split(/[\s,]+/))]});
+        toast('Round assigned. Scoring queued.');
+        this.health();
+      } catch (error) { report(error); }
+    };
     account.onChange(() => { if (this.app.route === 'admin') this.show(); });
   }
 
@@ -242,17 +253,17 @@ export class AdminPage {
     if (!c) return;
     const name = this.view.profile.name;
     const ok = await confirmDialog(action === 'ban' ? `Ban ${name}?` : `Dismiss the case against ${name}?`, {
-      text: action === 'ban' ? 'They can no longer play rated games. The ban can be lifted from their profile.'
-        : 'They are cleared: the evidence so far stops counting toward future cases.',
+      text: action === 'ban' ? 'A ban prevents rated play. If there are multiple admins, another admin must agree. A ban can be lifted from the profile.'
+        : 'The reviewed assessments will stop counting toward future cases.',
       ok: action === 'ban' ? 'Ban' : 'Dismiss', danger: action === 'ban' });
     if (!ok) return;
     try {
-      await query('fairplay_decide', { p_case: c.id, p_action: action, p_note: $('#ad-note').value.trim() || null });
+      await query('fairplay_decide', { p_case: c.id, p_revision:this.view.revision, p_action: action, p_note: $('#ad-note').value.trim() || null });
     } catch (e) {
       report(e);
       return;
     }
-    toast(action === 'ban' ? `${name} is banned from rated games.` : 'Case dismissed.');
+    toast(action === 'ban' ? 'Decision recorded. Check the case status for confirmation.' : 'Case dismissed.');
     this.loadCase();
     refreshAdminBadge();
   }

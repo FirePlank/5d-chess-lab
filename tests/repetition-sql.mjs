@@ -54,3 +54,4 @@ r = await one('select result, termination from public.games where id = $1', [s.i
 assert.deepEqual([r.result, r.termination], ['1/2-1/2', 'repetition']);
 assert.equal((await q('select 1 from public.live_games where id = $1 and result is null', [s.id])).length, 0);
 console.log('repetition-sql: a move ending in repetition and the function ending a repeated game are draws');
+await db.close();

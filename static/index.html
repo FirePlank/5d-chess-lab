@@ -859,6 +859,25 @@
       </nav>
       <div id="ad-list" class="hidden">
         <h1 class="ad-title">Fair play</h1>
+        <section class="panel ad-coverage">
+          <div class="ad-actions"><h2>Game coverage</h2><button class="btn sm" type="button" id="ad-health-refresh">Refresh</button></div>
+          <p id="ad-health" aria-live="polite"></p>
+          <details>
+            <summary>Review games or assign a tournament round</summary>
+            <form id="ad-event">
+              <label>Event <input name="event" maxlength="80" required></label>
+              <label>Round <input name="round" type="number" min="1" max="999" required></label>
+              <label>Finished rated game IDs <input name="ids" placeholder="Separate IDs with spaces" required></label>
+              <button class="btn sm" type="submit">Assign round</button>
+            </form>
+            <p class="muted">Compare with your pairings. Counts show informative, judged and total actions. Failed games appear first. Tournament priority uses up to seven games through each round to order routine checks. It does not open a case.</p>
+            <div class="table-wrap"><table class="games">
+              <thead><tr><th>Game</th><th>Event</th><th>Status</th><th>White</th><th>Black</th><th>Attempts</th></tr></thead>
+              <tbody id="ad-coverage-body"></tbody>
+            </table></div>
+            <div id="ad-inspect"></div>
+          </details>
+        </section>
         <p class="muted ad-lead">Cases the detector opened from rated games between people. See <a href="https://github.com/FirePlank/5d-chess-lab/blob/main/docs/FAIR_PLAY.md" target="_blank" rel="noopener">how it works</a>.</p>
         <section class="panel">
           <div class="seg pl-tabs" id="ad-tabs" role="tablist">
