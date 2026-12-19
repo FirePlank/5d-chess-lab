@@ -1411,7 +1411,7 @@ export class Analysis {
   }
 
   /**
-   * The level pickers (Fast / Normal / Deep): beside the Game review button, and in the engine
+   * The level pickers (Fast / Normal / Deep / Max): beside the Game review button, and in the engine
    * settings. Each button says what its level searches and how long it should take here.
    */
   renderLevels(positions = this.tree ? this.mainline().length : 0) {

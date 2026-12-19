@@ -10,7 +10,7 @@ browser, on all its cores at once. The code is `static/js/review.js` (running th
 ## What it looks like
 
 On the analysis board, the **Game review** card under the move list starts a review at the
-chosen level (Fast, Normal or Deep; the button tooltips say how long each should take for this
+chosen level (Fast, Normal, Deep or Max; the button tooltips say how long each should take for this
 game on this machine). A finished online game has **Review** next to Analysis,
 which opens the game and starts it. While it runs, a progress bar counts the positions and the
 results fill in as they arrive; live analysis pauses, since the review is using every core.
@@ -91,7 +91,7 @@ review on every machine, whatever the number of engines. Only the time differs.
 `tests/review.mjs` checks that a search repeats exactly.
 
 **Safety.** A search stops at its level's time cap whatever its budget: 8 s for Fast, 20 s for
-Normal, 60 s for Deep. With many timelines a node can cost a hundred times more than usual.
+Normal, 75 s for Deep, 240 s for Max. With many timelines a node can cost a hundred times more than usual.
 Some work before the search proper cannot be stopped, though. So 10 s past the cap a watchdog
 ends that engine's worker, which also frees its memory, and leaves the position out.
 
@@ -114,7 +114,8 @@ which is an 8-core machine:
 | --- | --- | --- | --- |
 | Fast | 45,000 | about 5 s | about 0.86 |
 | Normal | 125,000 | about 15 s | about 0.89 |
-| Deep | 450,000 | about a minute | about the reference itself |
+| Deep | 500,000 | about 70 s | about the reference itself |
+| Max | 2,000,000 | about 5 minutes | about 2 plies deeper than Deep |
 
 These were measured as shipped (chunks of 2, 7 engines, the level's time cap) on the 30 games
 below. A 30-position game took 3.9 s at 35k nodes, 11.6 s at 100k and 51 s at 400k, so the

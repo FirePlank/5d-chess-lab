@@ -22,7 +22,8 @@ import { store } from './util.js';
 export const LEVELS = [
   { id: 'fast', label: 'Fast', nodes: 45_000, floor: 15_000, total: 1_800_000, seconds: 5, capMs: 8_000 },
   { id: 'normal', label: 'Normal', nodes: 125_000, floor: 45_000, total: 5_000_000, seconds: 15, capMs: 20_000 },
-  { id: 'deep', label: 'Deep', nodes: 450_000, floor: 150_000, total: 18_000_000, seconds: 60, capMs: 60_000 },
+  { id: 'deep', label: 'Deep', nodes: 500_000, floor: 170_000, total: 20_000_000, seconds: 70, capMs: 75_000 },
+  { id: 'max', label: 'Max', nodes: 2_000_000, floor: 650_000, total: 80_000_000, seconds: 300, capMs: 240_000 },
 ];
 export const LEVEL = Object.fromEntries(LEVELS.map((l) => [l.id, l]));
 
