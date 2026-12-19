@@ -9,6 +9,7 @@ import { VariantPicker } from './variant-picker.js';
 import { edge, rpc, report } from './net.js';
 import { MINUTES, INCREMENTS, TL_DELAYS, PRESETS, tcLabel } from './tc.js';
 import { account } from './account.js';
+import { fairplayStart } from './fairplay.js';
 import { setGameView } from './prefs.js';
 import { nativePlay, setNativePlay } from './external-engine.js';
 import { loadAll } from './variants/registry.js';
@@ -269,6 +270,7 @@ export class GameSetup {
     $('#setup-rated').checked = !why && this.o.rated !== false;
     $('#setup-rated-note').textContent = why || '';
     $('#setup-rated-note').classList.toggle('hidden', !why || computer);
+    $('#setup-fairplay').classList.toggle('hidden', computer || !!this.ruleVariant() || !fairplayStart(this.variant()));
     $('#setup-submit').textContent = this.mode === 'challenge' ? `Challenge ${this.target.name}` : SUBMIT[this.mode] || SUBMIT.online;
     $('#setup-title').textContent = this.mode === 'challenge' ? `Challenge ${this.target.name}` : 'Game options';
     $('#setup-submit').title = !timed ? 'Unlimited time' : split ? `You ${tcLabel(this.timeControl())} · ${this.opponentName()} ${tcLabel(this.opponentClock())}` : tcLabel(this.timeControl());

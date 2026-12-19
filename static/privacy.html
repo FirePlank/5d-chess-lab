@@ -88,9 +88,9 @@
       detect engine assistance. Never public; kept for 180 days.</td></tr>
       <tr><td>What the analysis board or broadcast tools show, as a hash of the position, whether engine output was reported,
       with your browser's fingerprint (and your account, if you
-      are signed in)</td><td>Fair play: only to notice an analysis board showing the live position of a rated game you are
+      are signed in)</td><td>Fair play. Used to notice an analysis board showing the live position of a human game you are
       playing. Kept only when it matches (180 days); otherwise it is not stored.</td></tr>
-      <tr><td>Fair-play assessments of rated games, tournament round assignments, and any case opened about an account,
+      <tr><td>Fair-play assessments of rated and casual human games, tournament round assignments, and any case opened about an account or guest,
       including summaries of the patterns that triggered review</td><td>Fair play. Only the site's
       admins can see them.</td></tr>
       <tr><td>Engine crash reports: the error, the page and position it happened in, your browser's user agent, core count,
@@ -98,7 +98,9 @@
       your browser, posted to the admins' Discord channel, and kept for 90 days.</td></tr>
     </tbody>
   </table>
-  <p><b>Fair play.</b> Using engine assistance in rated games is not allowed. After a rated game between two people ends, Kairos
+  <p><b>Fair play.</b> We check completed online games between people under standard rules, including casual and private
+  challenges. Rule variants, checkmate practice and games against Kairos are excluded from automated review.
+  We group guest games using a private identifier derived from the browser's player token. Kairos
   compares decisions with engine choices and patterns of strong human play. Unusual agreement, timing or matching live
   analysis positions can trigger private review. An admin looks at the evidence
   before an account is barred from rated games. How the detection works is public (see the site's source code).</p>

@@ -619,7 +619,7 @@ export class OnlineGame {
    */
   fairplayTrack(partial = false) {
     const r = this.row;
-    if (!r || !this.role || !this.live() || !this.active) {
+    if (!r || !this.role || !this.live() || !this.active || !fairplay.fairplayStart(r.variant)) {
       fairplay.gameOver();
       this.turnOn = false;
       return;
@@ -679,7 +679,7 @@ export class OnlineGame {
     sounds.action(this.tree.nodes[p.node].san, { move: false, check: true });
     this.restoreTitle();
     this.turnOn = false;
-    const signals = fairplay.takeSignals();
+    const signals = fairplay.fairplayStart(r.variant) ? fairplay.takeSignals() : null;
     // How long we thought, as this page saw it (lag compensation).
     const think = this.turnSeen && this.turnSeen.ply === ply ? performance.now() - this.turnSeen.at : null;
     this.broadcast(ply, lan);

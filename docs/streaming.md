@@ -81,10 +81,10 @@ Kairos to anyone. They are held to the same fair-play rules as the Analysis boar
 - While a browser plays an online game against a person, the engine refuses to run in its other
   tabs. That covers the Analysis board and the control panel's Follow mode.
 - Analysis and Follow report the board position hash, browser fingerprint and whether engine
-  output was available. A match with a live rated game by account or browser is private
+  output was available. A match with a live human game by account or browser is private
   [review evidence](FAIR_PLAY.md). A shared setup or a similar fingerprint could also match.
   Keep caster accounts and browsers separate from player accounts.
-- Follow mode now suppresses engine output on a live rated game by default, including studio
+- Follow mode suppresses engine output on eligible live human games by default, including studio
   variations. Keep that setting for live broadcasts. Only enable the delayed-broadcast option
   after setting up the actual delay in OBS. The checkbox does not add a delay.
 - No site can stop a *different* person or device from feeding a player moves. The stream itself
