@@ -60,3 +60,25 @@ f.gameLive('fixture', view, 10);
 assert.equal(f.takeSignals().match_ply, 9);
 f.gameOver();
 console.log('fairplay-page: union of focus loss, partial turns, attribution and tab guard passed');
+
+globalThis.window = globalThis;
+const { trackOutput } = await import('../static/js/steam-monitor.js');
+const batches = [];
+const send = async (fn, args) => {
+  assert.equal(fn, 'steam_batch');
+  batches.push(args.p_rows);
+  return true;
+};
+const search = { started: at };
+let owner = 'Alice';
+for (const depth of [1, 2, 3, 3, 2, 4]) trackOutput(search, view, { depth, pv: 'a submit b' }, send, 'test');
+trackOutput({ started: at }, view, { depth: 2, pv: 'b' }, send, 'test', () => owner);
+owner = 'Bob';
+await new Promise((r) => setTimeout(r, 50));
+await handlers.pagehide();
+assert.deepEqual(
+  batches.flat().map((r) => r.depth),
+  [1, 4]
+);
+assert.equal(batches[0][0].sid, batches[0][1].sid);
+assert.equal(batches[0][0].pos, await f.positionKey(view));

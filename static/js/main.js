@@ -296,7 +296,7 @@ async function main() {
   initAccount().catch((e) => console.warn('account:', e));
   // Admins: the header's fair-play link and its count of open cases.
   account.onChange(() => refreshAdminBadge());
-  setInterval(() => refreshAdminBadge(), 5 * 60 * 1000);
+  setInterval(() => { if (!document.hidden) refreshAdminBadge(); }, 5 * 60 * 1000);
   app.server = await serverInfo();
   app.pages = { analysis: new Analysis(app), play: new Play(app), editor: new Editor(app), games: new Games(app), openings: new Openings(app), practice: new Practice(app), tutorial: new Tutorial(app), player: new PlayerPage(app), admin: new AdminPage(app), community: new CommunityPage(app), home: new Home(app), game: new OnlineGame(app), puzzles: new Puzzles(app), puzzlethemes: new PuzzleThemes(app), variants: new VariantsPage(app), rules: rulesPage() };
   try {

@@ -16,6 +16,7 @@ import { puzzleRecord } from './puzzles.js';
 import { getGame, saveGame, putGame, recordLine } from './history.js';
 import { $, $$, el, toast, fmtScore, fmtNodes, winChance, recordScore, parseLan, store, confirmDialog, onWindow } from './util.js';
 import * as fairplay from './fairplay.js';
+import { account } from './account.js';
 import { trackOutput } from './steam-monitor.js';
 import { CastLink, validRoom, positionPacket, enginePacket } from './cast.js';
 import { EngineSwitch, externalEngines, engineChoice, setEngineChoice, removeEngine, addEngine, engineFromParams, APP_URL } from './external-engine.js';
@@ -861,7 +862,7 @@ export class Analysis {
     if (!prev || next.depth >= prev.depth || s.regress) {
       this.cache.set(s.node, next);
       if (s.node === this.cur && this.engineOn && this.app.route === 'analysis' && !this.rulesId && !this.input.draft?.length)
-        trackOutput(s,this.view,next,query,this.engine.external ? 'external' : this.app.build?.engine?.sha);
+        trackOutput(s,this.view,next,query,this.engine.external ? 'external' : this.app.build?.engine?.sha,()=>account.profile?.user_id);
       if (!s.reported && s.node === this.cur && this.engineOn && this.view) {
         s.reported = true;
         fairplay.reportAnalysis(this.view, (key, fp) => query('fairplay_seen', { p_key:key, p_fp:fp, p_result:true }), true);

@@ -6,56 +6,63 @@ export const actionKey = async (action) => {
   return Array.from(new Uint8Array(hash, 0, 16), (v) => v.toString(16).padStart(2, '0')).join('');
 };
 
-// The tab has a fresh random identifier. Only a per-window pseudonym reaches storage.
+// One request per group of completed searches. A single search keeps its first
+// and latest recommendation in each batch, with at most eight reports in all.
 let guest,
-  activeUntil = 0,
-  inactiveUntil = 0,
-  pending;
-async function active(query) {
-  if (Date.now() < inactiveUntil) return false;
-  if (Date.now() < activeUntil) return true;
-  pending ??= query('steam_active', {})
-    .then((on) => {
-      const notice = document.querySelector('#steam-notice');
-      if (notice) notice.hidden = !on;
-      if (on) activeUntil = Date.now() + 15000;
-      else inactiveUntil = Date.now() + 15000;
-      return on;
-    })
-    .finally(() => {
-      pending = null;
-    });
-  return pending;
-}
-export function trackOutput(search, view, info, query, version) {
-  if (!view || !info?.pv || !(info.depth > 0) || info.bound || !crypto.randomUUID) return;
-  const state = (search.monitor ??= { id: crypto.randomUUID(), count: 0, last: 0, depth: 0 });
-  if (info.depth <= state.depth || state.count >= 8) return;
-  state.depth = info.depth;
-  const ms = Math.min(86400000, Math.max(0, Math.round(performance.now() - search.started)));
-  clearTimeout(state.timer);
-  const flush = async () => {
-    try {
-      if (!(await active(query)) || state.count >= 8) return;
-      guest ??= crypto.randomUUID();
-      state.count++;
-      state.last = Date.now();
-      const [pos, choice] = await Promise.all([positionKey(view), actionKey(info.pv)]);
-      await query('steam_search', {
-        p_sid: state.id,
-        p_guest: guest,
-        p_pos: pos,
-        p_choice: choice,
-        p_depth: info.depth,
-        p_ms: ms,
-        p_version: version || 'unknown',
-      });
-    } catch {
-      /* Measurement must never interrupt analysis. */
+  timer,
+  pausedUntil = 0;
+const pending = new Map();
+async function flush() {
+  clearTimeout(timer);
+  timer = null;
+  const batch = [...pending.values()];
+  pending.clear();
+  if (!batch.length || Date.now() < pausedUntil) return;
+  try {
+    const rows = [];
+    for (const { state, first, last } of batch) {
+      if (state.owner !== state.identity()) continue;
+      for (const r of first === last ? [first] : [first, last]) {
+        if (state.count >= 8) break;
+        state.count++;
+        rows.push(r);
+      }
     }
-  };
-  if (!state.last || Date.now() - state.last >= 5000) {
-    state.last = Date.now();
-    void flush();
-  } else state.timer = setTimeout(flush, 1200);
+    if (rows.length && !(await batch[0].state.query('steam_batch', { p_rows: rows }))) pausedUntil = Date.now() + 60000;
+  } catch {
+    /* Offline searches must not interrupt analysis. */
+  }
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) void flush();
+  });
+}
+export function trackOutput(search, view, info, query, version, identity = () => null) {
+  if (!view || !info?.pv || !(info.depth > 0) || info.bound || !crypto.randomUUID || Date.now() < pausedUntil) return;
+  const state = (search.monitor ??= {
+    id: crypto.randomUUID(),
+    count: 0,
+    depth: 0,
+    query,
+    identity,
+    owner: identity(),
+    pos: positionKey(view),
+  });
+  if (info.depth <= state.depth || state.count >= 8 || state.owner !== identity()) return;
+  state.depth = info.depth;
+  guest ??= crypto.randomUUID();
+  const ms = Math.min(86400000, Math.max(0, Math.round(performance.now() - search.started)));
+  Promise.all([state.pos, actionKey(info.pv)])
+    .then(([pos, choice]) => {
+      const row = { sid: state.id, guest, pos, choice, depth: info.depth, ms, version: version || 'unknown' };
+      const item = pending.get(state.id);
+      if (!item) pending.set(state.id, { state, first: row, last: row });
+      else if (row.depth > item.last.depth) item.last = row;
+      else if (row.depth < item.first.depth) item.first = row;
+      if (pending.size >= 12) void flush();
+      else timer ??= setTimeout(flush, 5000);
+    })
+    .catch(() => {});
 }
