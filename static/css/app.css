@@ -1808,6 +1808,20 @@ circle.pl-dot { fill: var(--panel); stroke: var(--accent); stroke-width: 1.6; bo
 .ad-coverage label { display: grid; gap: 4px; font-size: 13px; }
 .ad-coverage input { padding: 6px; max-width: 100%; }
 .ad-coverage .table-wrap { max-height: 360px; }
+#steam-tools { margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid #8885; }
+#steam-tools [hidden], #steam-notice[hidden] { display: none !important; }
+#steam-tools > summary { font-weight: 650; }
+#steam-tools h3 { margin: 20px 0 6px; font-size: 15px; }
+#steam-tools p { font-size: 13px; overflow-wrap: anywhere; }
+#steam-tools .steam-grid { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+#steam-tools label { min-width: 0; }
+#steam-tools select, #steam-tools textarea, #steam-tools input { border-radius: 6px; padding: 8px; max-width: 100%; color: inherit; background: #8881; border: 1px solid #8886; }
+#steam-tools option { color: CanvasText; background: Canvas; }
+#steam-game { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
+#steam-game textarea { resize: vertical; font: 13px/1.5 monospace; }
+#steam-game .ad-actions { flex-wrap: wrap; justify-content: flex-start; }
+#steam-reviews > details { margin-top: 16px; }
+#steam-notice { font-size: 12px; padding: 6px 12px; }
 .ad-game .ad-table td:nth-child(4), .ad-game .ad-table td:nth-child(5), .ad-game .ad-table td:nth-child(8) { white-space: normal; min-width: 145px; overflow-wrap: anywhere; }
 .ad-head p { overflow-wrap: anywhere; }
 #ad-games { display: flex; flex-direction: column; gap: 12px; }
