@@ -79,9 +79,7 @@ Admins review fair-play cases at `#/admin` and can make other accounts admins or
 their profile pages; the owner's account is an admin from its first sign-in. When a guest signs
 in, their games and puzzle history from that browser move into the account. Standard-rule games
 between people, including casual and private challenges and excluding checkmate practice,
-are analysed after they end by `private review service` on GitHub Actions, started by
-the database only when such games are waiting. How it works and its one-time setup (a detector
-key, a GitHub token and the admins' Discord webhook): [docs/FAIR_PLAY.md](FAIR_PLAY.md).
+are reviewed after they end. See [Fair play](FAIR_PLAY.md) for deployment scope.
 
 ## How the site is published
 

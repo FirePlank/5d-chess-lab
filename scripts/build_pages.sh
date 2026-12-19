@@ -14,7 +14,7 @@ rm -rf "$out"
 mkdir -p "$out"
 cp -r static/. "$out"/
 cp "$wasm" "$out/kairos.wasm"
-gzip -dc scripts/fairplay/kairos.wasm.gz > "$out/fairplay.wasm"
+gzip -dc scripts/kairos.wasm.gz > "$out/fairplay.wasm"
 # The same build without wasm SIMD, for browsers that lack it (static/js/kairos.js picks one).
 nosimd=target/nosimd/wasm32-wasip1-threads/release/kairos_wasm.wasm
 if [ -f "$nosimd" ]; then cp "$nosimd" "$out/kairos-nosimd.wasm"; fi
