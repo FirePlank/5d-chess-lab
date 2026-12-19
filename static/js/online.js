@@ -616,7 +616,9 @@ export class OnlineGame {
     if (row.result) this.stopEngine();
     if (changed || resync) this.turnOn = false;
     this.fairplayTrack(initial || changed || resync);
+    this.liveTick = !initial;
     this.render();
+    this.liveTick = false;
     this.maybeThink();
   }
 
@@ -742,7 +744,9 @@ export class OnlineGame {
       this.cur = p.node;
     }
     if (this.active) sounds.action(this.tree.nodes[p.node].san, { check: true });
+    this.liveTick = true;
     this.render();
+    this.liveTick = false;
   }
 
   /** Send an action (ours, with its turn's fair-play `signals` and think time, or Kairos's). */
@@ -1332,7 +1336,7 @@ export class OnlineGame {
     this.applyView();
     this.renderMoves();
     if (this.tree) {
-      try { this.input.refresh(true); } catch (e) { /* redrawn on the next change */ }
+      try { this.input.refresh(this.liveTick ? 'live' : true); } catch (e) { /* redrawn on the next change */ }
     }
     $('#eval-bar').classList.add('hidden');
     this.flashTitle();

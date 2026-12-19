@@ -554,7 +554,7 @@ export class MultiverseView {
 
   // ---------------------------------------------------------------- data
   /** Show a position (a `view` from the rules core). */
-  setView(view, { follow = true } = {}) {
+  setView(view, { follow = true, live = false } = {}) {
     const prev = this.view;
     const old = this.boards;
     this.view = view;
@@ -583,9 +583,25 @@ export class MultiverseView {
     } else if (follow && prev.position !== view.position) {
       // Only a new position moves the camera: a page redrawing the same one (a clock, the server
       // confirming an action already shown, a realtime resync) leaves it where the user put it.
-      this.followAction();
+      // A position that arrives by itself (a spectator, or the opponent's action) moves the camera
+      // only if it is on the present's boards; one looking at the past or elsewhere is left alone.
+      if (!live || this.watchingPresent(old, prev)) this.followAction();
     }
     this.redraw();
+  }
+
+  /** Whether any board of the previous position's present is on screen now. */
+  watchingPresent(old, prev) {
+    if (prev.present == null) return true;
+    const pv = this.n * prev.present + prev.player;
+    for (const b of old.values()) if (b.v === pv && this.boardInView(b.l, b.v)) return true;
+    return false;
+  }
+
+  boardInView(l, vv) {
+    const c = this.target || this.cam;
+    const sx = (this.boardX(vv) - c.x) * c.s + this.w / 2, sy = (this.boardY(l) - c.y) * c.s + this.h / 2;
+    return sx + this.bw * c.s > 0 && sx < this.w && sy + this.bh * c.s > 24 && sy < this.h;
   }
 
   /**

@@ -97,7 +97,7 @@ export class MoveInput {
 
   refresh(follow = true) {
     const v = this.view();
-    this.board.setView(v, { follow });
+    this.board.setView(v, { follow: !!follow, live: follow === 'live' });
     this.renderBar(v);
     renderTimelines(v);
     if (this.source.onView) this.source.onView(v, this.draft);
