@@ -36,14 +36,12 @@
   sell or share your data for marketing.</p>
 
   <h2 id="analysis">Analysis and fair play</h2>
-  <p>We keep a summary of engine searches on the Analysis board for seven days, including searches by guests
-  and spectators. This applies even when you are studying on your own. We use these summaries to check for
-  outside assistance in live games and in games submitted for review, including games played on Steam.</p>
-  <p>Each summary contains hashes of the position and engine suggestions, search details and a coded identifier
-  for your account or guest tab. Admins can compare positions and times and check whether a signed-in account
-  matches a named player. A match alone does not establish who used the engine or when a move was played.</p>
-  <p>We also check live games using a browser fingerprint. We retain matching live-game evidence separately
-  for 180 days. See the table below for details and <a href="#rights">your rights</a> for how to object.</p>
+  <p>To protect fair play, we collect gameplay, timing, browser and analysis activity from signed-in users
+  and guests, including spectators. We may compare this information with games played here or submitted
+  for review from other platforms. This includes engine searches made while studying on your own.</p>
+  <p>Engine search summaries expire after seven days. We keep turn measurements and evidence of matching
+  live-game activity for 180 days. An admin reviews the evidence before taking action against a player.
+  See <a href="#rights">your rights</a> for how to object.</p>
 
   <h2>Using the site without an account</h2>
   <p>The built-in analysis engine runs in your browser. The fair-play checks above and the crash reports
@@ -90,21 +88,15 @@
       <tr><td>Chat messages in private games</td><td>To deliver them to your opponent during the game.</td></tr>
       <tr><td>Short-lived presence pings (which page of the site a tab is on)</td><td>To tell a player who left a game from one who is still there; kept for a day.</td></tr>
       <tr><td>Puzzle attempts</td><td>To rate puzzles and you, and not to repeat puzzles you have played.</td></tr>
-      <tr><td>How each of your turns went in online games, including games against Kairos, how long it took, how long the game's page was hidden
-      or out of focus meanwhile, when you first touched the board, whether another tab of the same browser showed the
-      game's live position on the analysis board or tried to run the engine, focus return and server clock timings,
-      incomplete turn measurements and a fingerprint of your browser (a hash of
-      what it shows every website: its version, languages, screen, time zone and how it draws text)</td><td>Fair play: to
-      detect engine assistance. Never public; kept for 180 days.</td></tr>
-      <tr><td>What the analysis board or broadcast tools show, as a hash of the position, whether engine output was reported,
-      with your browser's fingerprint (and your account, if you
-      are signed in)</td><td>Fair play. Used to notice an analysis board showing the live position of a human game you are
-      playing. Kept only when it matches (180 days); otherwise this live-game check saves no match. The separate search summaries below apply continuously.</td></tr>
-      <tr><td>Whenever the Analysis board shows new engine results, including searches by guests and spectators.
-      We store position and first and latest recommendation hashes, server timestamps, reported depth, duration, build,
-      and a pseudonymous identifier for your account or guest tab.</td><td>Only admins can compare these records
-      with imported games. Reports also help check live site games. Search summaries expire seven days after first receipt. Hourly cleanup removes expired
-      records. Organizers can download review reports. Imported game files stay in the reviewer's browser.</td></tr>
+      <tr><td>Online gameplay and timing, including page focus and browser interaction during turns.
+      We use a browser fingerprint derived from device and browser settings.</td><td>To check for outside
+      assistance. Turn measurements, including those from games against Kairos, are private and kept for 180 days.</td></tr>
+      <tr><td>Position and engine activity on the Analysis board and broadcast tools, linked to a browser
+      or account.</td><td>To check live games. We keep matching evidence for 180 days.</td></tr>
+      <tr><td>Analysis board search summaries, including coded position and suggestion data, search times,
+      engine details and a coded account or guest tab identifier.</td><td>To review games for outside assistance.
+      Summaries expire seven days after collection and are removed by hourly cleanup. Only admins can compare
+      them with imported games. Organizers can download review reports.</td></tr>
       <tr><td>Fair-play assessments of rated and casual human games, tournament round assignments, and any case opened about an account or guest,
       including summaries of the patterns that triggered review</td><td>Fair play. Only the site's
       admins can see them.</td></tr>
@@ -113,12 +105,9 @@
       your browser, posted to the admins' Discord channel, and kept for 90 days.</td></tr>
     </tbody>
   </table>
-  <p><b>Fair play.</b> We check completed online games between people under standard rules, including casual and private
-  challenges. Rule variants, checkmate practice and games against Kairos are excluded from automated review.
-  We group guest games using a private identifier derived from the browser's player token. Kairos
-  compares decisions with engine choices and patterns of strong human play. Unusual agreement, timing or matching live
-  analysis positions can trigger private review. An admin looks at the evidence
-  before an account is barred from rated games. How the detection works is public (see the site's source code).</p>
+  <p>We automatically screen completed standard-rule games between people, including casual and private
+  challenges. Rule variants, checkmate practice and games against Kairos are excluded. We use a private
+  identifier to group a guest’s games for review.</p>
 
   <h2>Who processes the data</h2>
   <ul>
