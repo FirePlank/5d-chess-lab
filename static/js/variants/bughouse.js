@@ -79,7 +79,7 @@ export function makeBughouseTable(OnlineTable, { toast, fmtClock, seatRot, resul
       const before = this.committed;
       this.rec.turns = turns.slice();
       this.positions = this.loadPositions(this.rec);
-      this.viewAt = null;
+      this.keepLook();
       this.afterSync(before);
     }
 

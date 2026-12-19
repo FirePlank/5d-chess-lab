@@ -840,14 +840,22 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
         } catch (e) { console.error(e); replay = true; }
       }
       if (replay) { this.rec.turns = turns.slice(); this.positions = this.loadPositions(this.rec); }
-      this.viewAt = null;
+      this.keepLook();
       this.afterSync(before);
+    }
+
+    /**
+     * A turn arrived while the player was stepping back through the game (a spectator, or a player
+     * who is out): they stay where they are, and the live position follows only those who were on it.
+     */
+    keepLook() {
+      if (this.viewAt != null && this.viewAt >= this.positions.length - 1) this.viewAt = null;
     }
 
     afterSync(before) {
       this.startTurn(this.committed !== before);
       if (before) this.announce(before, this.committed);
-      this.board.setState(this.cur);
+      this.board.setState(this.shown);
       this.render();
     }
 

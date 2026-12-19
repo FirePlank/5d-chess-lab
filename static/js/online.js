@@ -530,6 +530,8 @@ export class OnlineGame {
     this.row = row;
     const lans = row.moves.map((m) => m.lan);
     const atEnd = this.cur === this.lastNode();
+    // Stepping back through the game: the ply being looked at (kept when the game is read afresh).
+    const lookPly = atEnd || !this.tree ? null : this.tree.nodes[this.cur].ply;
     // The opponent's broadcast action, now in the database: confirmed, unless another action came
     // in its place (its page showed one action and sent another): then the game is read afresh.
     let changed = false;
@@ -573,6 +575,11 @@ export class OnlineGame {
         if (this.cur !== node) this.input.reset();
         this.cur = node;
       }
+    }
+    // A game read afresh (loadMoves) puts the view on the latest position: not for one looking back.
+    if (lookPly != null && lookPly < this.lans.length && this.cur === this.lastNode()) {
+      this.input.reset();
+      this.cur = this.nodeAtPly(lookPly);
     }
     // Our reply to the opponent's broadcast action goes once the database has that action.
     if (this.queued) {
