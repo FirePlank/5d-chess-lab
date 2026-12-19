@@ -627,7 +627,7 @@ export class Analysis {
     this.view = v;
     this.castSoon();
     // Fair play: the analysis board on a game that is live in another tab says so, and the server
-    // hears what it shows, for a live rated game of this account or browser (fairplay.js).
+    // hears what it shows, for a live human game of this account or browser (fairplay.js).
     fairplay.analysing(v);
     fairplay.reportAnalysis(v, (key, fp) => query('fairplay_seen', { p_key: key, p_fp: fp }));
     this.autoFlip(v, draft);

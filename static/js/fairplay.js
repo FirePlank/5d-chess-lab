@@ -13,7 +13,12 @@
 // position; any other tab's engine refuses to search while an announcement is fresh, and an
 // analysis board showing that position says so. Beyond the tab channel (another window or
 // device): the analysis board reports what it shows to the server, which matches it against the
-// live rated game of the same account or the same browser fingerprint.
+// live game of the same account or the same browser fingerprint.
+
+// For standard-rule game rows only. Other rules use the separate variant tables.
+export function fairplayStart(variant) {
+  return !/^Checkmate Practice - (Knight|Bishop|Rook|Queen|Pawns)$/.test(variant);
+}
 
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('kairos-fairplay') : null;
 // Outside a browser (Node runs the tests), the channel must not keep the process alive.
@@ -106,7 +111,7 @@ let printNow = null;
 if (typeof document !== 'undefined') browserPrint().then((p) => (printNow = p), () => {});
 
 // The analysis board, on any device: the hash of what it shows goes to the server (`send`, with
-// this browser's fingerprint), which matches it against the live rated game of the signed-in
+// this browser's fingerprint), which matches it against the live game of the signed-in
 // account or of the browser with that fingerprint; when there is none, the board stays quiet for
 // a minute.
 const seen = { key: null, at: 0, quietUntil: 0, timer: null, result: false };

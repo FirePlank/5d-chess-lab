@@ -225,6 +225,7 @@ assert(s2.id, 'private seek ' + JSON.stringify(s2));
   const end = await vh(2, { action: 'variant_view', id: fr.id });
   assert(end.turns.length === 5 && end.turns[1].moves && !end.view, 'revealed');
   const fg = await vrow(fr.id);
+  assert((await db.query('select 1 from private.fairplay_jobs where game_id=$1', [fr.id])).rows.length === 0, 'rule variants stay outside fair play');
   assert(fg.status === 'over' && fg.result.winners[0] === 0 && fg.result.reason === 'resign', 'result ' + JSON.stringify(fg.result));
 }
 console.log('online-fn: seeks, games against Kairos, actions checked with the rules core, and rule-variant rooms, turns and views passed');

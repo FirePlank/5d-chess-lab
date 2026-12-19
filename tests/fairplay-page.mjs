@@ -15,6 +15,10 @@ globalThis.BroadcastChannel = class {
   postMessage() {}
 };
 const f = await import('../static/js/fairplay.js');
+for (const name of ['Knight', 'Bishop', 'Rook', 'Queen', 'Pawns'])
+  assert.equal(f.fairplayStart('Checkmate Practice - ' + name), false);
+for (const name of ['Standard', 'Standard - Turn Zero', 'Simple - No Queens', 'Custom'])
+  assert.equal(f.fairplayStart(name), true);
 const receive = (data) => channel.onmessage({ data });
 f.turnStarted();
 at = 500;

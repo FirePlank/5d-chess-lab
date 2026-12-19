@@ -244,6 +244,8 @@ await move(C, 'tabC1', e.id, 3, 1, 'checkmate');
 g = await game(e.id);
 assert.equal(g.result, '0-1');
 rec = await one('select * from public.engine_games where game_id = $1', [e.id]);
+assert.equal(await one('select * from private.fairplay_jobs where game_id = $1', [e.id]), undefined);
+assert.equal(await one('select * from private.fairplay_pending() where id = $1', [e.id]), undefined);
 assert.equal(rec.score, 1);
 assert.equal(rec.strength_level, 4);
 assert.match((await one('select record from public.games where id = $1', [e.id])).record, /\[Black "Kairos \(Level 4\)"\]/);

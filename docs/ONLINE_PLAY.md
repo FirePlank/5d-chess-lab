@@ -77,8 +77,9 @@ signing out.
 
 Admins review fair-play cases at `#/admin` and can make other accounts admins or ban them from
 their profile pages; the owner's account is an admin from its first sign-in. When a guest signs
-in, their games and puzzle history from that browser move into the account. Rated games between
-people are analysed after they end by `private review service` on GitHub Actions, started by
+in, their games and puzzle history from that browser move into the account. Standard-rule games
+between people, including casual and private challenges and excluding checkmate practice,
+are analysed after they end by `private review service` on GitHub Actions, started by
 the database only when such games are waiting. How it works and its one-time setup (a detector
 key, a GitHub token and the admins' Discord webhook): [docs/FAIR_PLAY.md](FAIR_PLAY.md).
 
