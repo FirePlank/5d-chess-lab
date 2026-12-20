@@ -13,6 +13,9 @@
 //                                      (a rule variant: app proto 3, `variants` in its status)
 //   {t: 'stop', sid, id}
 //   {t: 'hello', sid}                  (asks the app for its `status`)
+//   {t: 'want', sid, id}               (every 5 s: the search this page wants running, id null
+//                                       for none; app 1.2.2 stops any other of this page's, and
+//                                       one whose page went quiet for 90 s)
 // and from the app:
 //   {t: 'status', name, engine, app, proto, maxThreads, maxHash, busy, variants?}
 //   {t: 'info', sid, id, lines}        (5DUCI info lines, as the browser engine sends them)
@@ -120,6 +123,9 @@ function savedSettings(e) {
  * (returns the request id, also `reqId`), `stop`, `configure`, and the same events (`info`,
  * `done`, `error`) plus `status` when the app comes or goes.
  */
+/** How often a page tells the desktop app which search it wants running (the `want` heartbeat). */
+const BEAT_MS = 5000;
+
 export class ExternalEngine {
   constructor(info) {
     this.info = info;
@@ -155,6 +161,14 @@ export class ExternalEngine {
       onSync: () => this.send({ t: 'hello', sid: this.sid }),
     });
     this.ready = Promise.resolve();
+    // The heartbeat: a lost `stop` (a dropped message, a reconnect) must not leave the app
+    // searching the day a search asks for.
+    this.beat = setInterval(() => {
+      if (this.online) this.send({ t: 'want', sid: this.sid, id: this.busy ? this.runningId : null });
+    }, BEAT_MS);
+    // Leaving or closing the page stops its search at once (the app also sees the page leave).
+    this.onHide = () => { if (this.busy && this.runningId != null) this.send({ t: 'stop', sid: this.sid, id: this.runningId }); };
+    addEventListener('pagehide', this.onHide);
     this.emit({ type: 'ready', threads: this.threads });
     return this.ready;
   }
@@ -295,6 +309,8 @@ export class ExternalEngine {
 
   close() {
     this.stop();
+    clearInterval(this.beat);
+    if (this.onHide) removeEventListener('pagehide', this.onHide);
     if (this.channel) this.channel();
     this.channel = null;
     this.ready = null;

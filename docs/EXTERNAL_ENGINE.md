@@ -44,7 +44,14 @@ track their own presence under the key `page-<sid>`.
 { t: 'hello', sid }
 { t: 'go', sid, id, position, depth, movetime, nodes, multiPv, threads, hash, newGame }
 { t: 'stop', sid, id }
+{ t: 'want', sid, id }
 ```
+
+- `want` is a heartbeat, sent every 5 seconds while the page is open. `id` is the search the page
+  wants running, or null for none. The provider stops any other search of that page, so a lost
+  `stop` costs seconds instead of the day a search asks for. A page that has sent `want` and then
+  sends nothing for 90 seconds has its search stopped too (a hidden tab's timers may run only once
+  a minute). Pages also send `stop` when they are closed (`pagehide`).
 
 - `sid` is the page's session id (letters and digits) and `id` numbers its searches.
 - `position` is a 5DUCI position argument: what follows `position ` in the 5DUCI command.
