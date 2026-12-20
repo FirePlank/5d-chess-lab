@@ -79,7 +79,7 @@ const m1 = d.themes.find((t) => t.theme === 'mateIn1');
 assert.equal(m1.total, all1);
 assert.equal(m1.played, all1);
 assert.equal(m1.left, 0);
-assert.equal(d.recent.length, played.size);
+assert.equal(d.recent.length, Math.min(played.size, 60)); // the 60 latest
 const dr = await call('puzzle_dashboard', { p_token: A, p_min: 1000, p_max: 1200 });
 assert.ok(dr.themes.every((t) => t.in_range <= t.total));
 assert.ok(dr.left < d.left);
