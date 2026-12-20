@@ -6,8 +6,8 @@ clock starting. This is analysis only. Nothing in code or the database was chang
 
 ## Done (2026-12-20)
 
-Items 1–7 below were implemented, deployed and measured again the same way. Items 8 and 9 are
-still open.
+All nine items below were implemented, deployed and measured again the same way (1–7 first,
+then 8 and 9).
 
 | Change | Where | Result |
 |---|---|---|
@@ -18,6 +18,8 @@ still open.
 | 5. The rules core is preloaded as the worker boots | `_shared/rules.ts` | First use of the rules core after a cold boot is ~125–170 ms, the same as warm |
 | 6. The move reply carries the new row | `game_apply_move`, `online.js` `send` | The mover's page gets the server's clocks with the reply (~189 ms after Submit in the browser test) |
 | 7. The worker keeps the last state of each game it played | `functions/game/index.ts` `held`, `move` | The DB function starts **~100 ms** after Submit vs ~160–176 ms before (one database round trip fewer) |
+| 8. The clocks redraw on every state change, and their ticks land on the display's boundaries | `online.js` `scheduleTick`, `tick`, `render` | The opponent's move and our clock starting show in the same DOM update (0 ms; up to 100 ms before) |
+| 9. A ping locks the game row only when evaluate has something to decide | migration `20261220180000_ping_no_lock.sql` (`private.evaluate_due`) | In a game under way with both players connected, pings no longer hold the row a move needs |
 
 Notes:
 
@@ -28,9 +30,14 @@ Notes:
 - **`live_games` is still in the `supabase_realtime` publication.** Pages loaded before this
   change still listen to `postgres_changes`, and the new pages fall back to it if the private
   topic is refused. Dropping it later saves the WAL-poll cost.
-- **Spikes remain.** One move in each of the last two probe games stalled for 0.7–0.9 s before
-  the DB function started. They are not cold starts of the rules core. Item 9's row lock (pings
-  every 4 s in the probe) is the first suspect.
+- **Spikes remain, and they are outside this code.** The move reply now carries `timing`, the
+  worker's own time split into reading the row, the rules core, replaying, and the
+  `game_apply_move` round trip. In two probe games after item 9, three moves took 0.7–1.1 s
+  round trip while the worker's own total for them was 72–185 ms. The rest is spent before the
+  handler runs, in Supabase's gateway or its worker scheduling, not in a row lock.
+- **The largest cost left inside the worker is the PostgREST hop.** The `game_apply_move` round
+  trip takes 60–145 ms (median ~75 ms), of which the function itself is ~13 ms. A direct pooled
+  Postgres connection from the worker (item 7, option a) is the next step for that.
 
 ## TL;DR
 

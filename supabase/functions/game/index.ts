@@ -163,11 +163,15 @@ export async function handle(body: Json, db: Db): Promise<Json> {
       const receivedAt = new Date().toISOString();
       const id = str(body.id, 'game id', 16);
       const lan = str(body.lan, 'action', 4000);
+      const t0 = performance.now();
       const p = await playerId(token);
       const cached = held.get(id);
       let r = await move(db, cached && cached.ply === body.ply ? cached : null, id, p, token, tab, lan, body, receivedAt);
       // The held copy was behind the database: read the row and check the action again.
       if (r.stale) r = await move(db, null, id, p, token, tab, lan, body, receivedAt);
+      // Where the time went in this worker (ms), for latency checks: reading the row, the rules
+      // core, the database function's round trip.
+      if (r.res && r.t) r.res.timing = { ...r.t, held: !!cached && !r.stale, total: Math.round(performance.now() - t0) };
       return r.res;
     }
   }
@@ -178,10 +182,14 @@ export async function handle(body: Json, db: Db): Promise<Json> {
  * One action `lan` by player `p` in game `id`, checked against `g` (the held copy) or the row read
  * now, then applied. {stale: true} when the held copy turned out to be behind the database.
  */
-async function move(db: Db, g: Json | null, id: string, p: string, token: string, tab: string, lan: string, body: Json, receivedAt: string): Promise<{ res: Json; stale?: boolean }> {
+async function move(db: Db, g: Json | null, id: string, p: string, token: string, tab: string, lan: string, body: Json, receivedAt: string): Promise<{ res: Json; stale?: boolean; t?: Json }> {
   const fromHeld = !!g;
+  const t: Json = {};
+  let at = performance.now();
+  const lap = (k: string) => { const now = performance.now(); t[k] = Math.round(now - at); at = now; };
   if (!g) {
     g = await db.game(id);
+    lap('read');
     if (!g) return { res: { error: 'gone' } };
   }
   if (g.result) return fromHeld ? { res: null as unknown as Json, stale: true } : { res: { error: 'over' } };
@@ -193,12 +201,14 @@ async function move(db: Db, g: Json | null, id: string, p: string, token: string
     return fromHeld ? { res: null as unknown as Json, stale: true } : { res: { error: 'resync' } };
   }
   const k = await rules();
+  lap('core');
   let played;
   try {
     played = playAction(k, g.position, (g.moves as Json[]).map((m) => m.lan), lan);
   } catch (e) {
     return { res: { error: 'illegal', message: (e as Error).message } };
   }
+  lap('replay');
   const args: Json = {
     p_token: token, p_tab: tab, p_id: id, p_ply: g.ply, p_lan: played.lan, p_san: played.san, p_full: played.sanFull,
     p_lone: played.lone, p_next_to_move: played.toMove === 'w' ? 1 : 2, p_active: played.active, p_status: played.status,
@@ -211,6 +221,7 @@ async function move(db: Db, g: Json | null, id: string, p: string, token: string
   let res: Json;
   try {
     res = await db.rpc('game_apply_move', { ...args, ...timing });
+    lap('apply');
   } catch (e) {
     held.delete(id);
     throw e;
@@ -225,7 +236,7 @@ async function move(db: Db, g: Json | null, id: string, p: string, token: string
     held.delete(id);
     if (fromHeld && res && ['resync', 'over', 'not a player', 'gone'].includes(res.error)) return { res, stale: true };
   }
-  return { res };
+  return { res, t };
 }
 
 /** The production database: PostgREST with the service role key the platform provides. */
