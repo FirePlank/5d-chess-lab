@@ -42,8 +42,14 @@ assert.ok(all1 > 0, 'mateIn1 puzzles');
 // A rated win moves both ratings once; a second round changes nothing.
 const r1 = await call('puzzle_round', { p_token: A, p_id: p1.id, p_win: true, p_rated: true });
 assert.ok(r1.first && r1.diff > 0 && r1.rating > 1000, JSON.stringify(r1));
-assert.ok(r1.puzzle_rating < p1.rating, 'the puzzle loses rating');
-const r2 = await call('puzzle_round', { p_token: A, p_id: p1.id, p_win: false, p_rated: true });
+assert.equal(r1.puzzle_rating, p1.rating, "a newcomer's round leaves the puzzle's rating");
+// A settled player's round moves the puzzle, by less than a hundred.
+const S = 'tokenSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS';
+await call('puzzle_next', { p_token: S });
+await db.exec(`update private.puzzle_players set rating = 1500, rd = 80 where rounds = 0 and rd = 350`);
+const ps = await call('puzzle_next', { p_token: S, p_min: 1400, p_max: 1600 });
+const rs = await call('puzzle_round', { p_token: S, p_id: ps.id, p_win: false, p_rated: true });
+assert.ok(rs.puzzle_rating > ps.rating && rs.puzzle_rating - ps.rating < 100, `settled loss moves the puzzle: ${ps.rating} -> ${rs.puzzle_rating}`);const r2 = await call('puzzle_round', { p_token: A, p_id: p1.id, p_win: false, p_rated: true });
 assert.ok(!r2.first && r2.diff === null && r2.rating === r1.rating, JSON.stringify(r2));
 // A loss lowers it; an unrated round is kept but changes nothing.
 const r3 = await call('puzzle_round', { p_token: A, p_id: easy.id, p_win: false, p_rated: true });

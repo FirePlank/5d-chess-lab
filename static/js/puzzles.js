@@ -503,7 +503,8 @@ export class Puzzles {
       pushSession({ id: s.p.id, win, diff: r.diff });
       this.myRating = r.rating;
       if (this.s === s) {
-        s.p.rating = r.puzzle_rating;
+        // The rating shown stays the one the puzzle was given at (as lichess): the range and the
+        // difficulty picked it by that, and the round's own effect on it would only confuse.
         if (r.puzzle_plays != null) s.p.plays = r.puzzle_plays;
       }
     } catch (e) {
