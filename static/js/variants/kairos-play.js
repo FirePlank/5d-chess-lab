@@ -17,6 +17,8 @@ const LEVEL_MS = [0, 300, 400, 600, 800, 1200, 1800, 2500, 4000];
 // settings (shared with it), "+" for depth 64, Lines for MultiPV. A variant's depth counts the
 // moves of each turn, so a search also stops after a while.
 const MAX_DEPTH = 64;
+/** How much deeper a free-for-all's target depth is than the settings' (see targetDepth). */
+const FFA_EXTRA_DEPTH = 2;
 const MAX_LINES = 5;
 const ANALYSIS_MS = 30_000;
 const DEEPER_MS = 300_000;
@@ -191,7 +193,12 @@ export class TableEngine {
   shownPos() { const t = this.t; return t.viewAt != null ? t.positions[t.viewAt] : t.committed; }
   // In analysis the node (a sibling variation at the same ply is another position).
   posKey() { const t = this.t; return t.analysis && t.tree ? `n${t.node}` : t.viewAt != null ? `v${t.viewAt}|${t.positions.length}` : `c${t.positions.length}`; }
-  targetDepth() { return this.deeperKey === this.posKey() ? MAX_DEPTH : this.depth; }
+  // A free-for-all is searched by Monte Carlo tree search, whose depth (the playouts' average) runs
+  // ahead of alpha-beta's: 15 in about a second, then slowly. Its target is two deeper.
+  targetDepth() {
+    if (this.deeperKey === this.posKey()) return MAX_DEPTH;
+    return this.t.n === 4 && !this.fixedSide() ? Math.min(MAX_DEPTH, this.depth + FFA_EXTRA_DEPTH) : this.depth;
+  }
 
   restart() { this.key = null; this.analyse(); }
 
