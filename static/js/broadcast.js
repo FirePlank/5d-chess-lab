@@ -73,7 +73,7 @@ function sendAll() {
   sendState();
   sendClock();
   if (follow.posPacket) link.send('position', follow.posPacket);
-  if (follow.engPacket && !suppressLiveAnalysis()) link.send('engine', follow.engPacket);
+  if (follow.engPacket) link.send('engine', follow.engPacket);
   if (studio) studio.resend();
 }
 
@@ -453,7 +453,7 @@ function applyRow(row) {
     link.send('position', follow.posPacket);
     if (state.source === 'online') feedStudio();
     // While a variation is shown, Kairos analyses it (the game's search resumes after).
-    if (!state.studio || suppressLiveAnalysis()) startSearch();
+    if (!state.studio) startSearch();
   }
   // The result.
   if (row.result && row.result !== '*' && (!prevRow || !prevRow.result || !follow.resultShown)) {
@@ -471,25 +471,11 @@ function applyRow(row) {
   followStatus(`Following ${follow.id}${over} · move ${p && p.next ? p.next.num : 1},${p && p.toMove === 'b' ? 'Black' : 'White'} to move`, 'ok');
 }
 
-function suppressLiveAnalysis() {
-  const row = follow.row;
-  return !!(row && !row.result && row.engine_color == null && fairplay.fairplayStart(row.variant) && !$('#rated-delay').checked);
-}
-
-$('#rated-delay').onchange = () => {
-  if (suppressLiveAnalysis() && studio?.analysing) {
-    studio.stopSearch();
-    studio.engPacket = null;
-    link.send('engine', {src:'studio',key:studio.packet().view.position,depth:0,score:null,lines:[],arrows:[]});
-  }
-  if (follow.engine && follow.view) startSearch();
-};
-
 function startSearch() {
   const v = follow.view;
   follow.pvSet = null;
   follow.engPacket = null;
-  if (!v || isOver(v) || suppressLiveAnalysis()) {
+  if (!v || isOver(v)) {
     follow.engine.stop();
     follow.searchId = null;
     follow.engPacket = { src: 'online', key: v ? v.position : null, depth: 0, score: null, lines: [], arrows: [] };
@@ -521,7 +507,6 @@ function onEngine(m) {
 
 function publishEngine(set) {
   if (!set || !follow.view) return;
-  if (suppressLiveAnalysis()) return;
   if (!follow.engPacket && !follow.row?.result) {
     fairplay.reportAnalysis(follow.view, (key, fp) => query('fairplay_seen', {p_key:key,p_fp:fp,p_result:true}), true);
   }
@@ -665,10 +650,8 @@ function feedStudio() {
 function startStudio() {
   studio = new Studio({
     send: (type, data) => {
-      if(type==='engine' && state.source==='online' && suppressLiveAnalysis() && data.depth) return;
       if(link) link.send(type,data);
     },
-    allowSearch: () => state.source!=='online' || !suppressLiveAnalysis(),
     camera: () => state.camera,
     goFree: () => {
       if (state.camera.mode === 'free') return;
