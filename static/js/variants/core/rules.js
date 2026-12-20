@@ -1447,8 +1447,7 @@ export function findLegalTurn(st, seat, { budget = st.rs.searchBudget || SEARCH_
   };
   // A turn need not move on a timeline that had to move: a branch can take the present back
   // (to the new timeline, or to one it makes active), and then other timelines must move, or
-  // none. Such a branch from any board can go first, so when the turns through `skip`'s board
-  // (all tried already) fail, try each branch that moves the present.
+  // none. When the turns through `skip`'s board fail, try branches that move the present.
   const shifts = (s, skip) => {
     // Every branch of `seat` makes the same new timeline and the same active range: the present
     // moves if a timeline that range activates ends earlier, or if the new one is active and
@@ -1465,9 +1464,26 @@ export function findLegalTurn(st, seat, { budget = st.rs.searchBudget || SEARCH_
     if (others === pv && !nlActive) return null;
     const branchOk = (m) => m.from && m.from[0] !== skip && (m.to[0] !== m.from[0] || m.to[1] !== m.from[1])
       && lineEnd(s.lines.get(m.to[0])) !== m.to[1] && (others !== pv || m.to[1] + 1 < pv);
-    for (const m of order(seatMoves(s, seat, branchOk))) {
+    const shiftsNow = seatMoves(s, seat, branchOk);
+    for (const m of order(shiftsNow)) {
       const r = rec(applyMove(s, m), true, null);
       if (r) return [m, ...r];
+    }
+    // An optional branch can give the time travel a different timeline number and so
+    // avoid a check (seed 848147897, Simple - No Bishops: +6 instead of +5). Try that
+    // order in the second pass, while the present still belongs to this player.
+    if (shiftsNow.length && others === pv && nlActive) {
+      if (!extra) { wanted = true; return null; }
+      const optional = new Set(playable(s, seat).may);
+      const firsts = seatMoves(s, seat, (m) => m.from && optional.has(m.from[0])
+        && m.to[1] + 1 >= pv && lineEnd(s.lines.get(m.to[0])) !== m.to[1]);
+      for (const m of order(firsts)) {
+        if (++nodes > budget) throw SEARCH_OUT;
+        const s1 = applyMove(s, m);
+        if (s1.over || s1.pending.length || presentV(s1) !== pv) continue;
+        const r = shifts(s1, null);
+        if (r) return [m, ...r];
+      }
     }
     return null;
   };

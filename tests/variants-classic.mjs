@@ -14,6 +14,25 @@ import * as R from '../static/js/variants/core/rules.js';
 import { classic } from '../static/js/variants/classic/ruleset.js';
 import { loadCore } from './core.mjs';
 import { withPosition } from '../static/js/variants/core/positions.js';
+import assert from 'node:assert/strict';
+
+// Reduced from game 8 of seed 848147897. The rook can pull the present back, but on
+// +2 the black knight attacks the king on 0. Branch with the white knight first so
+// the rook lands on +3 instead. Neither move starts on the mandatory timeline -2.
+{
+  const fen = [
+    'size 6x6 odd fen [6/6/6/6/6/6:-2:2:w]',
+    '[6/6/6/6/1n4/6:-1:1:w] [6/6/6/6/6/6:-1:1:b] [6/6/6/6/6/6:-1:2:w]',
+    '[6/6/6/6/6/6:-1:2:b] [6/6/6/6/5R/6:-1:3:w] [6/6/6/6/1K4/6:0:2:b]',
+    '[6/6/6/6/6/6:1:2:w] [6/6/6/6/6/6:1:2:b] [6/6/6/6/6/6:1:3:w]',
+    '[6/6/6/6/6/6:1:3:b] [6/N5/6/6/6/6:1:4:w]',
+  ].join(' ');
+  const st = R.initialState(withPosition(classic, 'Optional branch first', fen));
+  const turn = R.findLegalTurn(st, 0);
+  assert.ok(Array.isArray(turn));
+  assert.deepEqual(turn.map(m => m.from[0]), [1, -1]);
+  assert.ok(R.submitStatus(turn.reduce((s, m) => R.applyMove(s, m), st), 0).ok);
+}
 
 // A short run by default, from a new seed each time (so runs cover new games); a failure is
 // replayed with the seed and seconds printed below. Before a release, or after changing these
