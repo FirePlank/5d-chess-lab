@@ -27,9 +27,9 @@ Notes:
   5.5 MB file; gzipped it uploads. But cold boots measured 150–1,230 ms with or without it, and
   the core's first use took the same either way. The cold cost is the platform's worker boot,
   not the download.
-- **`live_games` is still in the `supabase_realtime` publication.** Pages loaded before this
-  change still listen to `postgres_changes`, and the new pages fall back to it if the private
-  topic is refused. Dropping it later saves the WAL-poll cost.
+- **`live_games` left the `supabase_realtime` publication** (migration
+  `20261220190000_live_games_unpublished.sql`) once `realtime.subscription` showed no page
+  listening to it any more. Pages no longer fall back to `postgres_changes` for live games.
 - **Spikes remain, and they are outside this code.** The move reply now carries `timing`, the
   worker's own time split into reading the row, the rules core, replaying, and the
   `game_apply_move` round trip. In two probe games after item 9, three moves took 0.7–1.1 s

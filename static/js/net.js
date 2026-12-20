@@ -351,9 +351,9 @@ export async function syncClock() {
  * come on that broadcast topic instead (the database sends them there), in the same shape.
  *
  * With `topic` (a public live game's 'live:<id>', or 'live:lobby') the database broadcasts the
- * rows there too, on a private channel that pages may read but not send on: ~40 ms after the
- * commit, where postgres_changes took ~320 ms (docs/live_latency_audit.md). If the server refuses
- * the topic, the changes come from postgres_changes as before.
+ * rows there, on a private channel that pages may read but not send on: ~40 ms after the commit,
+ * where postgres_changes took ~320 ms (docs/live_latency_audit.md; live_games is no longer in
+ * the realtime publication).
  */
 export function live(name, { table, filter, feed, topic, onChange, onSync, presence, onPresence, broadcast } = {}) {
   const c = sb();
@@ -362,23 +362,13 @@ export function live(name, { table, filter, feed, topic, onChange, onSync, prese
   const own = !!(presence || broadcast || (table && !feed && !topic));
   const channel = own ? c.channel(name, presence ? { config: { presence: { key: presence.key } } } : undefined) : null;
   let feedChannel = null;
-  let changesChannel = null;
-  const changes = () => {
-    changesChannel = c.channel(`${name}:changes`);
-    changesChannel.on('postgres_changes', { event: '*', schema: 'public', table, ...(filter ? { filter } : {}) }, (p) => onChange && onChange(p));
-    changesChannel.subscribe((status) => { if (status === 'SUBSCRIBED' && onSync) onSync(); });
-  };
   if (table && (feed || topic)) {
-    let joined = false;
     feedChannel = feed ? c.channel(`feed:${feed}`) : c.channel(topic, { config: { private: true } });
     feedChannel.on('broadcast', { event: 'row' }, (m) => onChange && onChange(m.payload));
     feedChannel.subscribe((status) => {
       if (status === 'SUBSCRIBED') {
-        joined = true;
         if (!channel) setOnline(true);
         if (onSync) onSync();
-      } else if (topic && status === 'CHANNEL_ERROR' && !joined && !changesChannel) {
-        changes();
       }
     });
   } else if (table) {
@@ -403,7 +393,6 @@ export function live(name, { table, filter, feed, topic, onChange, onSync, prese
   const off = () => {
     if (channel) c.removeChannel(channel);
     if (feedChannel) c.removeChannel(feedChannel);
-    if (changesChannel) c.removeChannel(changesChannel);
   };
   /** Broadcast `payload` as `event` to the channel's other pages. */
   off.send = (event, payload) => (channel ? channel.send({ type: 'broadcast', event, payload }).catch(() => {}) : undefined);
