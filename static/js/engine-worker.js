@@ -26,7 +26,7 @@ function threadPool(ports, slots) {
     for (let i = 0; i < ports.length; i++) {
       if (Atomics.compareExchange(slots, i, 0, 1) === 0) {
         const tid = nextTid++;
-        ports[i].postMessage({ type: 'start', tid, arg });
+        ports[i].postMessage({ type: 'start', tid, arg, slot: i });
         return tid;
       }
     }

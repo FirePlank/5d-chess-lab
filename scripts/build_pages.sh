@@ -13,6 +13,7 @@ server_wasm=target/wasm32-wasip1/release/kairos_wasm.wasm
 rm -rf "$out"
 mkdir -p "$out"
 cp -r static/. "$out"/
+"${PYTHON:-python3}" scripts/bundle_threads.py "$out"
 cp "$wasm" "$out/kairos.wasm"
 gzip -dc scripts/kairos.wasm.gz > "$out/fairplay.wasm"
 # The same build without wasm SIMD, for browsers that lack it (static/js/kairos.js picks one).

@@ -114,44 +114,73 @@ export function defaultEngineSettings() {
 /** How long a search thread worker may take to load before the engine gives up on the helpers. */
 const THREAD_START_MS = 15_000;
 
-/**
- * Start up to `n` search thread workers on `memory`: {workers, ports, slots, failure}, the ports
- * (one per worker) and pool slots going to the engine worker, which starts threads on them.
- * They start here, not inside the engine worker (iOS WebKit fails to load a worker started from
- * a worker), and one after the other: the browsers that fail to start helpers fail on one at a
- * time too, and the ones that did start are kept (a search on 2 threads beats one on 1).
- * `failure`: why the next one did not (null when all started).
- */
+// Pages inlines the complete helper module here (scripts/bundle_threads.py). Otherwise the
+// isolation service worker revalidates both scripts over the network for every pool slot.
+// The development server serves the original files directly.
+const THREAD_SOURCE = null;
+const threadURL = new URL('./thread-worker.js', import.meta.url);
+
+/** Start helpers together. Each worker that answers keeps its port, even if a sibling fails. */
 async function startThreadWorkers(n, module, memory, clock) {
   const slots = new SharedArrayBuffer(4 * n);
   const workers = [], ports = [];
-  let failure = null;
-  for (let slot = 0; slot < n && !failure; slot++) {
-    let w = null;
-    try {
-      w = new Worker(new URL('./thread-worker.js', import.meta.url), { type: 'module' });
-      const channel = new MessageChannel();
-      await new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(`did not start in ${THREAD_START_MS / 1000} s`)), THREAD_START_MS);
-        w.onmessage = (e) => { clearTimeout(timer); e.data.type === 'ready' ? resolve() : reject(new Error(e.data.message)); };
-        // An error event of a worker that did not load has no message: say what there is.
-        w.onerror = (e) => {
-          e.preventDefault();
-          clearTimeout(timer);
-          reject(new Error(e.message || `failed to load${e.filename ? ' ' + e.filename.split('/').pop() : ''}${e.lineno ? ':' + e.lineno : ''}`));
-        };
-        w.onmessageerror = () => { clearTimeout(timer); reject(new Error('could not receive the shared memory')); };
-        w.postMessage({ type: 'init', module, memory, clock, slots, slot, port: channel.port1 }, [channel.port1]);
-      });
-      w.onmessage = w.onerror = w.onmessageerror = null;
-      workers.push(w);
-      ports.push(channel.port2);
-    } catch (err) {
-      if (w) w.terminate();
-      failure = `helper ${slot + 1} of ${n}: ${(err && err.message) || err}`;
+  let url, failure = null;
+  // WebKit can reject simultaneous worker imports of wasi.js under the Pages COEP
+  // service worker. Only the standalone fallback needs to serialize network loads.
+  let standalone = Promise.resolve();
+  try {
+    if (THREAD_SOURCE) url = URL.createObjectURL(new Blob([THREAD_SOURCE], { type: 'text/javascript' }));
+    const results = await Promise.allSettled(Array.from({ length: n }, async (_, slot) => {
+      const init = { type: 'init', module, memory, clock, slots, slot };
+      if (url) {
+        try {
+          return await startHelper(url, init);
+        } catch (err) {
+          // A policy may block blob workers. Avoid doubling the wait for a hung worker.
+          if (err.name === 'TimeoutError') throw err;
+        }
+      }
+      // Stop queuing network retries after the first failure or timeout.
+      standalone = standalone.then(() => startHelper(threadURL, init));
+      return standalone;
+    }));
+    for (const [slot, result] of results.entries()) {
+      if (result.status === 'fulfilled') {
+        workers.push(result.value.worker);
+        ports.push(result.value.port);
+      } else {
+        failure ??= `helper ${slot + 1} of ${n}: ${result.reason?.message || result.reason}`;
+      }
     }
+    return { workers, ports, slots, failure };
+  } finally {
+    if (url) URL.revokeObjectURL(url);
   }
-  return { workers, ports, slots, failure };
+}
+
+async function startHelper(url, init) {
+  const worker = new Worker(url, { type: 'module' });
+  let timer;
+  try {
+    const channel = new MessageChannel();
+    await new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(new DOMException(`did not start in ${THREAD_START_MS / 1000} s`, 'TimeoutError')), THREAD_START_MS);
+      worker.onmessage = ({ data }) => data.type === 'ready' ? resolve() : reject(new Error(data.message));
+      worker.onerror = (e) => {
+        e.preventDefault();
+        reject(new Error(e.message || `failed to load${e.filename ? ' ' + e.filename.split('/').pop() : ''}${e.lineno ? ':' + e.lineno : ''}`));
+      };
+      worker.onmessageerror = () => reject(new Error('could not receive the shared memory'));
+      worker.postMessage({ ...init, port: channel.port1 }, [channel.port1]);
+    });
+    return { worker, port: channel.port2 };
+  } catch (err) {
+    worker.terminate();
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    worker.onmessage = worker.onerror = worker.onmessageerror = null;
+  }
 }
 
 /** Rules and game tree (one game at a time). Calls throw on `ok: false`. */
@@ -248,9 +277,15 @@ export class Engine {
 
   async start() {
     if (this.ready) return this.ready;
-    this.ready = (async () => {
+    this.threadNote = '';
+    const startup = this.ready = (async () => {
       const core = await loadModule();
-      this.worker = new Worker(new URL('./engine-worker.js', import.meta.url), { type: 'module' });
+      if (startup !== this.ready) return;
+      // Reserve the engine worker first, even on browsers with a low worker limit. Keep
+      // load errors that arrive while we await the helpers or start() could hang forever.
+      const worker = this.worker = new Worker(new URL('./engine-worker.js', import.meta.url), { type: 'module' });
+      let loadError;
+      worker.onerror = (e) => { loadError = new Error(e.message || 'engine worker failed to start'); };
       this.clock = this.shared ? makeClock() : null;
       // Helper threads: started here, on a memory made here, then handed to the engine worker.
       const memoryCap = PHONE ? ENGINE_PHONE_PAGES : undefined;
@@ -260,27 +295,39 @@ export class Engine {
         const memory = newMemory(core.memory, memoryCap);
         try {
           const pool = await startThreadWorkers(this.threads - 1, core.module, memory, this.clock);
+          if (worker !== this.worker) {
+            for (const helper of pool.workers) helper.terminate();
+            return;
+          }
           this.helpers = pool.workers;
           // The helpers that loaded; fewer threads is not a crash, so nothing is reported.
           this.threadNote = pool.failure ? `${pool.workers.length + 1} of ${this.threads} threads: ${pool.failure}` : '';
           if (pool.failure) console.warn('kairos: ' + this.threadNote);
-          if (pool.workers.length) {
-            Object.assign(init, { shared: memory, slots: pool.slots, ports: pool.ports });
-            transfer.push(...pool.ports);
-          }
+          Object.assign(init, { shared: memory, slots: pool.slots, ports: pool.ports });
+          transfer.push(...pool.ports);
         } catch (err) {
           this.threadNote = `1 of ${this.threads} threads: ${(err && err.message) || err}`;
           console.warn('kairos: ' + this.threadNote);
         }
       }
+      if (loadError) throw loadError;
+      let timer;
       const threads = await new Promise((resolve, reject) => {
-        this.worker.onmessage = (e) => {
+        this.cancelInit = resolve;
+        timer = setTimeout(() => reject(new Error('engine worker startup timed out')), THREAD_START_MS);
+        worker.onmessage = (e) => {
           if (e.data.type === 'ready') resolve(e.data.threads);
           else if (e.data.type === 'error') reject(new Error(e.data.message));
         };
-        this.worker.onerror = (e) => reject(new Error(e.message || 'engine worker failed to start'));
-        this.worker.postMessage(init, transfer);
+        worker.onerror = (e) => reject(new Error(e.message || 'engine worker failed to start'));
+        worker.onmessageerror = () => reject(new Error('could not receive engine startup response'));
+        worker.postMessage(init, transfer);
+      }).finally(() => {
+        clearTimeout(timer);
+        worker.onmessageerror = null;
       });
+      if (startup !== this.ready) return;
+      this.cancelInit = null;
       this.threadsActive = threads;
       this.worker.onmessage = (e) => this.onMessage(e.data);
       this.worker.onerror = (e) => {
@@ -290,13 +337,13 @@ export class Engine {
       this.emit({ type: 'ready', threads });
     })();
     try {
-      await this.ready;
+      await startup;
     } catch (e) {
+      if (startup !== this.ready) return;
       this.restart();
       this.crashed(e && e.message, 'start');
       throw e;
     }
-    return this.ready;
   }
 
   onMessage(m) {
@@ -322,7 +369,7 @@ export class Engine {
   async search({ position, movetime = 86_400_000, depth, nodes, newGame = false, resume = false, timeLeft, increment, delay, delayPerTimeline, book = false, multiPV, skillLevel = 8, draft, require }) {
     const id = ++this.reqId;
     await this.start();
-    if (id !== this.reqId) return id; // superseded while the engine started
+    if (id !== this.reqId || !this.worker) return id; // superseded while the engine started
     // An online game against a person is live in another tab of this browser: no engine here
     // (as lichess turns its analysis off), and that game's tab hears of the attempt.
     if (gameElsewhere()) {
@@ -352,7 +399,7 @@ export class Engine {
   async vsearch(req, onInfo = null) {
     const id = ++this.reqId;
     await this.start();
-    if (id !== this.reqId) return null;
+    if (id !== this.reqId || !this.worker) return null;
     if (gameElsewhere()) {
       enginePaused();
       return null;
@@ -396,6 +443,8 @@ export class Engine {
   }
 
   restart() {
+    this.cancelInit?.();
+    this.cancelInit = null;
     if (this.worker) this.worker.terminate();
     for (const w of this.helpers || []) w.terminate();
     this.helpers = null;

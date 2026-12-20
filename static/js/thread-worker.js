@@ -19,7 +19,8 @@ function onMessage(e) {
     } catch (err) {
       console.error('kairos search thread', m.tid, err);
     } finally {
-      Atomics.store(ctx.slots, ctx.slot, 0);
+      // The engine compacts the ports after startup failures. Release its assigned slot.
+      Atomics.store(ctx.slots, m.slot ?? ctx.slot, 0);
     }
   }
 }
