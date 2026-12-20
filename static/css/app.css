@@ -1190,6 +1190,8 @@ html[data-theme="light"] .home { --hero-top: #646464; --hero-bottom: #111; }
 .pz-result:empty { display: none; }
 .pz-result.up { color: var(--good); font-weight: 600; }
 .pz-result.down { color: var(--bad); font-weight: 600; }
+/* Kairos's line past the solution (the idea): muted, as an engine line. */
+.pz-moves .mv.pz-idea { color: var(--muted); font-style: italic; }
 .pz-after-links { display: flex; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; }
 .pz-after-links .ctrl-text { height: 34px; }
 .pz-after-links .ctrl-text + .ctrl-text { border-left: 1px solid var(--border); }

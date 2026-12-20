@@ -22,10 +22,11 @@ const sample = await one('select * from public.puzzles limit 1');
 assert.ok(Array.isArray(sample.themes) && sample.themes.length, 'themes are an array');
 assert.ok(Array.isArray(sample.steps) && sample.steps[0].canonical, 'steps kept');
 
-// The next puzzle: around the player's rating (1500), in the theme, in the range.
+// A newcomer (rating 1000) starts at the easy end: the first rated rounds aim at 500, 600, ...
+// Then the next puzzle follows the theme and the range.
 const p1 = await call('puzzle_next', { p_token: A });
 assert.ok(p1 && p1.id && p1.position && p1.steps, 'a puzzle');
-assert.ok(Math.abs(p1.rating - 1500) < 200, `near 1500: ${p1.rating}`);
+assert.ok(p1.rating < 800, `a newcomer starts easy: ${p1.rating}`);
 const easy = await call('puzzle_next', { p_token: A, p_offset: -600 });
 assert.ok(easy.rating < 1100, `easiest is easy: ${easy.rating}`);
 const mate = await call('puzzle_next', { p_token: A, p_theme: 'mateIn2', p_skip: [p1.id, easy.id] });
@@ -40,7 +41,7 @@ assert.ok(all1 > 0, 'mateIn1 puzzles');
 
 // A rated win moves both ratings once; a second round changes nothing.
 const r1 = await call('puzzle_round', { p_token: A, p_id: p1.id, p_win: true, p_rated: true });
-assert.ok(r1.first && r1.diff > 0 && r1.rating > 1500, JSON.stringify(r1));
+assert.ok(r1.first && r1.diff > 0 && r1.rating > 1000, JSON.stringify(r1));
 assert.ok(r1.puzzle_rating < p1.rating, 'the puzzle loses rating');
 const r2 = await call('puzzle_round', { p_token: A, p_id: p1.id, p_win: false, p_rated: true });
 assert.ok(!r2.first && r2.diff === null && r2.rating === r1.rating, JSON.stringify(r2));

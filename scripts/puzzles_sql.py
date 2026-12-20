@@ -13,23 +13,26 @@ CHUNK = 1_000_000
 
 HEAD = """-- Puzzles {first}-{last} of {total} from Kairos's puzzle generator (scripts/puzzles_sql.py).
 insert into public.puzzles (id, rating, rd, initial_rating, side, outcome, themes, position, mate_in,
-  ends_in_mate, solution, steps)
+  ends_in_mate, solution, steps, continuation, payoff)
 select p->>'id', (p->>'rating')::real, 250, (p->>'rating')::integer,
   case p->>'side' when 'white' then 1 else 2 end, p->>'outcome',
   array(select jsonb_array_elements_text(p->'themes')), p->>'position', (p->>'mate_in')::smallint,
-  coalesce((p->>'ends_in_mate')::boolean, false), p->'solution', p->'steps'
+  coalesce((p->>'ends_in_mate')::boolean, false), p->'solution', p->'steps',
+  coalesce(p->'continuation', '[]'::jsonb), p->>'payoff'
 from jsonb_array_elements($puzzles$
 """
 TAIL = """
 $puzzles$::jsonb) p
 on conflict (id) do update set side = excluded.side, outcome = excluded.outcome, themes = excluded.themes,
   position = excluded.position, mate_in = excluded.mate_in, ends_in_mate = excluded.ends_in_mate,
-  solution = excluded.solution, steps = excluded.steps;
+  solution = excluded.solution, steps = excluded.steps, continuation = excluded.continuation,
+  payoff = excluded.payoff;
 """
 
 
 def main(src, stamp):
-    keep = ('id', 'rating', 'side', 'outcome', 'themes', 'position', 'mate_in', 'ends_in_mate', 'solution', 'steps')
+    keep = ('id', 'rating', 'side', 'outcome', 'themes', 'position', 'mate_in', 'ends_in_mate', 'solution', 'steps',
+            'continuation', 'payoff')
     rows = []
     for line in open(src, encoding='utf-8'):
         if line.strip():

@@ -130,7 +130,18 @@ const FEEDBACK = {
   win: () => ['Puzzle success!', ''],
   done: () => ['Puzzle complete!', ''],
   view: () => ['Solution', 'Step through it with the arrows, or the moves below.'],
+  idea: (p) => ['How it goes on', IDEA_TEXT[p.payoff] || IDEA_TEXT.none],
 };
+
+/** What the line past the solution shows, by its payoff (puzzlegen's `payoff`). */
+const IDEA_TEXT = {
+  mate: 'Kairos\'s line: the idea ends in checkmate.',
+  material: 'Kairos\'s line: the idea wins material.',
+  save: 'Kairos\'s line: the position holds.',
+  none: 'Kairos\'s line: the advantage grows from here.',
+};
+/** The line past the solution plays one action this often. */
+const IDEA_MS = 1100;
 
 export class Puzzles {
   constructor(app) {
@@ -160,6 +171,7 @@ export class Puzzles {
     $('#pz-hint').onclick = () => this.hint();
     $('#pz-solution').onclick = () => this.viewSolution();
     $('#pz-next').onclick = () => this.next();
+    $('#pz-idea').onclick = () => this.playIdea();
     $('#pz-retry').onclick = () => this.retry();
     $('#pz-empty-retry').onclick = () => this.next({ replace: true });
     $('#pz-difficulty').replaceChildren(...DIFFICULTIES.map(([id, name]) => el('option', { value: id, text: name })));
@@ -193,6 +205,7 @@ export class Puzzles {
   deactivate() {
     this.active = false;
     this.stopEngine();
+    clearTimeout(this.ideaTimer);
     $('#board').classList.remove('pz-hidden');
     this.board.setOverlay({ hint: [], pv: [] });
   }
@@ -281,6 +294,7 @@ export class Puzzles {
    */
   load(p) {
     this.stopEngine();
+    clearTimeout(this.ideaTimer);
     const r = this.rules.call({ cmd: 'new', position: p.position });
     this.tree = r.tree;
     this.s = {
@@ -564,6 +578,45 @@ export class Puzzles {
     if (this.active) sounds.action(this.tree.nodes[s.cur].san);
   }
 
+  /**
+   * The idea: Kairos's line past the solution (puzzlegen's `continuation`), up to where it pays
+   * off (a checkmate, or material won), played after the end. A one-action puzzle often stops
+   * where its point has not shown yet; this shows it. Only from the stored line's end.
+   */
+  ideaReady() {
+    const s = this.s;
+    const cont = s && s.p.continuation;
+    return !!(s && s.mode === 'view' && Array.isArray(cont) && cont.length && !s.ideaShown && (s.feedback === 'view' || s.exact));
+  }
+
+  playIdea() {
+    const s = this.s;
+    if (!this.ideaReady()) return;
+    s.ideaShown = true;
+    const end = s.line.indexOf(this.last());
+    let node = this.last();
+    try {
+      for (const lan of s.p.continuation) {
+        const r = this.rules.call({ cmd: 'play', node, lan });
+        this.tree = r.tree;
+        node = r.node;
+        s.line.push(node);
+      }
+    } catch (e) { /* the line so far */ }
+    s.ideaFrom = end + 1;
+    s.feedback = 'idea';
+    const step = (i) => {
+      if (this.s !== s || !this.active || i >= s.line.length) return;
+      s.cur = s.line[i];
+      this.input.reset();
+      this.show();
+      sounds.action(this.tree.nodes[s.cur].san);
+      this.ideaTimer = setTimeout(() => step(i + 1), IDEA_MS);
+    };
+    s.cur = s.line[end];
+    step(end + 1);
+  }
+
   /** Play the puzzle again (unrated: it has been played). */
   retry() {
     if (this.s) this.load(this.s.p);
@@ -633,6 +686,7 @@ export class Puzzles {
     else if (k === 'ArrowDown' || k === 'End') this.goto(this.last());
     else if (k === 'h' || k === 'H') this.hint();
     else if (k === 'n' || k === 'N') { if (s.mode === 'view') this.next(); }
+    else if (k === 'i' || k === 'I') this.playIdea();
     else return false;
     return true;
   }
@@ -679,6 +733,7 @@ export class Puzzles {
     const over = s.mode === 'view';
     $('#pz-play-tools').classList.toggle('hidden', over);
     $('#pz-after').classList.toggle('hidden', !over);
+    $('#pz-idea').classList.toggle('hidden', !this.ideaReady());
     const waited = performance.now() - s.started >= (s.hinted || s.failed ? 0 : 4000);
     $('#pz-solution').classList.toggle('invisible', !(waited || s.failed || s.hinted));
     $('#pz-hint').disabled = s.busy || s.hint >= 2;
@@ -743,7 +798,8 @@ export class Puzzles {
       }
       // The solver's actions: right (green) or, while being judged, plain.
       const mine = (k % 2 === 1) === (s.solver === 'b');
-      row.append(el('div', { class: 'mv' + (c === s.cur ? ' cur' : '') + (mine ? ' pz-mine' : ''), dataset: { id: c }, title: n.lan }, moveText(n) || n.lan));
+      const idea = s.ideaFrom != null && i + 1 >= s.ideaFrom;
+      row.append(el('div', { class: 'mv' + (c === s.cur ? ' cur' : '') + (mine && !idea ? ' pz-mine' : '') + (idea ? ' pz-idea' : ''), dataset: { id: c }, title: idea ? `${n.lan} (Kairos's line)` : n.lan }, moveText(n) || n.lan));
       if (black) row = null;
     });
     box.replaceChildren(...rows);
