@@ -975,6 +975,8 @@ export class Analysis {
     // The desktop engine's badge says enough there; its threads are in the tooltip.
     $('#engine-where').textContent = ext ? (ver ? ver[2] : '') : `· ${n} thread${n > 1 ? 's' : ''}`;
     if (ext) $('#engine-name').parentElement.title += ` (${n} thread${n > 1 ? 's' : ''})`;
+    // Fewer threads than asked for: why, as the browser said it (hover the thread count).
+    $('#engine-where').title = !ext && this.engine.threadNote ? this.engine.threadNote : '';
     const info = this.cache.get(this.cur);
     const s = this.searching;
     const running = this.engineOn && s && s.node === this.cur && !s.finished;

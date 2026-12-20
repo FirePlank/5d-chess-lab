@@ -115,36 +115,43 @@ export function defaultEngineSettings() {
 const THREAD_START_MS = 15_000;
 
 /**
- * Start `n` search thread workers on `memory`: {workers, ports, slots}, the ports (one per
- * worker) and pool slots going to the engine worker, which starts threads on them. They start
- * here, not inside the engine worker: iOS WebKit fails to load a worker started from a worker
- * ("search thread worker failed to start"). Throws, after terminating the ones that did start,
- * if any fails to load or doesn't answer in time: the engine then searches on one thread.
+ * Start up to `n` search thread workers on `memory`: {workers, ports, slots, failure}, the ports
+ * (one per worker) and pool slots going to the engine worker, which starts threads on them.
+ * They start here, not inside the engine worker (iOS WebKit fails to load a worker started from
+ * a worker), and one after the other: the browsers that fail to start helpers fail on one at a
+ * time too, and the ones that did start are kept (a search on 2 threads beats one on 1).
+ * `failure`: why the next one did not (null when all started).
  */
 async function startThreadWorkers(n, module, memory, clock) {
   const slots = new SharedArrayBuffer(4 * n);
   const workers = [], ports = [];
-  try {
-    await Promise.all(Array.from({ length: n }, (_, slot) => new Promise((resolve, reject) => {
-      const w = new Worker(new URL('./thread-worker.js', import.meta.url), { type: 'module' });
-      workers.push(w);
+  let failure = null;
+  for (let slot = 0; slot < n && !failure; slot++) {
+    let w = null;
+    try {
+      w = new Worker(new URL('./thread-worker.js', import.meta.url), { type: 'module' });
       const channel = new MessageChannel();
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`did not start in ${THREAD_START_MS / 1000} s`)), THREAD_START_MS);
+        w.onmessage = (e) => { clearTimeout(timer); e.data.type === 'ready' ? resolve() : reject(new Error(e.data.message)); };
+        // An error event of a worker that did not load has no message: say what there is.
+        w.onerror = (e) => {
+          e.preventDefault();
+          clearTimeout(timer);
+          reject(new Error(e.message || `failed to load${e.filename ? ' ' + e.filename.split('/').pop() : ''}${e.lineno ? ':' + e.lineno : ''}`));
+        };
+        w.onmessageerror = () => { clearTimeout(timer); reject(new Error('could not receive the shared memory')); };
+        w.postMessage({ type: 'init', module, memory, clock, slots, slot, port: channel.port1 }, [channel.port1]);
+      });
+      w.onmessage = w.onerror = w.onmessageerror = null;
+      workers.push(w);
       ports.push(channel.port2);
-      const timer = setTimeout(() => reject(new Error(`search thread worker did not start in ${THREAD_START_MS / 1000} s`)), THREAD_START_MS);
-      w.onmessage = (e) => { clearTimeout(timer); e.data.type === 'ready' ? resolve() : reject(new Error(e.data.message)); };
-      w.onerror = (e) => {
-        e.preventDefault();
-        clearTimeout(timer);
-        reject(new Error(e.message || 'search thread worker failed to start'));
-      };
-      w.postMessage({ type: 'init', module, memory, clock, slots, slot, port: channel.port1 }, [channel.port1]);
-    })));
-  } catch (err) {
-    for (const w of workers) w.terminate();
-    throw err;
+    } catch (err) {
+      if (w) w.terminate();
+      failure = `helper ${slot + 1} of ${n}: ${(err && err.message) || err}`;
+    }
   }
-  for (const w of workers) w.onmessage = w.onerror = null;
-  return { workers, ports, slots };
+  return { workers, ports, slots, failure };
 }
 
 /** Rules and game tree (one game at a time). Calls throw on `ok: false`. */
@@ -254,12 +261,16 @@ export class Engine {
         try {
           const pool = await startThreadWorkers(this.threads - 1, core.module, memory, this.clock);
           this.helpers = pool.workers;
-          Object.assign(init, { shared: memory, slots: pool.slots, ports: pool.ports });
-          transfer.push(...pool.ports);
+          // The helpers that loaded; fewer threads is not a crash, so nothing is reported.
+          this.threadNote = pool.failure ? `${pool.workers.length + 1} of ${this.threads} threads: ${pool.failure}` : '';
+          if (pool.failure) console.warn('kairos: ' + this.threadNote);
+          if (pool.workers.length) {
+            Object.assign(init, { shared: memory, slots: pool.slots, ports: pool.ports });
+            transfer.push(...pool.ports);
+          }
         } catch (err) {
-          // The engine works on one thread: not a crash, so nothing is reported (it was, once a
-          // session, while the cause was unknown; iOS and some Firefoxes can't load the helpers).
-          console.warn('kairos: helper threads unavailable, searching on one thread:', err && err.message);
+          this.threadNote = `1 of ${this.threads} threads: ${(err && err.message) || err}`;
+          console.warn('kairos: ' + this.threadNote);
         }
       }
       const threads = await new Promise((resolve, reject) => {
