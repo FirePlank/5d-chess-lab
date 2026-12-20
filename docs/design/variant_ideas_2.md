@@ -25,7 +25,82 @@ kind of turn.
 
 ---
 
-## The shortlist (build in this order)
+## Geometry variants (the Hex family)
+
+Hex 5D showed the pattern that works: a new *shape of space* with the same time and timeline axes
+on top. The core already supports it: a ruleset gives `onBoard(x, y)`, a table of direction vectors
+(`geo`) and a layout (`board-hex.js` is 111 lines). So a new geometry is a ruleset file plus one
+renderer, and every piece type picks up its 5D moves from the direction table. These are the
+candidates, most feasible first.
+
+### G1. Hex mashups  (Fun 4, Novelty 4, Cost S each)
+Hex 5D combined with a rule variant that already exists: **Hex Atomic** (an explosion is six
+neighbours wide), **Hex Crazyhouse** (drops on hexagons), **Hex Fog**, **Hex Spell**, **Hex Duck**.
+The catalogue's composition rule (section 2.7) says these pairs compose when only one hook edits
+created boards; Atomic plus Hex needs the blast set per geometry (a `geo.blast` list), the rest
+need nothing. Cheapest way to double the variant count, and the combinations are the "crazy" part.
+
+### G2. Cylinder 5D and Round 5D  (Fun 4, Novelty 4, Cost M)
+The files wrap: a rook on h1 sees a1. Same rules otherwise, and there is no edge to hide behind.
+- **Cylinder**: drawn as a strip with the seam marked; **Round**: the same rules drawn as a ring
+  (4 rings x 16 sectors) with the army starting at the outer rim. Two renderers, one ruleset.
+- Core change: one hook to normalise a stepped square (`geo.wrap(x, y)`), used where the core
+  steps and slides; a slide stops after one full lap. Castling and pawn captures across the seam
+  need a decision (pawns capture across it; castling stays on the home half).
+- Edge cases: a piece attacking itself around the cylinder (a slider lapping back to its own
+  square is not a move), and check along a wrapped rank.
+- Stretch: **Torus** (ranks wrap too; no promotion, so pawns move sideways) and **Mobius** (the
+  wrap flips the rank).
+- Engine later: easy (a different step function).
+
+### G3. Three-player Hex 5D  (Fun 5, Novelty 5, Cost M to L)
+Three armies on a three-sided hexagonal board, free-for-all with points as in 4-player 5D. The Hex
+lattice and direction table exist; the 4-player ruleset already has N seats, turn order, points
+and elimination. Needs: the three-handed board shape (layouts vary: pick one and document it), the
+third army's start and its pawn directions, and the 3-seat clocks (done for 4).
+- 5D twist: three players share the multiverse, so a timeline can be a three-way front.
+- Engine: none (human only, or the engine fills a seat once N-player search exists).
+
+### G4. 6D chess (Raumschach boards)  (Fun 5, Novelty 5, Cost L)
+Each board is a 5x5x5 cube drawn as five stacked 5x5 layers. In the core a third spatial axis is a
+lattice trick: stack the layers in `y` with a gap row, so "up one level" is one more fixed vector
+(0, h+1). Rooks gain two more axes, bishops and unicorns more diagonals, and the 5D unicorn and
+dragon already exist as the extra-axis diagonals. This is the "6D chess" idea the catalogue
+cites ([chess.com forum](https://www.chess.com/forum/view/chess-variants/6d-chess-idea)).
+- The cost is the screen: five layers per board times many boards needs a compact layered mini
+  board, and the move input needs the layer visible.
+- Start with the small 4x4x4 or one layer per board and add more.
+- Engine: none, and a big search space.
+
+### G5. Shogi 5D, Mini-Shogi 5D and Xiangqi 5D  (Fun 4, Novelty 4, Cost L)
+A different game family in the multiverse, not a skin: drops (the Crazyhouse drop code exists),
+promotion zones, the Xiangqi cannon that jumps one piece (also through time), the river that stops
+elephants, the palace and the flying-general rule across boards. Mini-Shogi (5x5) is the realistic
+first one: five piece types, drops and a small board keep the legal-turn search bounded.
+- Piece moves are fixed vectors, so they fit the existing direction tables.
+
+### G6. Infinite 5D  (Fun 4, Novelty 5, Cost L+)
+Each timeline is an open plane with a small army (a king, a few strong pieces and some pawns).
+The earlier catalogue skipped infinite boards because checkmate looked impossible, but the
+Apeiron engine plays infinite chess and shows that a handful of pieces force mate. The 5D
+version would reuse its ideas: a sparse piece list (not a width x height array) and a viewport.
+Cross-project upside: it would be the first place Apeiron's endgame knowledge and Kairos's
+multiverse meet.
+- Draw risk is real, so the start army needs tuning. Prototype on the analysis board.
+
+### G7. Shapeshifting Multiverse  (Fun 4, Novelty 5, Cost L+)
+The geometry is a property of the *timeline*: the main line is a square board, but a branch made
+from turn N becomes a hexagonal board (or the other way round). A piece that travels between two
+shapes is carried by a fixed cell map (by file and rank index, nearest cell on the other board)
+and plays with the target board's directions from then on: a rook that enters a hex timeline gains
+the six edge directions. The most 5D-native geometry idea: space itself changes as you cross time.
+- The risk is the cell map: it must be one stated, reversible rule.
+
+### G8. Cube chess  (Fun 3, Novelty 5, Cost L+)
+A board on the six faces of a cube (4x4 per face), pieces turning corners over the edges. Needs a
+neighbour function instead of vectors, so it is a core change, not a ruleset. Moonshot.
+
+## The rule-change shortlist (build in this order)
 
 ### 1. Return to Origin  (Fun 4, Novelty 5, Cost S)
 Win by bringing your king to the start of time: the first of your kings that *lands on a turn 1
@@ -148,20 +223,26 @@ more timelines is more money, and the multiverse becomes an engine, not a positi
 
 | # | Variant | Fun | Novelty | Cost | Needs a server change |
 |---|---|---|---|---|---|
-| 1 | Return to Origin | 4 | 5 | S | no (shared ruleset) |
+| G1 | Hex mashups (Atomic, Crazyhouse, Fog, Spell, Duck) | 4 | 4 | S each | no |
+| G2 | Cylinder 5D and Round 5D | 4 | 4 | M | no (one core hook) |
+| G3 | Three-player Hex 5D | 5 | 5 | M-L | no |
+| G4 | 6D chess (3D boards) | 5 | 5 | L | no |
+| G5 | Mini-Shogi / Xiangqi 5D | 4 | 4 | L | no |
+| G6 | Infinite 5D | 4 | 5 | L+ | no |
+| G7 | Shapeshifting Multiverse | 4 | 5 | L+ | no |
+| G8 | Cube chess | 3 | 5 | L+ | no |
+| 1 | Return to Origin | 4 | 5 | S | no |
 | 2 | Wormholes | 4 | 5 | S-M | no |
-| 3 | Time Debt | 3 | 4 | S | the clock charge in the turn RPC |
+| 3 | Time Debt | 3 | 4 | S | clock charge in the turn RPC |
 | 4 | Fading Memory | 3 | 4 | S | no |
 | 5 | Multiverse Conquest | 4 | 5 | M | no |
 | 6 | Grandfather's Rule | 5 | 5 | L | no |
-| 7 | Echo Chess | 3 | 4 | M | no |
-| 8 | Convergence | 3 | 4 | M | no |
-| 9 | Veterans | 3 | 3 | M | no |
-| 10 | Antimatter Timelines | 3 | 5 | M | no |
-| 11 | Temporal Storm | 3 | 3 | M | a seed in the game row |
-| 12 | Shop Chess | 3 | 3 | L | no |
+| 7-12 | Echo, Convergence, Veterans, Antimatter, Storm, Shop | 3 | 3-5 | M-L | Storm: a seed |
 
-**Suggested first batch:** Return to Origin, Wormholes and Fading Memory: each is one hook, none
-needs engine work, and all three push players *into* the time dimension instead of away from it.
-Then Multiverse Conquest and Time Debt. Grandfather's Rule is the one with the most potential and
-the most risk, so prototype it on the analysis board first.
+**Suggested order**
+1. **Hex Atomic and Hex Crazyhouse** (G1): a day each, and they look crazy on day one.
+2. **Cylinder and Round 5D** (G2): one core hook buys two geometries.
+3. **Return to Origin** (1) and **Wormholes** (2): the cheapest rules that pull players into time.
+4. **Three-player Hex 5D** (G3): the showpiece, built on parts that already exist.
+5. Then the big bets: **6D chess** (G4), **Shapeshifting Multiverse** (G7) and **Infinite 5D** (G6).
+   Prototype each on the analysis board before putting it in the lobby.
