@@ -101,11 +101,15 @@ assert.match(feed, /^[0-9a-f]{32}$/);
 assert.equal(await readAs('anon', TC, async () => (await q(`select feed from public.live_games where id = 'live-priv'`)).length), 0);
 assert.equal(await readAs('anon', TA, async () => (await q(`select feed from public.live_games where id = 'live-priv'`))[0].feed), feed);
 
-// Realtime: a change of a private row goes out on its feed, public rows never do.
+// Realtime: a change of a private row goes out on its feed only; a public row's on its own
+// topic and the lobby's (private channels: read by anyone, sent on by no page).
+await q('delete from realtime.sent');
+await q(`update public.live_games set ply = 5 where id = 'live-pub'`);
+let sent = await q('select * from realtime.sent order by topic');
+assert.deepEqual(sent.map((s) => [s.topic, s.is_private, s.payload.new.ply]), [['live:live-pub', true, 5], ['live:lobby', true, 5]]);
 await q('delete from realtime.sent');
 await q(`update public.live_games set ply = 5 where id = 'live-priv'`);
-await q(`update public.live_games set ply = 5 where id = 'live-pub'`);
-let sent = await q('select * from realtime.sent');
+sent = await q('select * from realtime.sent');
 assert.equal(sent.length, 1);
 assert.equal(sent[0].topic, 'feed:' + feed);
 assert.equal(sent[0].event, 'row');
@@ -116,6 +120,15 @@ await q(`delete from public.live_games where id = 'live-priv'`);
 sent = await q(`select * from realtime.sent where payload ->> 'eventType' = 'DELETE'`);
 assert.equal(sent.length, 1);
 assert.equal(sent[0].payload.old.id, 'live-priv');
+
+// Who may read and send on the public rows' topics (Realtime Authorization).
+await q(`insert into realtime.messages (topic, extension, event, private) values ('live:live-pub', 'broadcast', 'row', true), ('feed:x', 'broadcast', 'row', true)`);
+const topicRows = (topic) => readAs('anon', null, async () => { await db.exec(`set realtime.topic = '${topic}'`); return (await q('select topic from realtime.messages')).length; });
+// (Realtime lets a channel join when its topic's policy shows any row.)
+assert.ok(await topicRows('live:live-pub') > 0);
+assert.equal(await topicRows('feed:x'), 0);
+await assert.rejects(readAs('anon', null, async () => { await db.exec(`set realtime.topic = 'live:live-pub'`); await q(`insert into realtime.messages (topic, extension, event, private) values ('live:live-pub', 'broadcast', 'row', true)`); }));
+await db.exec(`reset realtime.topic`);
 
 // Opening a game by id (the game page): anyone with the id (the link), players with their side.
 const open = (t, id) => readAs('anon', t, async () => (await q('select public.game_open($1, $2, $3) r', [t || TC, 'tab12345', id]))[0].r);

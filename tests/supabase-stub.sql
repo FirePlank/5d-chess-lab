@@ -17,3 +17,9 @@ create table realtime.sent (topic text, event text, payload jsonb, is_private bo
 create function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void language sql as $$
   insert into realtime.sent values (topic, event, payload, private)
 $$;
+-- Realtime Authorization: policies on realtime.messages, with the channel's topic from realtime.topic().
+create table realtime.messages (topic text, extension text, payload jsonb, event text, private boolean);
+alter table realtime.messages enable row level security;
+grant usage on schema realtime to anon, authenticated;
+grant select, insert on realtime.messages to anon, authenticated;
+create function realtime.topic() returns text language sql stable as $$ select current_setting('realtime.topic', true) $$;

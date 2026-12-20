@@ -89,7 +89,19 @@ assert(g.color_ticking === 1 && g.turn_delay_ms === 3000, 'clock with 3 s per ti
 const e = await handle({ action: 'create_engine_game', token: A, tab: 'tabA2', variant: 'Checkmate Practice - Rook', color: 2, level: 3, version: 'test', book: false, base_ms: null }, Db)
   .catch((x) => ({ error: x.message }));
 assert(/already in a game/.test(e.error), 'one game at a time: ' + JSON.stringify(e));
+// The reply carries the new row; the isolate holds the game, so its next action isn't preceded
+// by a read of the row, and a held game behind the database (another isolate took an action, or
+// the game ended) is read again.
+assert(r.row && r.row.ply === 2 && r.row.white_ms != null, 'the reply carries the row');
+let reads = 0;
+const read0 = Db.game;
+Db.game = async (x: string) => { reads++; return read0.call(Db, x); };
+r = await mv(A, 'tabA', 2, '(0T2)b1c3');
+assert(r.ok && reads === 0, 'held game: no read ' + reads + ' ' + JSON.stringify(r));
 await Db.rpc('game_resign', { p_token: A, p_id: id });
+r = await mv(B, 'tabB', 3, '(0T2)b8c6');
+assert(['over', 'gone'].includes(r.error) && reads === 1, 'held game behind the database: read again ' + reads + ' ' + JSON.stringify(r));
+Db.game = read0;
 await db.exec('delete from private.recent');
 const e2 = await handle({ action: 'create_engine_game', token: A, tab: 'tabA2', variant: 'Checkmate Practice - Rook', color: 2, level: 3, version: 'test', book: false, base_ms: null }, Db);
 g = (await db.query('select * from public.live_games where id = $1', [e2.id])).rows[0] as any;

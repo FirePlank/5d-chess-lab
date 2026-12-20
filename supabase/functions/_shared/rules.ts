@@ -26,6 +26,10 @@ async function load() {
   return compiled;
 }
 
+// A new worker starts fetching and compiling the core as it boots, alongside its first request's
+// other work, rather than after reading the game.
+load().catch(() => {});
+
 /** The rules instance (one game at a time, like the page's). */
 export async function rules() {
   if (instance) return instance;

@@ -107,6 +107,25 @@ function str(v: unknown, what: string, max = 128) {
   return v;
 }
 
+/**
+ * The live games this isolate last played an action in, as the database had them after it: the
+ * next action of the game (usually the opponent's, through this same isolate) is checked against
+ * this instead of reading the row first, which saves a round trip to the database on the way
+ * (docs/live_latency_audit.md). A game's actions are only ever appended, so a held game at the
+ * database's ply is the database's game; game_apply_move checks the ply, the turn and the player
+ * again under the row's lock and answers 'resync' when this copy is behind: then the row is read
+ * and the action checked again.
+ */
+const held = new Map<string, Json>();
+const HELD_MAX = 200;
+export function forgetHeld() { held.clear(); }
+
+function hold(id: string, g: Json) {
+  held.delete(id);
+  held.set(id, g);
+  if (held.size > HELD_MAX) held.delete(held.keys().next().value!);
+}
+
 export async function handle(body: Json, db: Db): Promise<Json> {
   const token = str(body.token, 'player token');
   const tab = str(body.tab, 'tab', 16);
@@ -144,41 +163,69 @@ export async function handle(body: Json, db: Db): Promise<Json> {
       const receivedAt = new Date().toISOString();
       const id = str(body.id, 'game id', 16);
       const lan = str(body.lan, 'action', 4000);
-      const g = await db.game(id);
-      if (!g) return { error: 'gone' };
-      if (g.result) return { error: 'over' };
-      // Out of turn or out of date: the page resyncs from the game as it is. (Against Kairos the
-      // player's page sends both sides' actions.)
       const p = await playerId(token);
-      const side = g.white === p ? 1 : g.black === p ? 2 : 0;
-      if (!side) return { error: 'not a player' };
-      if (body.ply !== g.ply || (g.engine_color == null && side !== g.to_move)) return { error: 'resync' };
-      const k = await rules();
-      let played;
-      try {
-        played = playAction(k, g.position, (g.moves as Json[]).map((m) => m.lan), lan);
-      } catch (e) {
-        return { error: 'illegal', message: (e as Error).message };
-      }
-      const args: Json = {
-        p_token: token, p_tab: tab, p_id: id, p_ply: g.ply, p_lan: played.lan, p_san: played.san, p_full: played.sanFull,
-        p_lone: played.lone, p_next_to_move: played.toMove === 'w' ? 1 : 2, p_active: played.active, p_status: played.status,
-        p_signals: signals(body.signals), p_key: await positionKey(played.boards),
-      };
-      // Lag compensation: the player's think time as their page measured it (a whole number of ms
-      // under a day; the database gives back at most the player's lag quota for it).
-      const think = Number(body.think_ms);
-      const timing = { p_received_at: receivedAt, ...(Number.isFinite(think) && think >= 0 && think < 86_400_000 ? { p_think_ms: Math.round(think) } : {}) };
-      try {
-        return await db.rpc('game_apply_move', { ...args, ...timing });
-      } catch (e) {
-        // Deployed before the database has the timing arguments (PGRST202: no such function).
-        if (!String((e as Error).message).includes('PGRST202')) throw e;
-        return db.rpc('game_apply_move', args);
-      }
+      const cached = held.get(id);
+      let r = await move(db, cached && cached.ply === body.ply ? cached : null, id, p, token, tab, lan, body, receivedAt);
+      // The held copy was behind the database: read the row and check the action again.
+      if (r.stale) r = await move(db, null, id, p, token, tab, lan, body, receivedAt);
+      return r.res;
     }
   }
   throw new UserError('Unknown action.');
+}
+
+/**
+ * One action `lan` by player `p` in game `id`, checked against `g` (the held copy) or the row read
+ * now, then applied. {stale: true} when the held copy turned out to be behind the database.
+ */
+async function move(db: Db, g: Json | null, id: string, p: string, token: string, tab: string, lan: string, body: Json, receivedAt: string): Promise<{ res: Json; stale?: boolean }> {
+  const fromHeld = !!g;
+  if (!g) {
+    g = await db.game(id);
+    if (!g) return { res: { error: 'gone' } };
+  }
+  if (g.result) return fromHeld ? { res: null as unknown as Json, stale: true } : { res: { error: 'over' } };
+  // Out of turn or out of date: the page resyncs from the game as it is. (Against Kairos the
+  // player's page sends both sides' actions.)
+  const side = g.white === p ? 1 : g.black === p ? 2 : 0;
+  if (!side) return fromHeld ? { res: null as unknown as Json, stale: true } : { res: { error: 'not a player' } };
+  if (body.ply !== g.ply || (g.engine_color == null && side !== g.to_move)) {
+    return fromHeld ? { res: null as unknown as Json, stale: true } : { res: { error: 'resync' } };
+  }
+  const k = await rules();
+  let played;
+  try {
+    played = playAction(k, g.position, (g.moves as Json[]).map((m) => m.lan), lan);
+  } catch (e) {
+    return { res: { error: 'illegal', message: (e as Error).message } };
+  }
+  const args: Json = {
+    p_token: token, p_tab: tab, p_id: id, p_ply: g.ply, p_lan: played.lan, p_san: played.san, p_full: played.sanFull,
+    p_lone: played.lone, p_next_to_move: played.toMove === 'w' ? 1 : 2, p_active: played.active, p_status: played.status,
+    p_signals: signals(body.signals), p_key: await positionKey(played.boards),
+  };
+  // Lag compensation: the player's think time as their page measured it (a whole number of ms
+  // under a day; the database gives back at most the player's lag quota for it).
+  const think = Number(body.think_ms);
+  const timing = { p_received_at: receivedAt, ...(Number.isFinite(think) && think >= 0 && think < 86_400_000 ? { p_think_ms: Math.round(think) } : {}) };
+  let res: Json;
+  try {
+    res = await db.rpc('game_apply_move', { ...args, ...timing });
+  } catch (e) {
+    held.delete(id);
+    throw e;
+  }
+  if (res && res.ok) {
+    const next = res.row as Json | undefined;
+    if (next && !next.result) {
+      hold(id, { id, position: next.position, moves: next.moves, ply: next.ply, result: next.result, white: next.white,
+        black: next.black, engine_color: next.engine_color, to_move: next.to_move });
+    } else held.delete(id);
+  } else {
+    held.delete(id);
+    if (fromHeld && res && ['resync', 'over', 'not a player', 'gone'].includes(res.error)) return { res, stale: true };
+  }
+  return { res };
 }
 
 /** The production database: PostgREST with the service role key the platform provides. */
@@ -210,6 +257,9 @@ const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  // Browsers keep the preflight's answer this long (Chrome caps it at 2 h) instead of 5 s: without
+  // it nearly every action paid one more round trip before it was sent.
+  'Access-Control-Max-Age': '7200',
   // The site is cross-origin isolated (its engine threads share memory): its fetches need CORP.
   'Cross-Origin-Resource-Policy': 'cross-origin',
 };
