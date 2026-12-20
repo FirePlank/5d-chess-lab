@@ -50,6 +50,8 @@ app.engine.on((m) => { if (m.type === 'crash') reportCrash(m, { notify: !m.quiet
 app.playEngine = new EngineSwitch(app.engine, { fallback: true, play: true });
 
 async function serverInfo() {
+  // GitHub Pages only serves static files. Avoid waiting for a 404 on every visit.
+  if (location.hostname.endsWith('.github.io')) return null;
   try {
     const r = await fetch('api/info');
     if (r.ok) return await r.json();
