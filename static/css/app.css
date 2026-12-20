@@ -1288,7 +1288,7 @@ html[data-theme="light"] .home { --hero-top: #646464; --hero-bottom: #111; }
 .game-setup .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; border: 0; padding: 0; }
 .game-setup .field > span, .game-setup legend { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .game-setup .book-row { flex-direction: row; align-items: center; gap: 10px; }
-.game-setup .toggle-pair { margin-bottom: 14px; }
+.game-setup .toggle-pair { margin-bottom: 14px; column-gap: 20px; }
 .game-setup .toggle-pair > .field { margin-bottom: 0; }
 .game-setup .book-row > span { text-transform: none; letter-spacing: 0; font-size: 13.5px; color: var(--text); font-weight: 400; }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; align-self: flex-start; }

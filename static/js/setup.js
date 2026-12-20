@@ -9,7 +9,6 @@ import { VariantPicker } from './variant-picker.js';
 import { edge, rpc, report } from './net.js';
 import { MINUTES, INCREMENTS, TL_DELAYS, PRESETS, tcLabel } from './tc.js';
 import { account } from './account.js';
-import { fairplayStart } from './fairplay.js';
 import { setGameView } from './prefs.js';
 import { nativePlay, setNativePlay } from './external-engine.js';
 import { loadAll } from './variants/registry.js';
@@ -275,7 +274,6 @@ export class GameSetup {
     $('#setup-rated').checked = !why && this.o.rated !== false;
     $('#setup-rated-note').textContent = why || '';
     $('#setup-rated-note').classList.toggle('hidden', !why || computer);
-    $('#setup-fairplay').classList.toggle('hidden', computer || !!this.ruleVariant() || !fairplayStart(this.variant()));
     $('#setup-submit').textContent = this.mode === 'challenge' ? `Challenge ${this.target.name}` : SUBMIT[this.mode] || SUBMIT.online;
     $('#setup-title').textContent = this.mode === 'challenge' ? `Challenge ${this.target.name}` : 'Game options';
     $('#setup-submit').title = !timed ? 'Unlimited time' : split ? `You ${tcLabel(this.timeControl())} · ${this.opponentName()} ${tcLabel(this.opponentClock())}` : tcLabel(this.timeControl());
@@ -437,7 +435,6 @@ export class GameSetup {
     const why = !on ? null : !e.online ? 'The desktop app is not running: the browser engine plays until it is'
       : !e.canPlay ? 'Update the desktop app to play against it (version 1.1 or newer)'
         : null;
-    $('#setup-native-tag').classList.toggle('off', !on || !!why);
     $('#setup-native-row').title = why || `Play against ${e.info.name}: Kairos on your computer through the 5D Chess Lab Engine app, instead of the browser engine`;
   }
 }
