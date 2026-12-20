@@ -10,7 +10,7 @@ import { fog } from '../static/js/variants/fog/ruleset.js';
 import { four } from '../static/js/variants/four/ruleset.js';
 
 const text = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-for (const f of ['core/rules.js', 'core/view.js', 'classic/ruleset.js', 'four/ruleset.js', 'duck/ruleset.js', 'fog/ruleset.js', 'koth/ruleset.js', 'atomic/ruleset.js', 'crazyhouse/ruleset.js', 'handbrain/ruleset.js', 'bughouse/ruleset.js']) {
+for (const f of ['core/rules.js', 'core/view.js', 'classic/ruleset.js', 'four/ruleset.js', 'duck/ruleset.js', 'fog/ruleset.js', 'atomic/ruleset.js', 'crazyhouse/ruleset.js', 'handbrain/ruleset.js', 'bughouse/ruleset.js']) {
   assert.equal(text(`../supabase/functions/_shared/variants/${f}`), text(`../static/js/variants/${f}`),
     `supabase/functions/_shared/variants/${f} differs from static/js/variants/${f}: run scripts/sync_variants_server.sh`);
 }

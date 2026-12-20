@@ -8,7 +8,7 @@ import { sb } from '../net.js';
 import { store } from '../util.js';
 
 const COLUMNS = 'id, variant, mode, seats, names, players, users, engines, vs_kairos, result, created_at, ended_at, ply, base_ms, inc_ms, delay_ms, tl_delay, start, boards';
-const WHY = { hill: 'King of the hill', explosion: 'King blown up', last: 'Last player standing', claim: 'Claimed win', royal: 'King captured', checkmate: 'Checkmate', stalemate: 'Stalemate', exiled: 'Exiled kings', resign: 'Resignation', flag: 'Time', agreement: 'Agreement', abandoned: 'Abandonment', aborted: 'Aborted', partner: 'On the other board' };
+const WHY = { explosion: 'King blown up', last: 'Last player standing', claim: 'Claimed win', royal: 'King captured', checkmate: 'Checkmate', stalemate: 'Stalemate', exiled: 'Exiled kings', resign: 'Resignation', flag: 'Time', agreement: 'Agreement', abandoned: 'Abandonment', aborted: 'Aborted', partner: 'On the other board' };
 
 /** {id: variant} of every rule variant (loaded once). */
 let byIdP = null;

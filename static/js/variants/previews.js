@@ -1,5 +1,5 @@
 // Small pictures of each rule variant for the variants list (page.js): its start position on one
-// board, with what makes the variant itself marked on it: the hill (King of the Hill), the duck,
+// board, with what makes the variant itself marked on it: the duck,
 // the fog over what White cannot see, a frozen area (Spell), the two boards of Bughouse, and
 // Gliński's hexagons. Static DOM and SVG, no canvas board: ten of them on one page stay cheap.
 import * as R from './core/rules.js';
@@ -86,11 +86,6 @@ export function variantPreview(v) {
     // A hand of captured pieces, ready to drop back in.
     case 'crazyhouse': return wrap(squareBoard(b), el('div', { class: 'vp-hand' }, ['N', 'B', 'P'].map((p) => el('span', { class: 'vp-hand-pc' }, pieceEl({ p })))));
     case 'bughouse': return wrap(squareBoard(b), squareBoard(b, { flip: true }));
-    case 'koth': {
-      const marks = rs.hooks && rs.hooks.marks ? rs.hooks.marks(b.st) : rs.marks ? rs.marks(b.st) : [[3, 3], [4, 3], [3, 4], [4, 4]];
-      const hill = new Set(marks.map(([x, y]) => `${x},${y}`));
-      return wrap(squareBoard(b, { mark: (x, y) => (hill.has(`${x},${y}`) ? 'hill' : '') }));
-    }
     case 'duck': return wrap(squareBoard(b, { put: (x, y, pc) => (x === 4 && y === 4 ? { duck: true, p: 'd', seat: -1 } : pc) }));
     // What White sees at the start: its own half (its pawns and knights reach no further).
     case 'fog': return wrap(squareBoard(b, { mark: (x, y) => (y >= b.h / 2 ? 'fog' : ''), put: (x, y, pc) => (y >= b.h / 2 ? null : pc) }));

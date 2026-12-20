@@ -71,8 +71,8 @@ through one of these fields:
 | `hooks.onCapture(st, move, created)` | runs before the core scores a capture (Atomic's explosion) |
 | `hooks.filterMove(st, move)` | drop moves the variant forbids (Atomic: kings never capture, no self-explosion) |
 | `hooks.extraMoves(st, seat)` | moves that are not a piece's: drops `{from: null, to, drop}` (Crazyhouse) |
-| `hooks.turnStart(st, seat)` | may end the game when a turn starts (King of the Hill: a king held the hill) |
-| `hooks.marks(st)`, `hooks.hand(st, seat)` | for the board and panel: squares to mark (the hill), a player's hand |
+| `hooks.turnStart(st, seat)` | may end the game when a turn starts (Drawback 5D: its losses) |
+| `hooks.marks(st)`, `hooks.hand(st, seat)` | for the board and panel: squares to mark, a player's hand |
 | `initVars(n)` → `st.vars` | the variant's own state (hands), copied with each position; replace, never mutate |
 
 Each ruleset file also exports `meta`: name, player count, modes, a tagline and plain-language

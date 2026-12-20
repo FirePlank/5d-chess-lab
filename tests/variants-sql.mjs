@@ -301,7 +301,7 @@ await fails(call('variant_say', { p_token: T[1], p_id: hb, p_room: 'team', p_tex
 
 // ---- the delay per active timeline (5D's): the next turn's delay is the room's for each one
 await noFlood();
-const dl = (await create(0, { p_variant: 'koth', p_mode: 'ffa', p_seats: 2, p_private: true, p_inc_ms: 0, p_delay_ms: 3000 })).id;
+const dl = (await create(0, { p_variant: 'atomic', p_mode: 'ffa', p_seats: 2, p_private: true, p_inc_ms: 0, p_delay_ms: 3000 })).id;
 await join(1, dl);
 g = await game(dl);
 assert.equal(g.tl_delay, true, 'new rooms count the delay per timeline');

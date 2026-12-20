@@ -24,7 +24,6 @@ import { parsePosition, withPosition } from '../_shared/variants/core/positions.
 import { four, meta as fourMeta } from '../_shared/variants/four/ruleset.js';
 import { duck, meta as duckMeta } from '../_shared/variants/duck/ruleset.js';
 import { fog, meta as fogMeta } from '../_shared/variants/fog/ruleset.js';
-import { koth, meta as kothMeta } from '../_shared/variants/koth/ruleset.js';
 import { atomic, meta as atomicMeta } from '../_shared/variants/atomic/ruleset.js';
 import { crazyhouse, meta as crazyhouseMeta } from '../_shared/variants/crazyhouse/ruleset.js';
 import { handbrain, meta as handbrainMeta, step as hbStep } from '../_shared/variants/handbrain/ruleset.js';
@@ -58,7 +57,6 @@ export const VARIANTS: Record<string, { rs: any; meta: any }> = {
   four: { rs: four, meta: fourMeta },
   duck: { rs: duck, meta: duckMeta },
   fog: { rs: fog, meta: fogMeta },
-  koth: { rs: koth, meta: kothMeta },
   atomic: { rs: atomic, meta: atomicMeta },
   crazyhouse: { rs: crazyhouse, meta: crazyhouseMeta },
   handbrain: { rs: handbrain, meta: handbrainMeta },

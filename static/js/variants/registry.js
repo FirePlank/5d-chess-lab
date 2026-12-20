@@ -3,16 +3,15 @@
 // board, the game table, the records and the viewer are shared. See docs/design/rule_variants.md.
 
 export const VARIANTS = [
-  { id: 'four', path: './four/ruleset.js', tags: ['4 players', 'Teams', 'Kairos', 'Online'] },
-  { id: 'duck', path: './duck/ruleset.js', tags: ['2 players', 'Kairos', 'Online'] },
+  { id: 'four', path: './four/ruleset.js', tags: ['4 players', 'Teams', 'Engine', 'Online'] },
+  { id: 'duck', path: './duck/ruleset.js', tags: ['2 players', 'Engine', 'Online'] },
   { id: 'fog', path: './fog/ruleset.js', tags: ['2 players', 'Hidden info', 'Online'] },
-  { id: 'koth', path: './koth/ruleset.js', tags: ['2 players', 'Online'] },
-  { id: 'atomic', path: './atomic/ruleset.js', tags: ['2 players', 'Kairos', 'Online'] },
+  { id: 'atomic', path: './atomic/ruleset.js', tags: ['2 players', 'Engine', 'Online'] },
   { id: 'crazyhouse', path: './crazyhouse/ruleset.js', tags: ['2 players', 'Drops', 'Online'] },
-  { id: 'handbrain', path: './handbrain/ruleset.js', tags: ['4 players', 'Teams', 'Kairos', 'Online'] },
+  { id: 'handbrain', path: './handbrain/ruleset.js', tags: ['4 players', 'Teams', 'Engine', 'Online'] },
   { id: 'bughouse', path: './bughouse/ruleset.js', tags: ['4 players', 'Teams', 'Drops', 'Online'] },
   { id: 'spell', path: './spell/ruleset.js', tags: ['2 players', 'Spells', 'Online'] },
-  { id: 'hex', path: './hex/ruleset.js', tags: ['2 players', 'Hexagons', 'Kairos', 'Online'] },
+  { id: 'hex', path: './hex/ruleset.js', tags: ['2 players', 'Hexagons', 'Engine', 'Online'] },
   { id: 'drawback', path: './drawback/ruleset.js', tags: ['2 players', 'Hidden info', 'Online'] },
 ];
 

@@ -28,7 +28,7 @@
 //   turnOk(st, seat) -> bool: whether the turn built so far may be submitted (Drawback 5D: a
 //     turn that must include a capture); turnText(st, seat) says why not.
 //   turnStart(st, seat) mutates the position at the start of `seat`'s turn and may end the
-//     game (King of the Hill: a king that held the hill for a round wins).
+//     game (Drawback 5D: the losses its drawbacks name).
 //   castOptions(st, seat) -> [{spell, at: [l, v, x, y], dest?: [l, v, x, y]}]: spells `seat`
 //     may cast now (Spell 5D); cast(st, c) -> the new position (a spell either acts on a latest
 //     board as its move, appending the board, or changes only st.vars); castText(st, c) its

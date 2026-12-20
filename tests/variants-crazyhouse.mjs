@@ -80,10 +80,9 @@ assert.equal(crazyhouse.check, 'next');
 {
   const { atomic } = await import('../static/js/variants/atomic/ruleset.js');
   const { fog } = await import('../static/js/variants/fog/ruleset.js');
-  const { koth } = await import('../static/js/variants/koth/ruleset.js');
   const { spell } = await import('../static/js/variants/spell/ruleset.js');
   const { bughouse } = await import('../static/js/variants/bughouse/ruleset.js');
-  for (const rs of [crazyhouse, atomic, fog, koth, spell, bughouse]) {
+  for (const rs of [crazyhouse, atomic, fog, spell, bughouse]) {
     const t = Date.parse(rs.exiledFrom);
     assert.equal(R.rulesAt(rs, t).stalemate, 'exiled', rs.id);
     assert.equal(R.rulesAt(rs, t - 1).stalemate, 'draw', `${rs.id}: an older game`);

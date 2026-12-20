@@ -80,7 +80,7 @@ function spellIcon(id, color) {
 
 /** The words for a finished game. */
 /** Why a game ended, in words (the result line and the analysis game card). */
-const WHY_TEXT = { hill: 'king of the hill', explosion: 'king blown up', last: 'last player standing', claim: 'claimed win', royal: 'king captured', checkmate: 'checkmate', stalemate: 'stalemate', exiled: 'stalemate, the other side exiled', resign: 'resignation', flag: 'time out', agreement: 'agreement', abandoned: 'abandoned', disconnect: 'abandonment' };
+const WHY_TEXT = { explosion: 'king blown up', last: 'last player standing', claim: 'claimed win', royal: 'king captured', checkmate: 'checkmate', stalemate: 'stalemate', exiled: 'stalemate, the other side exiled', resign: 'resignation', flag: 'time out', agreement: 'agreement', abandoned: 'abandoned', disconnect: 'abandonment' };
 
 export function resultText(st, names) {
   const o = st.over;

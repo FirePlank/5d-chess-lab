@@ -183,7 +183,7 @@ ${lessonList}
     slug: 'variants',
     nav: 'Variants',
     title: '5D chess variants: 4-player, Duck, Fog of war, Atomic and more',
-    description: 'Rule variants of 5D chess you can play online: 4-player free-for-all and teams, Duck, Fog of war, Atomic, Crazyhouse, King of the Hill, Hex, Hand and Brain, Bughouse and Spell.',
+    description: 'Rule variants of 5D chess you can play online: 4-player free-for-all and teams, Duck, Fog of war, Atomic, Crazyhouse, Hex, Hand and Brain, Bughouse and Spell.',
     cta: ['Browse the variants', '../#/variants'],
     body: `
 <h1>5D chess variants</h1>
@@ -192,11 +192,10 @@ ${lessonList}
   <li><b>4-player 5D:</b> four armies on the 4-player chess cross, all travelling through the same multiverse. Free-for-all with points, or two teams of two.</li>
   <li><b>Duck 5D:</b> a duck that nobody owns and everybody must move.</li>
   <li><b>Fog of war 5D:</b> you only see what your pieces can reach.</li>
-  <li><b>King of the Hill 5D:</b> a king that holds the centre for a round wins.</li>
   <li><b>Atomic 5D:</b> every capture explodes. Blow up a king in any timeline to win.</li>
   <li><b>Crazyhouse 5D:</b> captured pieces change sides and drop back in.</li>
   <li><b>Hex 5D:</b> Gliński's hexagonal chess on 91 hexagons, travelling through time and timelines.</li>
-  <li><b>Hand and Brain 5D:</b> teams of two. The brain names a piece and a board, the hand moves it. Kairos can fill any seat.</li>
+  <li><b>Hand and Brain 5D:</b> teams of two. The brain names a piece and a board, the hand moves it. The engine can fill any seat.</li>
   <li><b>Bughouse 5D:</b> two Crazyhouse 5D games side by side, where your captures go to your partner.</li>
   <li><b>Spell 5D:</b> 5D chess with a spellbook: freeze, seal timelines, blink, burn and call echoes from the past.</li>
   <li><b>Drawback 5D:</b> each side has a secret drawback, a rule only they must keep. No check: capture the king.</li>

@@ -170,7 +170,7 @@ export const meta = {
   players: 4,
   format: true, // a way to play standard 5D, not new rules: no analysis board of its own
   roles: ROLES,
-  tagline: 'Teams of two: the brain names a piece and a board, the hand moves it. Kairos can fill any seat.',
+  tagline: 'Teams of two: the brain names a piece and a board, the hand moves it. The engine can fill any seat.',
   // The rules card: [title, text] (the variants page shows the first three).
   rules: [
     ['Teams', 'Standard 5D chess for two teams. Each team has a brain and a hand.'],

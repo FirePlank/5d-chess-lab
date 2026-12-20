@@ -1,5 +1,5 @@
 // Kairos for the rule variants it plays (Atomic 5D, Duck 5D, Hex 5D):
-//  - "Play Kairos" on a variant's card: the site's game dialog (setup.js), against Kairos;
+//  - "Play engine" on a variant's card: the site's game dialog (setup.js), against Kairos;
 //  - its seat in a game against it (played from its creator's page);
 //  - the analysis board's engine: its evaluation, best turn and line, and a button to play it.
 // The engine's turn comes back as step records and is played with the variant core (findMove,
@@ -23,11 +23,11 @@ const MAX_LINES = 5;
 const ANALYSIS_MS = 30_000;
 const DEEPER_MS = 300_000;
 
-/** The "Play Kairos" button of a variant's card (null if Kairos does not play it): the site's game dialog, against Kairos. */
+/** The "Play engine" button of a variant's card (null if Kairos does not play it): the site's game dialog, against Kairos. */
 export function kairosButton(page, v) {
   // (4-player 5D: Kairos takes seats in a room, by its creator.)
   if (!enginePlays(v.id, v.ruleset) || v.ruleset.seats.length !== 2) return null;
-  return el('button', { class: 'btn', type: 'button', text: 'Play Kairos', title: 'A game against the engine, at the level you choose',
+  return el('button', { class: 'btn', type: 'button', text: 'Play engine', title: 'A game against Kairos, the site\'s engine, at the level you choose',
     onclick: () => page.playOnline(v, 'computer') });
 }
 

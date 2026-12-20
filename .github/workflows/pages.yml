@@ -148,7 +148,6 @@ jobs:
           node tests/variants-online.mjs
           node tests/variants-duck.mjs
           node tests/variants-fog.mjs
-          node tests/variants-koth.mjs
           node tests/variants-atomic.mjs
           node tests/variants-crazyhouse.mjs
           node tests/variants-spell.mjs
@@ -245,7 +244,6 @@ jobs:
           node tests/variants-online.mjs
           node tests/variants-duck.mjs
           node tests/variants-fog.mjs
-          node tests/variants-koth.mjs
           node tests/variants-atomic.mjs
           node tests/variants-crazyhouse.mjs
           node tests/variants-spell.mjs

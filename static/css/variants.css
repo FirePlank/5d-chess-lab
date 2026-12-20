@@ -88,8 +88,7 @@
 .vp-sq.light { background: var(--sq-light); }
 .vp-sq.dark { background: var(--sq-dark); }
 .vp-sq.void { visibility: hidden; }
-.vp-sq.hill::after, .vp-sq.frost::after, .vp-sq.blast::after { content: ''; position: absolute; inset: 0; }
-.vp-sq.hill::after { background: rgba(255, 196, 0, .55); }
+.vp-sq.frost::after, .vp-sq.blast::after { content: ''; position: absolute; inset: 0; }
 .vp-sq.frost::after { background: rgba(110, 190, 255, .55); }
 .vp-sq.blast::after { background: rgba(230, 70, 40, .5); }
 .vp-sq.fog { background: #4a4744; }
@@ -293,7 +292,7 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
 
 /* Home page: a rule variant's game among the active games. */
 .fg-fog { color: var(--muted); font-size: 13px; font-style: italic; }
-/* A rule's note under the status (King of the Hill: a king on the hill). */
+/* A rule's note under the status (a rule's reminder). */
 .vr-note { padding: var(--s1) var(--s3) 0; font-size: 13px; color: #e0b050; }
 
 /* Hand and Brain: the room's seat actions, the teams' bars, the step under the status. */

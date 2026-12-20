@@ -71,7 +71,7 @@ export class VariantsPage {
     this.liveBadges = new Map();
     this.filter = sessionStorage.getItem(FILTER) || 'All';
     this.search = '';
-    // The filters: every tag that more than one variant has (2 players, 4 players, Teams, Kairos...).
+    // The filters: every tag that more than one variant has (2 players, 4 players, Teams, Engine...).
     const counts = new Map();
     for (const v of all) for (const t of v.tags) if (t !== 'Online') counts.set(t, (counts.get(t) || 0) + 1);
     const tags = [...counts].filter(([, n]) => n > 1).map(([t]) => t)
@@ -80,7 +80,7 @@ export class VariantsPage {
     this.chips = el('div', { class: 'vr-chips', role: 'toolbar', 'aria-label': 'Filter the variants' },
       ['All', ...tags].map((t) => el('button', { type: 'button', class: 'vr-chip', dataset: { tag: t }, 'aria-pressed': String(t === this.filter),
         onclick: () => { this.filter = t; sessionStorage.setItem(FILTER, t); this.drawCatalog(); } },
-        t === 'Kairos' ? svg('i-cpu', 'vr-chip-ic') : null, t, el('span', { class: 'vr-chip-n', text: String(t === 'All' ? all.length : counts.get(t)) }))));
+        t === 'Engine' ? svg('i-cpu', 'vr-chip-ic') : null, t, el('span', { class: 'vr-chip-n', text: String(t === 'All' ? all.length : counts.get(t)) }))));
     const search = el('input', { class: 'input vr-search', type: 'search', placeholder: 'Search variants', 'aria-label': 'Search variants',
       oninput: (e) => { this.search = e.target.value.trim().toLowerCase(); this.drawCatalog(); } });
     this.catalog = el('div', { class: 'vr-catalog' });
@@ -88,10 +88,10 @@ export class VariantsPage {
       el('header', { class: 'vr-hero' },
         el('div', { class: 'vr-hero-text' },
           el('h1', { text: 'Rule variants' }),
-          el('p', { class: 'muted', text: 'New rules in the multiverse: more players, a duck, hidden pieces, explosions, drops, spells, hexagons. Play them online from any start position, against Kairos, or study them on the analysis board.' })),
+          el('p', { class: 'muted', text: 'New rules in the multiverse: more players, a duck, hidden pieces, explosions, drops, spells, hexagons. Play them online from any start position, against the engine, or study them on the analysis board.' })),
         el('div', { class: 'vr-hero-stats' },
           el('div', {}, el('b', { text: String(all.length) }), el('span', { text: 'variants' })),
-          el('div', {}, el('b', { text: String(all.filter((v) => v.tags.includes('Kairos')).length) }), el('span', { text: 'with Kairos' })),
+          el('div', {}, el('b', { text: String(all.filter((v) => v.tags.includes('Engine')).length) }), el('span', { text: 'with engine' })),
           el('div', { class: 'vr-hero-live' }, el('b', { class: 'vr-open-total', text: '–' }), el('span', { text: 'open rooms' })))),
       el('div', { class: 'vr-toolbar' }, this.chips, search),
       this.catalog,
@@ -134,14 +134,14 @@ export class VariantsPage {
     this.drawLive();
   }
 
-  /** A variant's tags as chips (Kairos marked as the engine's). */
+  /** A variant's tags as chips (Engine marked: the engine plays it). */
   tagChips(v, players = true) {
-    return el('div', { class: 'vr-tags' }, v.tags.filter((t) => t !== 'Online' && (players || !/players/.test(t))).map((t) => (t === 'Kairos'
-      ? el('span', { class: 'vr-tag kairos', title: 'Kairos, the site\'s engine, plays this variant' }, svg('i-cpu', 'vr-tag-ic'), 'Kairos')
+    return el('div', { class: 'vr-tags' }, v.tags.filter((t) => t !== 'Online' && (players || !/players/.test(t))).map((t) => (t === 'Engine'
+      ? el('span', { class: 'vr-tag kairos', title: 'The engine (Kairos) plays this variant' }, svg('i-cpu', 'vr-tag-ic'), 'Engine')
       : el('span', { class: 'vr-tag', text: t }))));
   }
 
-  /** The play actions of a variant: Play online, and Play Kairos if the engine plays it. */
+  /** The play actions of a variant: Play online, and Play engine if the engine plays it. */
   actions(v, big = false) {
     return el('div', { class: 'vr-card-actions' + (big ? ' big' : '') },
       el('button', { class: 'btn primary', type: 'button', text: 'Play online', title: 'The game options, as for any game: start position, clock, side, open or for a friend', onclick: () => this.playOnline(v) }),
