@@ -12,6 +12,7 @@ export const VARIANTS = [
   { id: 'bughouse', path: './bughouse/ruleset.js', tags: ['4 players', 'Teams', 'Drops', 'Online'] },
   { id: 'spell', path: './spell/ruleset.js', tags: ['2 players', 'Spells', 'Online'] },
   { id: 'hex', path: './hex/ruleset.js', tags: ['2 players', 'Hexagons', 'Engine', 'Online'] },
+  { id: 'cube', path: './cube/ruleset.js', tags: ['2 players', '3D boards', 'Online'] },
   { id: 'drawback', path: './drawback/ruleset.js', tags: ['2 players', 'Hidden info', 'Online'] },
 ];
 

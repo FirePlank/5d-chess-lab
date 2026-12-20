@@ -29,7 +29,8 @@ export class VariantPicker {
     for (const variant of variants) {
       const [name, ...rest] = variant.name.split(' - ');
       let group = this.groups.find((g) => g.name === name);
-      if (!group) this.groups.push((group = { name, variants: [] }));
+      // A group's description: the variant's own (`desc`: a rule variant's own start), else the site's.
+      if (!group) this.groups.push((group = { name, variants: [], desc: variant.desc || DESCRIPTIONS[name] || '' }));
       group.variants.push({ name: variant.name, label: variant.label || rest.join(' - ') || name });
     }
     this.label = el('span', { class: 'variant-name' });
@@ -106,7 +107,7 @@ export class VariantPicker {
     this.menu.replaceChildren(...[custom, ...this.groups.map((group) => el('button', {
       type: 'button', class: 'variant-group-item' + (group.variants.some((v) => v.name === this.value) ? ' on' : ''), role: 'menuitem',
       onclick: () => this.showGroup(group),
-    }, el('span', { class: 'group-name', text: group.name }), el('span', { class: 'group-desc', text: DESCRIPTIONS[group.name] || '' }),
+    }, el('span', { class: 'group-name', text: group.name }), el('span', { class: 'group-desc', text: group.desc }),
     chevron('9 6 15 12 9 18', 'group-arrow')))].filter(Boolean));
     this.menu.scrollTop = 0;
   }
@@ -115,7 +116,7 @@ export class VariantPicker {
     this.menu.replaceChildren(
       el('button', { type: 'button', class: 'variant-list-back', onclick: () => this.showGroups() },
         chevron('15 18 9 12 15 6', 'back-arrow'), el('span', { class: 'group-name', text: group.name }),
-        el('span', { class: 'group-desc', text: DESCRIPTIONS[group.name] || '' })),
+        el('span', { class: 'group-desc', text: group.desc })),
       ...group.variants.map((variant) => el('button', {
         type: 'button', class: 'variant-item' + (variant.name === this.value ? ' on' : ''), role: 'menuitem', title: variant.name,
         text: variant.label, onclick: () => this.choose(variant.name),

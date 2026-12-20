@@ -455,7 +455,8 @@ export class Analysis {
     // the variant's own start.
     if (!starts.some((p) => p.name === cur)) { cur = 'Standard'; if (game) game.rec.start = null; variants.hostStart(null); }
     new VariantPicker($('#rules-position-selector'), {
-      variants: starts.map((p) => ({ name: p.name })), value: cur,
+      // The variant's own start, when its board is not the 8x8 one (Hex, Actual 5D Chess).
+      variants: starts.map((p) => ({ name: p.name, desc: p.name === 'Standard' ? v.meta.startDesc : undefined })), value: cur,
       onChange: (name) => {
         const p = starts.find((x) => x.name === name);
         variants.hostStart(p && p.name !== 'Standard' ? { name: p.name, text: p.position } : null);

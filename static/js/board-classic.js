@@ -513,7 +513,8 @@ export function drawCoords(mv, b, alpha, s, off, mode, lightColor, darkColor, fo
   const { ctx, bw, bh } = mv;
   const x0 = mv.boardX(b.v), y0 = off == null ? mv.boardTop(b.l, b.v) : mv.boardY(b.l) + off;
   const [light, dark] = squares(mv, lightColor, darkColor);
-  const file = (x) => String.fromCharCode(97 + x), rank = (y) => String(y + 1);
+  const vw = mv.view || {};
+  const file = (x) => String.fromCharCode(97 + x), rank = (y) => (vw.rankLabel ? vw.rankLabel(y) : String(y + 1));
   const across = mv.rot % 2 === 1; // the bottom runs along ranks
   ctx.save();
   ctx.globalAlpha = alpha * la * la * (3 - 2 * la);
@@ -525,7 +526,7 @@ export function drawCoords(mv, b, alpha, s, off, mode, lightColor, darkColor, fo
       const [x, y] = mv.square(col, r);
       if (!mv.onBoard(x, y)) continue;
       ctx.fillStyle = sq(x, y, dark, light);
-      ctx.fillText(file(x) + rank(y), x0 + col + 0.04, y0 + r + 0.98);
+      ctx.fillText(vw.squareLabel ? vw.squareLabel(x, y) : file(x) + rank(y), x0 + col + 0.04, y0 + r + 0.98);
     }
     ctx.restore();
     return;

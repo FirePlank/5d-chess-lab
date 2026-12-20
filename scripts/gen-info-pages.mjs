@@ -183,7 +183,7 @@ ${lessonList}
     slug: 'variants',
     nav: 'Variants',
     title: '5D chess variants: 4-player, Duck, Fog of war, Atomic and more',
-    description: 'Rule variants of 5D chess you can play online: 4-player free-for-all and teams, Duck, Fog of war, Atomic, Crazyhouse, Hex, Hand and Brain, Bughouse and Spell.',
+    description: 'Rule variants of 5D chess you can play online: 4-player free-for-all and teams, Duck, Fog of war, Atomic, Crazyhouse, Hex, Actual 5D Chess, Hand and Brain, Bughouse and Spell.',
     cta: ['Browse the variants', '../#/variants'],
     body: `
 <h1>5D chess variants</h1>
@@ -195,6 +195,7 @@ ${lessonList}
   <li><b>Atomic 5D:</b> every capture explodes. Blow up a king in any timeline to win.</li>
   <li><b>Crazyhouse 5D:</b> captured pieces change sides and drop back in.</li>
   <li><b>Hex 5D:</b> Gliński's hexagonal chess on 91 hexagons, travelling through time and timelines.</li>
+  <li><b>Actual 5D Chess:</b> every board is a 5x5x5 cube (Raumschach), so pieces move along five axes: file, rank, level, turn and timeline.</li>
   <li><b>Hand and Brain 5D:</b> teams of two. The brain names a piece and a board, the hand moves it. The engine can fill any seat.</li>
   <li><b>Bughouse 5D:</b> two Crazyhouse 5D games side by side, where your captures go to your partner.</li>
   <li><b>Spell 5D:</b> 5D chess with a spellbook: freeze, seal timelines, blink, burn and call echoes from the past.</li>

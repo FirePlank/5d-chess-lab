@@ -125,6 +125,7 @@ export const meta = {
   id: 'hex',
   name: 'Hex 5D',
   players: 2,
+  startDesc: '91 hexagons, Gliński\'s start',
   tagline: 'Gliński\'s hexagonal chess on 91 hexagons, travelling through time and timelines.',
   // The rules card: [title, text] (the variants page shows the first three).
   rules: [

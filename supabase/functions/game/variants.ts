@@ -30,6 +30,7 @@ import { handbrain, meta as handbrainMeta, step as hbStep } from '../_shared/var
 import { bughouse, meta as bughouseMeta, replayBoard, giveOf } from '../_shared/variants/bughouse/ruleset.js';
 import { spell, meta as spellMeta } from '../_shared/variants/spell/ruleset.js';
 import { hex, meta as hexMeta } from '../_shared/variants/hex/ruleset.js';
+import { cube, meta as cubeMeta } from '../_shared/variants/cube/ruleset.js';
 import { drawback, meta as drawbackMeta, deal, seeded } from '../_shared/variants/drawback/ruleset.js';
 
 type Json = Record<string, any>;
@@ -63,6 +64,7 @@ export const VARIANTS: Record<string, { rs: any; meta: any }> = {
   bughouse: { rs: bughouse, meta: bughouseMeta },
   spell: { rs: spell, meta: spellMeta },
   hex: { rs: hex, meta: hexMeta },
+  cube: { rs: cube, meta: cubeMeta },
   drawback: { rs: drawback, meta: drawbackMeta },
 };
 

@@ -1,7 +1,7 @@
 // Small pictures of each rule variant for the variants list (page.js): its start position on one
 // board, with what makes the variant itself marked on it: the duck,
-// the fog over what White cannot see, a frozen area (Spell), the two boards of Bughouse, and
-// Gliński's hexagons. Static DOM and SVG, no canvas board: ten of them on one page stay cheap.
+// the fog over what White cannot see, a frozen area (Spell), the two boards of Bughouse,
+// Gliński's hexagons and the five levels of Actual 5D Chess's cube. Static DOM and SVG, no canvas board: ten of them on one page stay cheap.
 import * as R from './core/rules.js';
 import { viewOf } from './board.js';
 import { drawPiece, piecesReady } from '../board.js';
@@ -30,13 +30,27 @@ function startBoard(v) {
   return { w: view.size[0], h: view.size[1], sq: first[3], onBoard: view.onBoard, st };
 }
 
+/**
+ * The five levels of a cube board (Actual 5D Chess), A to E side by side: the core stores level z,
+ * rank r as row z * 7 + r of one tall board (variants/cube/ruleset.js).
+ */
+function cubeLevels({ sq, w }) {
+  return [0, 1, 2, 3, 4].map((z) => {
+    const sub = [];
+    for (let r = 0; r < 5; r++) for (let x = 0; x < 5; x++) sub.push(sq[(z * 7 + r) * w + x]);
+    // A cell's colour in the cube: (file + rank + level) is even for a dark one.
+    return el('div', { class: 'vp-level' }, squareBoard({ w: 5, h: 5, sq: sub }, { flip: false, shade: z % 2 }),
+      el('span', { class: 'vp-level-name', text: 'ABCDE'[z] }));
+  });
+}
+
 /** A square board as a grid of cells. `mark(x, y)`: extra classes of a cell; `put(x, y, pc)`: the piece shown. */
-function squareBoard({ w, h, sq, onBoard }, { mark = () => '', put = (x, y, pc) => pc, flip = false } = {}) {
+function squareBoard({ w, h, sq, onBoard }, { mark = () => '', put = (x, y, pc) => pc, flip = false, shade = 0 } = {}) {
   const board = el('div', { class: 'vp-board', style: `--files:${w};aspect-ratio:${w}/${h}` });
   for (let r = h - 1; r >= 0; r--) for (let c = 0; c < w; c++) {
     const x = flip ? w - 1 - c : c, y = flip ? h - 1 - r : r;
     if (onBoard && !onBoard(x, y)) { board.append(el('span', { class: 'vp-sq void' })); continue; }
-    const cell = el('span', { class: `vp-sq ${(x + y) % 2 ? 'light' : 'dark'} ${mark(x, y)}`.trim() });
+    const cell = el('span', { class: `vp-sq ${(x + y + shade) % 2 ? 'light' : 'dark'} ${mark(x, y)}`.trim() });
     const pc = put(x, y, sq[y * w + x]);
     if (pc) { const p = pieceEl(pc); if (p) cell.append(p); }
     board.append(cell);
@@ -83,6 +97,7 @@ export function variantPreview(v) {
   const rs = v.ruleset;
   switch (v.id) {
     case 'hex': return wrap(hexBoard(b));
+    case 'cube': return wrap(...cubeLevels(b));
     // A hand of captured pieces, ready to drop back in.
     case 'crazyhouse': return wrap(squareBoard(b), el('div', { class: 'vp-hand' }, ['N', 'B', 'P'].map((p) => el('span', { class: 'vp-hand-pc' }, pieceEl({ p })))));
     case 'bughouse': return wrap(squareBoard(b), squareBoard(b, { flip: true }));

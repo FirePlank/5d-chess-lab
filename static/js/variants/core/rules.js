@@ -36,8 +36,13 @@
 //     legal-turn search: they are always optional.
 //   geo (optional): the board's own geometry (Hex 5D): {slides: {kind: [[dx, dy, dt, dl]...]},
 //     leaps: {kind: [...]}, pawn: {fwd: [[dx, dy] per seat], caps: [[[dx, dy], ...] per seat],
-//     home(seat, x, y) -> may step two}}; vectors are in the ruleset's (x, y), t in rounds.
-//     Without it pieces move on the square grid. rankOf(x, y) (optional) names a square's rank.
+//     home(seat, x, y) -> may step two, steps?: [[[dx, dy], ...] per seat] (pawns that move
+//     forward in more than one direction, Actual 5D Chess: forward and up; no double step)},
+//     ray?(x, y, x2, y2, dt, dl) -> [ux, uy, ut, ul, n] | null (the unit step and count of a
+//     straight line between two squares, for a lattice where a vector's (dx, dy) alone does not
+//     tell its direction: layers stacked in y)}; vectors are in the ruleset's (x, y), t in rounds.
+//     Without it pieces move on the square grid. rankOf(x, y) (optional) names a square's rank;
+//     squareName(x, y) (optional) the whole square's name (a layer, a file and a rank).
 //   st.vars: the variant's own state (Crazyhouse hands), copied shallowly with the position:
 //     replace what you change, never mutate it in place.
 //   Helpers for hooks: removeAt, killRoyal, endGame (below).
@@ -375,10 +380,14 @@ function geoMoves(st, G, b, pc, from, at, add, out) {
     return false;
   };
   if (k === 'p') {
-    const [fx, fy] = G.pawn.fwd[s];
-    if (at(l, v, x + fx, y + fy) === null) {
-      add(l, v, x + fx, y + fy, null);
-      if (G.pawn.home(s, x, y) && at(l, v, x + 2 * fx, y + 2 * fy) === null) add(l, v, x + 2 * fx, y + 2 * fy, null);
+    if (G.pawn.steps) {
+      for (const [fx, fy] of G.pawn.steps[s]) if (at(l, v, x + fx, y + fy) === null) add(l, v, x + fx, y + fy, null);
+    } else {
+      const [fx, fy] = G.pawn.fwd[s];
+      if (at(l, v, x + fx, y + fy) === null) {
+        add(l, v, x + fx, y + fy, null);
+        if (G.pawn.home(s, x, y) && at(l, v, x + 2 * fx, y + 2 * fy) === null) add(l, v, x + 2 * fx, y + 2 * fy, null);
+      }
     }
     for (const [cx, cy] of G.pawn.caps[s]) {
       const q = at(l, v, x + cx, y + cy);
@@ -449,8 +458,15 @@ function geoReaches(st, G, l, v, x, y, pc, t, dx, dy, dt, dl) {
   const sets = geoSets(G);
   if (G.leaps[k]) return sets[k].has(`${dx},${dy},${dt},${dl}`);
   if (!sets[k]) return false;
-  const n = gcd(gcd(Math.abs(dx), Math.abs(dy)), gcd(Math.abs(dt), Math.abs(dl)));
-  const ux = dx / n, uy = dy / n, ut = dt / n, ul = dl / n;
+  let n, ux, uy, ut, ul;
+  if (G.ray) {
+    const r = G.ray(x, y, t.x, t.y, dt, dl);
+    if (!r) return false;
+    [ux, uy, ut, ul, n] = r;
+  } else {
+    n = gcd(gcd(Math.abs(dx), Math.abs(dy)), gcd(Math.abs(dt), Math.abs(dl)));
+    ux = dx / n; uy = dy / n; ut = dt / n; ul = dl / n;
+  }
   if (!sets[k].has(`${ux},${uy},${ut},${ul}`)) return false;
   const T = step(st);
   for (let i = 1; i < n; i++) {
@@ -1792,7 +1808,7 @@ export function replay(rs, rec, opts = {}) {
   return out;
 }
 
-export const squareName = (st, x, y) => st.rs.files[x] + (st.rs.rankOf ? st.rs.rankOf(x, y) : y + 1);
+export const squareName = (st, x, y) => (st.rs.squareName ? st.rs.squareName(x, y) : st.rs.files[x] + (st.rs.rankOf ? st.rs.rankOf(x, y) : y + 1));
 /** A timeline's name: +1, 0, -1 (or with even timelines -0 for the stored -1, +0 for 0). */
 export const lineName = (st, l) => (st.rs.even ? (l >= 0 ? '+' + l : '-' + (-l - 1)) : String(l));
 /** A board's name: (lTt) as in 5D notation, with the seat's letter when there are more than two: (0T3y). */
@@ -1846,7 +1862,9 @@ export function moveText(st, m, { full = false, lone = false } = {}) {
       if (!left.length) break;
     }
   }
-  const from = (file ? st.rs.files[x] : '') + (rank ? String(rankOf(x, y)) : '');
+  // A board with layers (rs.squareName): a file and rank don't name a square, so a rival means the
+  // whole source square.
+  const from = st.rs.squareName && rank ? st.rs.squareName(x, y) : (file ? st.rs.files[x] : '') + (rank ? String(rankOf(x, y)) : '');
   const x_ = m.cap ? 'x' : '';
   const promo = pc.k === 'p' && st.rs.promotes(pc.s, x2, y2, st.mode) ? '=Q' : '';
   if (!kind) return `${board(l, v)}${p}${from}${x_}${squareName(st, x2, y2)}${promo}`;
