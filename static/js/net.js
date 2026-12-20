@@ -349,16 +349,38 @@ export async function syncClock() {
  * A private game's row reaches only its players, and realtime cannot tell a browser by its token:
  * with `feed` (the row's secret, which only its players and admins can read) the row's changes
  * come on that broadcast topic instead (the database sends them there), in the same shape.
+ *
+ * With `topic` (a public live game's 'live:<id>', or 'live:lobby') the database broadcasts the
+ * rows there too, on a private channel that pages may read but not send on: ~40 ms after the
+ * commit, where postgres_changes took ~320 ms (docs/live_latency_audit.md). If the server refuses
+ * the topic, the changes come from postgres_changes as before.
  */
-export function live(name, { table, filter, feed, onChange, onSync, presence, onPresence, broadcast } = {}) {
+export function live(name, { table, filter, feed, topic, onChange, onSync, presence, onPresence, broadcast } = {}) {
   const c = sb();
   if (!c) return Object.assign(() => {}, { send: () => {} });
-  const channel = c.channel(name, presence ? { config: { presence: { key: presence.key } } } : undefined);
+  // The page's own channel, when it has something to carry (the rows may come on their topic alone).
+  const own = !!(presence || broadcast || (table && !feed && !topic));
+  const channel = own ? c.channel(name, presence ? { config: { presence: { key: presence.key } } } : undefined) : null;
   let feedChannel = null;
-  if (table && feed) {
-    feedChannel = c.channel(`feed:${feed}`);
+  let changesChannel = null;
+  const changes = () => {
+    changesChannel = c.channel(`${name}:changes`);
+    changesChannel.on('postgres_changes', { event: '*', schema: 'public', table, ...(filter ? { filter } : {}) }, (p) => onChange && onChange(p));
+    changesChannel.subscribe((status) => { if (status === 'SUBSCRIBED' && onSync) onSync(); });
+  };
+  if (table && (feed || topic)) {
+    let joined = false;
+    feedChannel = feed ? c.channel(`feed:${feed}`) : c.channel(topic, { config: { private: true } });
     feedChannel.on('broadcast', { event: 'row' }, (m) => onChange && onChange(m.payload));
-    feedChannel.subscribe((status) => { if (status === 'SUBSCRIBED' && onSync) onSync(); });
+    feedChannel.subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        joined = true;
+        if (!channel) setOnline(true);
+        if (onSync) onSync();
+      } else if (topic && status === 'CHANNEL_ERROR' && !joined && !changesChannel) {
+        changes();
+      }
+    });
   } else if (table) {
     channel.on('postgres_changes', { event: '*', schema: 'public', table, ...(filter ? { filter } : {}) }, (p) => onChange && onChange(p));
   }
@@ -367,7 +389,7 @@ export function live(name, { table, filter, feed, onChange, onSync, presence, on
   if (presence) {
     channel.on('presence', { event: 'sync' }, () => onPresence && onPresence(channel.presenceState()));
   }
-  channel.subscribe(async (status) => {
+  if (channel) channel.subscribe(async (status) => {
     if (status === 'SUBSCRIBED') {
       setOnline(true);
       if (presence) {
@@ -378,9 +400,13 @@ export function live(name, { table, filter, feed, onChange, onSync, presence, on
       setOnline(false);
     }
   });
-  const off = () => { c.removeChannel(channel); if (feedChannel) c.removeChannel(feedChannel); };
+  const off = () => {
+    if (channel) c.removeChannel(channel);
+    if (feedChannel) c.removeChannel(feedChannel);
+    if (changesChannel) c.removeChannel(changesChannel);
+  };
   /** Broadcast `payload` as `event` to the channel's other pages. */
-  off.send = (event, payload) => channel.send({ type: 'broadcast', event, payload }).catch(() => {});
+  off.send = (event, payload) => (channel ? channel.send({ type: 'broadcast', event, payload }).catch(() => {}) : undefined);
   return off;
 }
 

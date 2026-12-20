@@ -355,7 +355,7 @@ async function startFollow() {
   if (data) {
     applyRow(data);
     follow.off = live(`castgame-${id}-${room}`, {
-      table: 'live_games', filter: `id=eq.${id}`,
+      table: 'live_games', filter: `id=eq.${id}`, topic: data.private ? undefined : `live:${id}`,
       onChange: (p) => { if (follow.id === id) (p.eventType === 'DELETE' ? loadRecord(id) : applyRow(p.new)); },
       onSync: () => refetch(id),
     });

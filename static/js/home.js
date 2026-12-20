@@ -145,7 +145,7 @@ export class Home {
     this.subs = [
       live('lobby-seeks', { table: 'seeks', onChange: (p) => this.onSeek(p), onSync: () => this.loadSeeks() }),
       live(`active-${me}`, { table: 'active_players', filter: `player=eq.${me}`, onChange: (p) => this.onActive(p), onSync: () => this.loadActive() }),
-      live('lobby-games', { table: 'live_games', onChange: (p) => this.onGame(p), onSync: () => this.loadGames() }),
+      live('lobby-games', { table: 'live_games', topic: 'live:lobby', onChange: (p) => this.onGame(p), onSync: () => this.loadGames() }),
       live('lobby-variant-rooms', { table: 'variant_games', onChange: () => { clearTimeout(this.roomT); this.roomT = setTimeout(() => this.loadRooms(), 300); }, onSync: () => this.loadRooms() }),
       live('lobby-viewers', { presence: { key: tab, state: {} }, onPresence: (s) => { $('#lobby-viewers').textContent = Math.max(0, Object.keys(s).length - 1); } }),
     ];

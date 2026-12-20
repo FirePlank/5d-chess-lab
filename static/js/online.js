@@ -417,7 +417,7 @@ export class OnlineGame {
     }
     if (this.role) setPresence('game', id);
     const channel = live(`game-${id}`, {
-      table: 'live_games', filter: `id=eq.${id}`, feed: r.game.feed || undefined,
+      table: 'live_games', filter: `id=eq.${id}`, feed: r.game.feed || undefined, topic: r.game.private ? undefined : `live:${id}`,
       onChange: (p) => {
         if (p.eventType === 'DELETE') this.evicted();
         else this.applyRow(p.new);
@@ -684,7 +684,8 @@ export class OnlineGame {
     this.cur = p.node;
     const lan = this.tree.nodes[p.node].lan;
     this.lans.push(lan);
-    this.pending = { ply, lan };
+    // Our clock stops now (clockView), as lichess's does at the move.
+    this.pending = { ply, lan, at: serverNow() };
     sounds.action(this.tree.nodes[p.node].san, { move: false, check: true });
     this.restoreTitle();
     this.turnOn = false;
@@ -735,8 +736,11 @@ export class OnlineGame {
     this.tree = p.tree;
     const lan = this.tree.nodes[p.node].lan;
     this.lans.push(lan);
-    // The mover's clock stops here on this page; the database starts ours when it has the action.
-    this.ahead = { ply: m.ply, lan, at: serverNow() };
+    // The mover's clock stops here on this page and the next side's starts (clockView), with its
+    // turn delay for the timelines active after the action; the database's update corrects both.
+    const view = this.rules.call({ cmd: 'view', node: p.node, draft: [] }).view;
+    const active = view.active[1] - view.active[0] + 1;
+    this.ahead = { ply: m.ply, lan, at: serverNow(), starts: view.status === 'playing' || view.status === 'unknown', delay: this.turnDelay(3 - r.to_move, active) };
     if (this.role === 3 - r.to_move) this.turnSeen = { ply: m.ply + 1, at: performance.now() };
     this.fairplayTrack();
     if (atEnd) {
@@ -751,6 +755,7 @@ export class OnlineGame {
 
   /** Send an action (ours, with its turn's fair-play `signals` and think time, or Kairos's). */
   async send(ply, lan, signals = undefined, think = null) {
+    const id = this.id;
     let res;
     try {
       res = await edge('move', { id: this.id, ply, lan, signals, ...(think != null ? { think_ms: Math.round(think) } : {}) });
@@ -759,6 +764,11 @@ export class OnlineGame {
       // Sent again once the connection returns (if the game still waits for it).
       if (e.network) this.retryMove = { ply, lan, signals };
       else this.refetch();
+      return;
+    }
+    // The new row comes with the reply: its clocks show now, before realtime brings it.
+    if (res && res.row && this.id === id && this.row && res.row.id === id && res.row.ply > this.row.ply) {
+      this.applyRow(res.row);
       return;
     }
     if (res && res.error) {
@@ -1123,19 +1133,52 @@ export class OnlineGame {
   }
 
   // ---------------------------------------------------------------- clocks
+  /**
+   * The clocks as this page shows them now: {ms: {1, 2}, running: the side whose clock runs (or
+   * null), delayLeft: its turn delay still to come}. The row's clocks, moved on by the actions
+   * this page shows before the database has them, as lichess's clock does: the opponent's
+   * broadcast action stops its clock and starts ours when it came; our own action stops our
+   * clock when we sent it (the opponent's starts with the database's update, as on lichess).
+   * The row's numbers replace these the moment it has the actions.
+   */
+  clockView() {
+    const r = this.row;
+    const ms = { 1: r.white_ms, 2: r.black_ms };
+    const out = { ms, running: null, delayLeft: 0 };
+    if (r.result || r.base_ms == null) return out;
+    let side = r.color_ticking, since = Date.parse(r.turn_started_at), delay = r.turn_delay_ms;
+    let ply = r.ply, mover = r.to_move;
+    for (const a of [this.ahead, this.pending]) {
+      if (!a || a.ply !== ply || a.at == null) continue;
+      if (side) ms[side] -= Math.max(0, a.at - since - delay);
+      ply += 1;
+      mover = 3 - mover;
+      // The database starts the next side's clock from the second action on.
+      side = a.starts && ply >= 2 ? mover : null;
+      since = a.at;
+      delay = a.delay || 0;
+    }
+    if (side) {
+      const elapsed = serverNow() - since;
+      out.delayLeft = Math.max(0, delay - elapsed);
+      ms[side] -= Math.max(0, elapsed - delay);
+      out.running = side;
+    }
+    ms[1] = Math.max(0, ms[1]);
+    ms[2] = Math.max(0, ms[2]);
+    return out;
+  }
+
   /** {ms, delayLeft} on `side`'s clock now. */
   timeLeft(side) {
-    const r = this.row;
-    let ms = side === 1 ? r.white_ms : r.black_ms;
-    let delayLeft = 0;
-    if (r.color_ticking === side && !r.result) {
-      // A broadcast action stopped the mover's clock on this page until the database has it.
-      const now = this.ahead && this.ahead.ply === r.ply ? this.ahead.at : serverNow();
-      const elapsed = now - Date.parse(r.turn_started_at);
-      delayLeft = Math.max(0, r.turn_delay_ms - elapsed);
-      ms -= Math.max(0, elapsed - r.turn_delay_ms);
-    }
-    return { ms: Math.max(0, ms), delayLeft };
+    const v = this.clockView();
+    return { ms: v.ms[side], delayLeft: v.running === side ? v.delayLeft : 0 };
+  }
+
+  /** The turn delay of `side`'s turn with `active` timelines (the database's private.side_delay). */
+  turnDelay(side, active) {
+    const c = sideClock(this.row, side);
+    return (c.delay_ms || 0) + (c.tl_delay_ms || 0) * active;
   }
 
   /**
@@ -1185,9 +1228,11 @@ export class OnlineGame {
       this.nextPoll = performance.now() + 10000;
       this.refetch();
     }
+    const view = this.clockView();
     for (const [pos, side] of this.bars()) {
-      const { ms, delayLeft } = this.timeLeft(side);
-      const running = r.color_ticking === side && !r.result;
+      const ms = view.ms[side];
+      const running = view.running === side;
+      const delayLeft = running ? view.delayLeft : 0;
       if (!past) {
         $(`#og-${pos}-clock`).textContent = clockText(ms);
         $(`#og-${pos}-delay`).textContent = running && delayLeft > 0 ? `${r.active_timelines} TL · ${(delayLeft / 1000).toFixed(1)}s` : '';
