@@ -145,7 +145,7 @@ export class OnlineGame {
       // Leaving a game in progress: the browser asks first.
       if (this.active && this.role && this.live() && !this.leaving) e.preventDefault();
     });
-    setInterval(() => this.tick(), 100);
+    this.scheduleTick(100);
     setInterval(() => this.renderMeta(), 30000);
   }
 
@@ -1217,8 +1217,19 @@ export class OnlineGame {
     }
   }
 
+  /**
+   * The next clock tick in `delay` ms (replacing any due). The clocks are drawn again when their
+   * text next changes, as lichess's clock schedules itself, and at once when the game's state
+   * changes (render): a fixed 100 ms beat showed every change up to 100 ms late.
+   */
+  scheduleTick(delay) {
+    clearTimeout(this.tickTimer);
+    this.tickTimer = setTimeout(() => this.scheduleTick(this.tick()), delay);
+  }
+
+  /** Draws the clocks; returns when they should be drawn next (ms). */
   tick() {
-    if (!this.active || !this.row || this.row.base_ms == null) return;
+    if (!this.active || !this.row || this.row.base_ms == null) return 250;
     const r = this.row;
     const past = this.pastClocks();
     // A spectator reads the game again now and then: a realtime message that never came (a
@@ -1258,6 +1269,13 @@ export class OnlineGame {
       }
     }
     if (this.row && this.oppClaimAt) this.renderOpponent();
+    // The running clock's text changes next at its next tenth (under 10 s, or during the turn
+    // delay) or second (fmtClock rounds down); a stopped one waits for the next change of state.
+    if (!view.running || past) return this.oppClaimAt ? 250 : 1000;
+    if (view.delayLeft > 0) return Math.min(view.delayLeft % 100 + 1, view.delayLeft + 1);
+    const ms = view.ms[view.running];
+    if (ms <= 0) return 250; // the flag: the server decides
+    return ms < 10000 ? ms % 100 + 1 : Math.min(ms % 1000 + 1, ms - 9999);
   }
 
   /** [[position, side]]: us (or White, watching) at the bottom. */
@@ -1292,6 +1310,8 @@ export class OnlineGame {
     const r = this.row;
     const f = !r ? this.finished : null;
     if (!r && !f) return;
+    // The clocks follow the new state at once (and their ticks from it).
+    this.scheduleTick(this.tick());
     for (const [pos, side] of this.bars()) {
       const nameEl = $(`#og-${pos}-name`);
       nameEl.textContent = this.name(side) || (f ? (side === 1 ? f.white_name : f.black_name) : '');
