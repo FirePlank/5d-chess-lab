@@ -88,12 +88,16 @@ export class GameSetup {
     $('#setup-form').onsubmit = (e) => { e.preventDefault(); this.submit(); };
   }
 
-  /** The start-position picker, over `list` (all positions, or those a rule variant can use). */
-  makePicker(list) {
+  /**
+   * The start-position picker, over `list` (all positions, or those a rule variant can use).
+   * `desc`: what the variant's own start is, when its board isn't the 8x8 one (Hex, the cube).
+   */
+  makePicker(list, desc = null) {
     this.pickerList = list;
+    this.pickerDesc = desc;
     const value = list.some((v) => v.name === this.o.variant) ? this.o.variant : list.some((v) => v.name === DEFAULTS.variant) ? DEFAULTS.variant : list[0].name;
     this.picker = new VariantPicker($('#setup-variant'), {
-      variants: list,
+      variants: desc ? list.map((v) => (v.name === 'Standard' ? { ...v, desc } : v)) : list,
       value,
       onChange: (name) => { if (name !== '__custom') { this.o.variant = name; this.save(); } else this.render(); },
     });
@@ -147,7 +151,8 @@ export class GameSetup {
     const list = !rv ? this.variants : rv.ruleset.seats.length === 2 ? this.variants.filter((p) => p.name === 'Standard'
       || (withPosition(rv.ruleset, p.name, p.position) && (!rv.meta.roles || / odd /.test(p.position)))) : null;
     $('#setup-variant-row').classList.toggle('hidden', !list || !!this.opening);
-    if (list && (list.length !== this.pickerList.length || list[0] !== this.pickerList[0])) this.makePicker(list);
+    const desc = (rv && rv.meta.startDesc) || null;
+    if (list && (list.length !== this.pickerList.length || list[0] !== this.pickerList[0] || desc !== this.pickerDesc)) this.makePicker(list, desc);
     // Modes (4-player: free-for-all or teams).
     const modes = rv && rv.meta.modes;
     $('#setup-mode-row').classList.toggle('hidden', !modes || !!this.opening);

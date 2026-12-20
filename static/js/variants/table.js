@@ -37,7 +37,8 @@ export function showRules(v, { then = null, action = 'Got it' } = {}) {
         el('div', { class: 'vr-tags' }, (v.tags || []).filter((t) => t !== 'Online').map((t) => el('span', { class: 'vr-tag', text: t })))),
       el('p', { class: 'vr-tagline', text: m.tagline }),
       el('dl', { class: 'vr-rules-list' }, m.rules.flatMap(([t, x]) => [el('dt', { text: t }), el('dd', { text: x })])),
-      v.ruleset.seats.length === 2 ? el('p', { class: 'muted vr-rules-note', text: 'Plays from any of the usual start positions (Turn Zero, Two Timelines, the small boards...): pick one when you start a game.' }) : null,
+      // (Not for a board of its own shape, Hex's or the cube's: those have one start.)
+      v.ruleset.seats.length === 2 && !v.ruleset.hex && !v.ruleset.fitsPosition ? el('p', { class: 'muted vr-rules-note', text: 'Plays from any of the usual start positions (Turn Zero, Two Timelines, the small boards...): pick one when you start a game.' }) : null,
       el('div', { class: 'modal-actions' }, el('button', { class: 'btn primary', value: 'ok', type: 'submit', text: action }))));
   document.body.append(dlg);
   dlg.addEventListener('close', () => { dlg.remove(); if (then && dlg.returnValue === 'ok') then(); });
