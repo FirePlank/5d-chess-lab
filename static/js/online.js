@@ -162,6 +162,12 @@ export class OnlineGame {
     if (this.autoAccept) history.replaceState(null, '', `#/game/${id}`);
     // Always (re)open: coming back to a game is a reconnect (the server closes our absence).
     await this.open(id);
+    // Replay a completed game at the requested position, including the initial board.
+    const ply = Number(params.get('ply'));
+    if (params.has('ply') && this.id === id && this.active && (this.finished || this.row?.result)
+        && this.tree && Number.isInteger(ply) && ply >= 0 && ply <= this.lans.length) {
+      this.goto(this.nodeAtPly(ply));
+    }
   }
 
   deactivate() {

@@ -3,7 +3,7 @@ import { sb, query, report } from './net.js';
 import { account } from './account.js';
 import { $, el, toast, confirmDialog } from './util.js';
 
-const release = 'e8c1daa496d25fd7ffad4dcca6c4bd73caec8185ea1d131bf75e96a65baa0b4a';
+const release = '69be214cfad06cf92b24e92f4703bc00e81dc9f08f2506cb54d652f271a6b3d6';
 function moduleURL(source) {
   return URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
 }

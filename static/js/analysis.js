@@ -127,6 +127,13 @@ export class Analysis {
     }
     this.board.setOverlay({ readonly: false });
     this.applyFlip();
+    if (this.pendingRecord) {
+      const { text, ply } = this.pendingRecord;
+      this.pendingRecord = null;
+      this.loadedKey = null;
+      this.load(text, null, { prepare: r => r.mainline[ply] ?? r.mainline[0] });
+      return;
+    }
     if (params.get('online')) {
       // #/analysis/<id>[/b]: a finished online game, from Black's side with /b (as
       // infinitechess.org's /analysis/<id>/<w|b>).

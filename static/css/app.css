@@ -1932,3 +1932,145 @@ html[data-board="classic"][data-theme="dark"] .tool:hover { background: #474750;
 .ad-gl-live td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .ad-gl-now { color: var(--accent); font-weight: 600; }
 .ad-gl-more { display: block; margin: var(--s3) auto 0; }
+
+/* Moderator workspace */
+#admin .player-inner {max-width:1120px}
+#admin {--subtle:color-mix(in srgb,var(--strong) 72%,var(--panel));--tint:color-mix(in srgb,var(--strong) 5%,var(--panel));--blue:color-mix(in srgb,var(--accent) 70%,var(--strong));font-variant-numeric:tabular-nums}
+#admin .panel {padding:20px}
+#admin .ad-coverage,#admin .ad-head {display:flex;flex-direction:column;gap:14px}
+#admin .ad-coverage>details>summary,.rv-case-game summary,.rv-tech summary,.rv-assign summary,#steam-reviews>details>summary {font-size:15px;font-weight:650;cursor:pointer;color:var(--strong);padding:10px 0}
+#admin .ad-coverage>details {border-top:1px solid var(--border);padding-top:6px}
+#admin .ad-coverage>details#steam-tools {order:4}
+#admin .ad-coverage h2,.rv-section {font-size:20px;margin:0 0 4px}
+#admin .muted,#admin .rv-note,#admin .rv-meta,#ad-health summary,.rv-columns,.rv-field strong,.rv-case-game summary span {color:var(--subtle)}
+#admin .rv-note,#ad-health summary,.rv-case-game summary span {font-size:13px;line-height:1.55;margin:6px 0}
+#ad-health {margin:0}
+#ad-health summary {cursor:pointer}
+#admin .rv-inspecting > :not(.ad-coverage),#admin .rv-inspecting .ad-coverage > :not(:has(>#ad-inspect)),#admin .rv-inspecting .ad-coverage details:has(>#ad-inspect)>:not(#ad-inspect),#admin .rv-queue + .table-wrap {display:none}
+#admin .rv-inspecting .ad-coverage>details {border:0;padding:0}
+.rv-stats,.rv-job,.rv-metric,.rv-action,.rv-activity,.rv-field,.rv-strip {display:grid;align-items:center;gap:12px}
+.rv-stats {grid-template-columns:repeat(4,1fr);margin:2px 0 12px}
+.rv-stats>div {display:grid;gap:5px;border:1px solid var(--border);border-radius:10px;background:var(--tint);padding:14px 18px;font-size:13px;color:var(--subtle)}
+.rv-stats strong {font-size:26px;font-weight:640;letter-spacing:-.03em;color:var(--strong)}
+.rv-stats>div:last-child strong,.rv-go {color:var(--blue)}
+.rv-assign {margin-bottom:10px}
+.rv-assign summary {font-size:13px;color:var(--blue)}
+.rv-controls,.rv-line,.rv-buttons,.rv-match,.rv-player,.rv-side {display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.rv-line,.rv-side {justify-content:space-between}
+.rv-line {margin:12px 0}
+.rv-controls {font-size:13px}
+.rv-controls input:not([type=checkbox]),.rv-controls select {font:inherit;min-width:0;max-width:100%;height:38px;border:1px solid var(--border);border-radius:7px;background:var(--tint);color:var(--strong);padding:0 10px}
+.rv-controls input[type=search] {flex:1 1 190px}
+.rv-controls label {display:flex!important;align-items:center;gap:6px!important}
+.rv-controls input[type=checkbox] {accent-color:var(--accent)}
+.rv-rows,.rv-compare,.rv-ledger {border:1px solid var(--border);border-radius:10px;overflow:clip}
+.rv-rows {margin-top:16px}
+.rv-rows>.rv-note,.rv-ledger>.rv-note {padding:12px}
+.rv-job {grid-template-columns:minmax(0,1.55fr) minmax(0,1.1fr) minmax(0,1fr) auto;padding:15px 18px;gap:24px}
+.rv-job+.rv-job,.rv-metric+.rv-metric,.rv-ledger details,.rv-activity {border-top:1px solid var(--border)}
+.rv-job:hover,.rv-action:hover,.rv-ledger details[open] summary,.rv-metric:nth-child(odd),.rv-columns,.rv-detail {background:var(--tint)}
+.rv-meta,.rv-pair,.rv-state {display:grid;gap:5px;font-size:12px;overflow-wrap:anywhere;justify-items:start}
+.rv-meta a {font-family:var(--mono)}
+.rv-player {gap:7px;color:var(--strong);font-weight:600;flex-wrap:nowrap;overflow-wrap:anywhere;min-width:0}
+.rv-player a {color:inherit;text-decoration:none}
+.rv-player a:hover {color:var(--blue);text-decoration:underline}
+.rv-piece {font-size:16px;color:var(--subtle)}
+.rv-pair {gap:8px;font-size:14px}
+.rv-side {width:100%;flex-wrap:nowrap}
+.rv-num {white-space:nowrap;font-size:13px;color:var(--subtle)}
+.rv-badge,.rv-tags {border-radius:6px;background:var(--tint);padding:5px 9px;font-weight:600;font-size:12px;line-height:1.4}
+.rv-badge,.rv-callout {--tone:var(--subtle);background:color-mix(in srgb,var(--tone) 10%,var(--panel));color:var(--tone)}
+.rv-badge.info,.rv-callout.info {--tone:var(--blue)}
+.rv-badge.warn,.rv-callout.warn,.rv-tags {--tone:color-mix(in srgb,var(--warn) 68%,var(--strong));color:var(--tone)}
+.rv-badge.error {--tone:color-mix(in srgb,var(--bad) 65%,var(--strong))}
+.rv-badge.ok {--tone:color-mix(in srgb,var(--good) 70%,var(--strong))}
+#admin .rv-go {padding:9px 16px;color:var(--strong)}
+.rv-match {font-size:clamp(18px,2.2vw,26px);gap:16px;margin-top:24px;letter-spacing:-.025em}
+.rv-score {border-radius:8px;padding:5px 10px;background:var(--tint);font-size:16px}
+.rv-callout {padding:16px 18px;border-radius:8px;border-left:3px solid var(--tone);margin:18px 0;line-height:1.65}
+.rv-callout strong {font-size:16px}
+.rv-callout>div {color:var(--strong)}
+.rv-callout a {margin-right:12px}
+#admin .rv-review h3 {font-size:17px;margin:22px 0 12px;color:var(--strong)}
+.rv-review,.rv-case-game,.rv-tech,.rv-job,#steam-reviews {min-width:0;overflow-wrap:anywhere;line-height:1.45}
+.rv-metric {grid-template-columns:1.1fr repeat(var(--sides),minmax(0,1fr));padding:10px 16px}
+.rv-metric>div {font-weight:560;color:var(--strong)}
+.rv-metric:first-child {background:var(--tint);font-weight:650}
+.rv-activity {grid-template-columns:auto 1fr 1.4fr auto;padding:12px 0}
+.rv-timeline {display:grid;gap:5px;margin:16px 0}
+.rv-strip {grid-template-columns:82px repeat(12,minmax(0,1fr));gap:5px;font-size:13px}
+.rv-strip:nth-child(2n+3) {margin-top:8px}
+.rv-cell {height:35px;border:1px solid transparent;border-radius:5px;background:var(--tint);padding:0;color:var(--subtle);cursor:pointer;font-size:17px}
+.rv-cell:hover,.rv-cell:focus-visible {border-color:var(--strong)}
+.rv-cell.top,.rv-quality.top {color:var(--blue)}
+.rv-cell.top {background:color-mix(in srgb,var(--accent) 19%,var(--panel))}
+.rv-cell.good,.rv-quality.good {color:color-mix(in srgb,var(--good) 65%,var(--strong))}
+.rv-cell.miss {font-size:24px}
+.rv-cell.marked {border-bottom:3px solid var(--warn)}
+.rv-cell.bars {height:68px;background:linear-gradient(to top,color-mix(in srgb,var(--accent) 48%,var(--panel)) var(--amount,0%),var(--tint) 0%);color:var(--strong)}
+.rv-action {grid-template-columns:1fr 1.8fr 1.8fr 1.1fr .85fr .75fr;font-size:13px;padding:13px 15px;list-style:none}
+.rv-action::-webkit-details-marker {display:none}
+.rv-action span:first-child,.rv-quality {font-weight:600}
+.rv-ledger details[open] summary span:first-child {color:var(--blue)}
+.rv-tags {grid-column:1/-1;justify-self:start;padding:0}
+.rv-detail {display:grid;gap:10px;padding:6px 16px 18px;font-size:13px}
+.rv-field {grid-template-columns:110px 1fr;align-items:start}
+.rv-tech {margin-top:12px}
+.rv-case-game summary span {display:block}
+.rv-case-link {margin-left:12px}
+#admin .ad-facts {font-size:14px;gap:10px 18px}
+#admin .ad-head p {line-height:1.55;margin:0}
+#admin #steam-status {line-height:1.7;color:var(--subtle)}
+#steam-tools .steam-grid label {flex:1 1 170px}
+#steam-reviews>details {border-top:1px solid var(--border)}
+@media(max-width:780px){
+ #admin .player-inner {padding:14px 8px 36px}
+ #admin .panel {padding:12px}
+ .rv-stats {gap:6px;grid-template-columns:repeat(2,1fr)}
+ .rv-stats>div {padding:10px 12px}
+ .rv-stats strong {font-size:21px}
+ .rv-job {grid-template-columns:minmax(0,1fr) auto;padding:12px;gap:12px}
+ .rv-pair {grid-area:1/1/2/3}
+ .rv-meta {grid-area:2/1/3/3;display:flex;flex-wrap:wrap;gap:8px}
+ .rv-controls>* {flex:1 1 115px}
+ .rv-metric {font-size:12px;gap:6px;padding:10px 8px}
+ .rv-match {gap:8px;font-size:17px}
+ .rv-strip {grid-template-columns:repeat(12,minmax(0,1fr));gap:2px}
+ .rv-strip>span {grid-column:1/-1}
+ .rv-cell {font-size:13px}
+ .rv-action {grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:12px;padding:12px}
+ .rv-columns {display:none}
+ .rv-action span:nth-child(2):before {content:"Played "}
+ .rv-action span:nth-child(3):before {content:"Kairos "}
+ .rv-action span:nth-child(5):before {content:"Loss "}
+ .rv-action span:nth-child(6):before {content:"Clock "}
+ .rv-field {grid-template-columns:75px 1fr}
+ .rv-activity {grid-template-columns:1fr 1fr;font-size:12px}
+ #admin .ad-facts {grid-template-columns:1fr;gap:6px}
+}
+#admin #steam-game :is(input,textarea,select), #admin #ad-event input {min-width:0;width:100%}
+#admin #steam-game>label {display:grid;grid-template-columns:minmax(0,1fr)}
+#admin .rv-queue, #admin .ad-coverage details {min-width:0}
+#admin .rv-case-link {display:inline-block}
+@media(max-width:780px){
+ #admin #steam-tools .steam-grid label {flex:1 1 100%}
+ #admin .ad-actions {flex-wrap:wrap}
+}
+
+#admin .rv-pair {padding-right:10px}
+#admin #steam-status .rv-stats {margin-top:12px}
+#admin #steam-status strong {font-size:17px}
+#admin #steam-status .rv-stats strong {font-size:20px}
+#admin .rv-case-game summary {cursor:pointer}
+#admin #ad-list-body .rv-case-link {padding:6px 10px;border:1px solid var(--border);border-radius:6px;text-decoration:none}
+@media(max-width:780px){
+ #admin table:has(#ad-list-body) thead {display:none}
+ #admin table:has(#ad-list-body),#ad-list-body {display:block;width:100%}
+ #admin #ad-list-body tr {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-bottom:1px solid var(--border);padding:10px}
+ #admin #ad-list-body td {text-align:left;white-space:normal;overflow-wrap:anywhere;padding:4px;border:0}
+ #admin #ad-list-body td:nth-child(2) {grid-area:1/1;font-weight:650}
+ #admin #ad-list-body td:nth-child(3):before {content:"Rating "}
+ #admin #ad-list-body td:nth-child(4):before {content:"Games "}
+ #admin #ad-list-body td:nth-child(6):before {content:"Log score "}
+ #admin #ad-list-body td:last-child {grid-column:1/-1}
+}
