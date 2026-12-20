@@ -61,12 +61,17 @@ third army's start and its pawn directions, and the 3-seat clocks (done for 4).
 - 5D twist: three players share the multiverse, so a timeline can be a three-way front.
 - Engine: none (human only, or the engine fills a seat once N-player search exists).
 
-### G4. 6D chess (Raumschach boards)  (Fun 5, Novelty 5, Cost L)
-Each board is a 5x5x5 cube drawn as five stacked 5x5 layers. In the core a third spatial axis is a
-lattice trick: stack the layers in `y` with a gap row, so "up one level" is one more fixed vector
-(0, h+1). Rooks gain two more axes, bishops and unicorns more diagonals, and the 5D unicorn and
-dragon already exist as the extra-axis diagonals. This is the "6D chess" idea the catalogue
-cites ([chess.com forum](https://www.chess.com/forum/view/chess-variants/6d-chess-idea)).
+### G4. Cube boards (Raumschach 5D)  (Fun 5, Novelty 5, Cost L)
+Each board is a 5x5x5 cube drawn as five stacked 5x5 layers. This adds a *third spatial axis* to
+the multiverse. Counting axes, as the code does (a move vector is `[x, y, t, l]`: file, rank, turn,
+timeline), the 5D game has four, and a cube board would make five, so by the game's own
+naming ("5D" for the four-axis game) people would call it "6D". To avoid the numbers argument
+the name should not carry one: **Cube 5D**.
+In the core a third spatial axis is a lattice trick: stack the layers in `y` with a gap row, so "up one
+level" is one more fixed vector (0, h+1). Rooks gain two more axes, bishops and unicorns more
+diagonals, and the 5D unicorn and dragon already exist as the extra-axis diagonals. Raumschach
+(Ferdinand Maack, 1907) is the established 3D chess this builds on. (The "6D chess" thread
+cited in the catalogue is a different idea: a ruleset that changes per dimension.)
 - The cost is the screen: five layers per board times many boards needs a compact layered mini
   board, and the move input needs the layer visible.
 - Start with the small 4x4x4 or one layer per board and add more.
@@ -226,7 +231,7 @@ more timelines is more money, and the multiverse becomes an engine, not a positi
 | G1 | Hex mashups (Atomic, Crazyhouse, Fog, Spell, Duck) | 4 | 4 | S each | no |
 | G2 | Cylinder 5D and Round 5D | 4 | 4 | M | no (one core hook) |
 | G3 | Three-player Hex 5D | 5 | 5 | M-L | no |
-| G4 | 6D chess (3D boards) | 5 | 5 | L | no |
+| G4 | Cube 5D (3D boards) | 5 | 5 | L | no |
 | G5 | Mini-Shogi / Xiangqi 5D | 4 | 4 | L | no |
 | G6 | Infinite 5D | 4 | 5 | L+ | no |
 | G7 | Shapeshifting Multiverse | 4 | 5 | L+ | no |
@@ -244,5 +249,5 @@ more timelines is more money, and the multiverse becomes an engine, not a positi
 2. **Cylinder and Round 5D** (G2): one core hook buys two geometries.
 3. **Return to Origin** (1) and **Wormholes** (2): the cheapest rules that pull players into time.
 4. **Three-player Hex 5D** (G3): the showpiece, built on parts that already exist.
-5. Then the big bets: **6D chess** (G4), **Shapeshifting Multiverse** (G7) and **Infinite 5D** (G6).
+5. Then the big bets: **Cube 5D** (G4), **Shapeshifting Multiverse** (G7) and **Infinite 5D** (G6).
    Prototype each on the analysis board before putting it in the lobby.
