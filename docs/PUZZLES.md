@@ -38,7 +38,9 @@ What changed:
      material comes within eight actions of Kairos's line.
    - A quiet key move, a sacrifice, a fork.
 4. **Newcomers start easy.** A new player's puzzle rating starts at 1000 (was 1500), and the first
-   six rated rounds aim at no more than 500, 600, ... 1000, whatever the rating says.
+   six rated rounds aim at no more than 500, 600, ... 1000, whatever the rating says. A
+   player's Glicko deviation starts at, and stays within, 350 (it was 500), so a first miss
+   costs about 290 points instead of 565.
 5. **The old puzzles were checked again** with Kairos 2.3.0 (`puzzlegen --audit`, 1.5M nodes a
    search): those whose answer no longer wins, or that now have a second idea, were removed. The
    rest were re-rated; as in the first re-rating, each rating moved by as much as its initial
