@@ -95,8 +95,9 @@ export class VariantPicker {
     if (this.flat) {
       this.menu.replaceChildren(...this.variants.map(variant => el('button', {
         type: 'button', class: 'variant-item' + (variant.name === this.value ? ' on' : ''),
-        role: 'menuitem', text: this.title(variant), onclick: () => this.choose(variant.name),
-      })));
+        role: 'menuitem', onclick: () => this.choose(variant.name),
+      }, el('span', { class: 'variant-item-name', text: this.title(variant) }),
+      variant.blurb ? el('span', { class: 'group-desc', text: variant.blurb }) : null)));
       this.menu.scrollTop = 0;
       return;
     }

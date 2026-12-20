@@ -593,3 +593,8 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
   .rm-card-side { grid-column: 1 / -1; justify-content: flex-end; }
   .rm-card-side:empty { display: none; }
 }
+
+/* The rules dropdown of the game options: a name and what it is, per line. */
+#setup-rules .variant-item { align-items: baseline; }
+#setup-rules .variant-item-name { flex: 0 0 104px; font-weight: 600; }
+#setup-rules .variant-item .group-desc { flex: 1; }

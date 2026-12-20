@@ -138,13 +138,16 @@ export class GameSetup {
     const show = offered.length > 0 && !this.opening;
     $('#setup-rules-row').classList.toggle('hidden', !show);
     const rv = this.ruleVariant();
-    const chip = (id, name, title) => el('button', {
-      type: 'button', class: 'rules-chip' + ((rv ? rv.id : 'standard') === id ? ' on' : ''), role: 'radio',
-      'aria-checked': String((rv ? rv.id : 'standard') === id), title,
-      onclick: () => { this.pickRules(id); this.syncSliders(); this.save(); },
-    }, name);
-    if (show) $('#setup-rules').replaceChildren(chip('standard', 'Standard', 'The normal rules of 5D chess'),
-      ...offered.map((v) => chip(v.id, v.meta.name.replace(/ 5D$/, ''), v.meta.tagline)));
+    // One dropdown, as lichess's variant list: each variant with a line on what it is.
+    if (show) {
+      const items = [{ name: 'standard', label: 'Standard', blurb: 'The normal rules of 5D chess' },
+        ...offered.map((v) => ({ name: v.id, label: v.meta.name.replace(/ 5D$/, ''), blurb: v.meta.tagline }))];
+      const key = items.map((i) => i.name).join();
+      if (this.rulesKey !== key) {
+        this.rulesKey = key;
+        this.rulesPicker = new VariantPicker($('#setup-rules'), { variants: items, value: rv ? rv.id : 'standard', flat: true, onChange: (id) => { this.pickRules(id); this.syncSliders(); this.save(); } });
+      } else if (this.rulesPicker.value !== (rv ? rv.id : 'standard')) this.rulesPicker.setValue(rv ? rv.id : 'standard');
+    }
     // The start positions: every one for standard 5D, those the rule variant can be played from.
     // (Hand and Brain: Kairos plays it too, from the positions whose timelines it numbers alike: odd ones.)
     const list = !rv ? this.variants : rv.ruleset.seats.length === 2 ? this.variants.filter((p) => p.name === 'Standard'
@@ -277,7 +280,8 @@ export class GameSetup {
     $('#setup-submit').textContent = this.mode === 'challenge' ? `Challenge ${this.target.name}` : SUBMIT[this.mode] || SUBMIT.online;
     $('#setup-title').textContent = this.mode === 'challenge' ? `Challenge ${this.target.name}` : 'Game options';
     $('#setup-submit').title = !timed ? 'Unlimited time' : split ? `You ${tcLabel(this.timeControl())} · ${this.opponentName()} ${tcLabel(this.opponentClock())}` : tcLabel(this.timeControl());
-    if (this.ruleVariant() && this.mode !== 'challenge') $('#setup-title').textContent = this.ruleVariant().meta.name + (this.opening ? ' · from the position on your board' : '');
+    // (The rules dropdown names the variant; the title says only where the game starts when that's the board's position.)
+    if (this.ruleVariant() && this.opening && this.mode !== 'challenge') $('#setup-title').textContent = this.ruleVariant().meta.name + ' · from the position on your board';
   }
 
   /**
