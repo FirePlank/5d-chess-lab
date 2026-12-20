@@ -423,9 +423,7 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
 .vr-seat-player { font-size: 14px; font-weight: 600; color: var(--strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vr-seat-card.open .vr-seat-player { color: var(--muted); font-weight: 400; }
 .vr-seat-card .btn { min-height: 34px; }
-.vr-chat .chat-presets { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 6px; }
-.vr-chat .chat-presets::-webkit-scrollbar { display: none; }
-.vr-chat .chat-presets button { flex: none; white-space: nowrap; }
+.vr-chat .chat-presets button { white-space: nowrap; }
 .vr-moves { min-height: 96px; }
 @media (max-width: 800px) and (orientation: portrait), (max-width: 560px) {
   /* Phones: a smaller window over the board area (the board tools are on the right). */

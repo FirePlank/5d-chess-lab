@@ -158,7 +158,20 @@ function setBoard(name) {
   app.board.readColors();
 }
 
+/** Rows that scroll sideways (the book actions, `.hscroll`) take the mouse wheel too: a mouse has no
+ *  sideways wheel, so without this the actions past the edge were out of reach. */
+function bindSideScroll() {
+  document.addEventListener('wheel', (e) => {
+    const row = e.target.closest && e.target.closest('.book-hint, .hscroll');
+    if (!row || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || row.scrollWidth <= row.clientWidth) return;
+    const before = row.scrollLeft;
+    row.scrollLeft += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+    if (row.scrollLeft !== before) e.preventDefault();
+  }, { passive: false });
+}
+
 function bindKeys() {
+  bindSideScroll();
   bindCameraKeys(app.board, () => (['analysis', 'play'].includes(app.route) && !(app.route === 'analysis' && app.pages.analysis.rulesId))
     || app.route === 'practice' || app.route === 'tutorial' || app.route === 'game' || app.route === 'puzzles' || (app.route === 'editor' && app.pages.editor.tool === 'move'));
   document.addEventListener('keydown', (e) => {
