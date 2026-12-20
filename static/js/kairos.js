@@ -147,15 +147,6 @@ async function startThreadWorkers(n, module, memory, clock) {
   return { workers, ports, slots };
 }
 
-/** Helper-thread failures are reported once per browser session, not on every engine start. */
-function firstThreadFailure() {
-  try {
-    if (sessionStorage.getItem('kairos.threadsFailed')) return false;
-    sessionStorage.setItem('kairos.threadsFailed', '1');
-  } catch { /* storage off: report */ }
-  return true;
-}
-
 /** Rules and game tree (one game at a time). Calls throw on `ok: false`. */
 export class Rules {
   /** `big`: the analysis board's core, which keeps the most memory on a phone. */
@@ -266,11 +257,9 @@ export class Engine {
           Object.assign(init, { shared: memory, slots: pool.slots, ports: pool.ports });
           transfer.push(...pool.ports);
         } catch (err) {
-          // The engine works on one thread; reported (no toast) so the cause shows in the crash channel.
-          if (firstThreadFailure()) {
-            this.emit({ type: 'crash', message: (err && err.message) || String(err), stage: 'threads', position: null,
-              threads: this.threads, hashMb: this.hashMb, shared: this.shared, quiet: true });
-          }
+          // The engine works on one thread: not a crash, so nothing is reported (it was, once a
+          // session, while the cause was unknown; iOS and some Firefoxes can't load the helpers).
+          console.warn('kairos: helper threads unavailable, searching on one thread:', err && err.message);
         }
       }
       const threads = await new Promise((resolve, reject) => {
