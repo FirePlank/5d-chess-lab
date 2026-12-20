@@ -921,14 +921,26 @@ function reaches(st, l, v, x, y, pc, t) {
 function scanCaptures(st, fromOk, seat, isTarget, toOk = fromOk, all = null) {
   const targets = royalTargets(st, toOk, isTarget);
   if (!targets.length) return null;
-  // Leapers reach at most two timelines away: they only test the royals there.
+  // Leapers reach at most two timelines away: they only test the royals there. A slider that
+  // moves across the board moves at most D squares, so it reaches only royals within D timelines
+  // and D turns, or royals on its own square (moving through time and timelines alone): it tests
+  // those (bySq for the rest). Long games keep many royals behind the present.
   const byLine = new Map();
+  const bySq = new Map();
+  const w = st.rs.width;
+  const T = step(st);
+  const D = Math.max(w, st.rs.height) - 1;
+  const near = !st.rs.geo;
   for (const t of targets) {
     const a = byLine.get(t.l);
     if (a) a.push(t); else byLine.set(t.l, [t]);
+    if (near) {
+      const i = t.y * w + t.x;
+      const q = bySq.get(i);
+      if (q) q.push(t); else bySq.set(i, [t]);
+    }
   }
   const NONE = [];
-  const w = st.rs.width;
   for (const line of st.lines.values()) {
     const e = lineEnd(line);
     if (!fromOk(e)) continue;
@@ -940,7 +952,22 @@ function scanCaptures(st, fromOk, seat, isTarget, toOk = fromOk, all = null) {
       const x = i % w, y = (i - x) / w;
       const r = pc.k === 'n' ? 2 : pc.k === 'k' || pc.k === 'p' || pc.k === 'c' ? 1 : -1;
       if (r < 0) {
-        for (const t of targets) {
+        if (!near) {
+          for (const t of targets) {
+            if (reaches(st, l, e, x, y, pc, t)) { const c = { from: [l, e, x, y], to: [t.l, t.v, t.x, t.y], cap: t.pc, by: seat }; if (!all) return c; all.push(c); }
+          }
+          continue;
+        }
+        for (let l2 = l - D; l2 <= l + D; l2++) {
+          for (const t of byLine.get(l2) || NONE) {
+            const dt = (t.v - e) / T;
+            if (dt > D || dt < -D) continue;
+            if (reaches(st, l, e, x, y, pc, t)) { const c = { from: [l, e, x, y], to: [t.l, t.v, t.x, t.y], cap: t.pc, by: seat }; if (!all) return c; all.push(c); }
+          }
+        }
+        for (const t of bySq.get(i) || NONE) {
+          const dt = (t.v - e) / T;
+          if (t.l - l <= D && l - t.l <= D && dt <= D && dt >= -D) continue; // (tested above)
           if (reaches(st, l, e, x, y, pc, t)) { const c = { from: [l, e, x, y], to: [t.l, t.v, t.x, t.y], cap: t.pc, by: seat }; if (!all) return c; all.push(c); }
         }
         continue;
@@ -1235,6 +1262,12 @@ export function findLegalTurn(st, seat, { budget = st.rs.searchBudget || SEARCH_
   // Whether a move found earlier in the turn is still possible: its boards are still latest.
   const stillValid = (s, c) => (!c.m.from || lineEnd(s.lines.get(c.m.from[0])) === c.m.from[1])
     && (!c.onEnd || lineEnd(s.lines.get(c.m.to[0])) === c.m.to[1]);
+  const startPv = presentV(st);
+  const startMust = new Set(playable(st, seat).must);
+  let handing = false;
+  // The second search (see the end): turns whose moves must come in an order the first one does
+  // not try; `wanted` when the first met such a move.
+  let extra = false, wanted = false;
   const rec = (s, branched, pools, quick = false) => {
     if (++nodes > budget) throw SEARCH_OUT;
     if (s.over) return s.alive[seat] ? [] : null;
@@ -1249,6 +1282,25 @@ export function findLegalTurn(st, seat, { budget = st.rs.searchBudget || SEARCH_
     if (toMove(s) !== seat) {
       if (s.rs.hooks && s.rs.hooks.turnOk && !s.rs.hooks.turnOk(s, seat)) return null;
       if (!nextCaptures(s, seat)) return [];
+      // A branch took the present back past timelines `seat` had still to move: it may move on
+      // them all the same, and such a move can end the check (game 86 of seed 773685840,
+      // Timeline Fragments: two travels that branch, either first). Only then, only branches
+      // (without one the check stays, as the cut above holds), one deep, in the full search.
+      if (!quick && !handing && presentV(s) < startPv && (extra || !(wanted = true))) {
+        handing = true;
+        try {
+          for (const l of playable(s, seat).may) {
+            if (!startMust.has(l)) continue;
+            for (const { m, onEnd } of order(candidates(s, l))) {
+              if (!m.from || m.from[0] !== l || onEnd || m.to[0] === l) continue;
+              const r = rec(applyMove(s, m), true, null);
+              if (r) return [m, ...r];
+            }
+          }
+        } finally {
+          handing = false;
+        }
+      }
       if (!canKill) return null;
       // A royal capture elsewhere may remove the checking player.
       for (const m of order(seatMoves(s, seat, (mv) => mv.cap && mv.cap.k === 'k' && s.alive[mv.cap.s]))) {
@@ -1284,7 +1336,7 @@ export function findLegalTurn(st, seat, { budget = st.rs.searchBudget || SEARCH_
     }
     // Forward checking: every must-move timeline's moves that do not hand the next player a
     // royal; the timeline with the fewest goes first, and one with none fails at once.
-    let best = null, bestLine = null;
+    let best = null, bestLine = null, spare = null, spareLine = null, wakes = null;
     const next = new Map();
     // A drop found earlier in the turn is still possible only if the hand still holds the piece
     // (an earlier drop this turn may have used it): check against the drops of this position.
@@ -1295,7 +1347,27 @@ export function findLegalTurn(st, seat, { budget = st.rs.searchBudget || SEARCH_
       return dropKeys.has(dropKey(c.m));
     };
     for (const l of must) {
-      const pool = pools && pools.get(l) ? pools.get(l).filter((c) => stillValid(s, c) && dropOk(c)) : candidates(s, l);
+      // An earlier level's moves of this timeline, still possible. A move that landed on another
+      // timeline's latest board lands on a past one once that timeline has moved this turn: it
+      // branches now, so it is tried again even if it was cut before, when such a branch wakes a
+      // timeline behind the present (which can lift the check; other branches cannot). Game 10 of seed 1714545841, Timeline Invasion: Black's only
+      // turns travel to a timeline it has just moved on, making a branch that wakes a timeline
+      // behind the present; the reused moves left that travel out and Black was called mated.
+      // (`ends`: every move of the timeline onto a latest board, cut or not, carried down.)
+      const cached = pools && pools.get(l);
+      let pool, ends;
+      if (cached) {
+        pool = cached.ok.filter((c) => stillValid(s, c) && dropOk(c));
+        ends = [];
+        for (const c of cached.ends) {
+          if (lineEnd(s.lines.get(c.m.from[0])) !== c.m.from[1]) continue;
+          if (lineEnd(s.lines.get(c.m.to[0])) === c.m.to[1]) ends.push(c);
+          else if (wakes ?? (wakes = wakesEarlier(s))) { if (extra) pool.push({ m: c.m, onEnd: false }); else wanted = true; }
+        }
+      } else {
+        pool = candidates(s, l);
+        ends = pool.filter((c) => c.onEnd && c.m.from && !c.m.drop);
+      }
       const ok = [];
       for (const c of pool) {
         const s1 = applyMove(s, c.m);
@@ -1304,15 +1376,58 @@ export function findLegalTurn(st, seat, { budget = st.rs.searchBudget || SEARCH_
         if (!branches && !s1.over && !s1.pending.length && royalCapture(s1, nextSeat, seat)) continue;
         ok.push({ m: c.m, onEnd: c.onEnd, s1, branches });
       }
-      if (!ok.length) return shifts(s, null); // (its branches were not cut: it has none)
-      next.set(l, ok);
+      next.set(l, { ok, ends });
+      // A travel of this timeline onto another one that must move turns into a branch once that
+      // one has moved, and if such a branch wakes a timeline behind the present it can make the
+      // turn legal (cut now or not): then this timeline's moves now are not all its moves, and
+      // the search branches on another timeline (game 10 of seed 1714545841, Timeline Invasion).
+      let deferred = false;
+      for (const c of ends) {
+        if (c.m.from[0] !== l || c.m.to[0] === l || !must.includes(c.m.to[0])) continue;
+        if (wakes === null) wakes = wakesEarlier(s);
+        if (wakes && !extra) wanted = true;
+        deferred = wakes && extra;
+        break;
+      }
+      if (!ok.length && !deferred) return shifts(s, null); // (its branches were not cut: it has none)
+      if (deferred) { if (!spare || ok.length < spare.length) { spare = ok; spareLine = l; } continue; }
       if (!best || ok.length < best.length) { best = ok; bestLine = l; }
     }
+    // (Every timeline's moves may be such: then the fewest, as before.)
+    if (!best) { best = spare; bestLine = spareLine; }
     for (const c of order(best.slice())) {
       const r = rec(c.s1, c.branches || c.s1.pending.length > 0, next);
       if (r) return [c.m, ...r];
     }
+    // Branches do not commute: the first gets the next timeline number and the second the one
+    // after, which can be inactive. So a turn whose branch on this timeline must come second
+    // starts with another timeline's branch (game 37 of seed 318913002, Standard: white's two
+    // travels are legal only in one order). Searched in the second search only.
+    if (best.some((c) => c.branches)) {
+      for (const [l2, { ok }] of next) {
+        if (l2 === bestLine) continue;
+        const firsts = ok.filter((c) => c.branches);
+        if (!firsts.length) continue;
+        if (!extra) { wanted = true; break; }
+        for (const c of order(firsts)) {
+          const r = rec(c.s1, true, next);
+          if (r) return [c.m, ...r];
+        }
+      }
+    }
     return shifts(s, bestLine);
+  };
+  // Whether a branch by `seat` would wake a timeline that ends before the present, moving the
+  // present back (a travel onto another timeline's board at the present makes a new timeline that
+  // starts after it, which cannot).
+  const wakesEarlier = (s) => {
+    const pv = presentV(s);
+    const nl = s.rs.seats[seat].side > 0 ? s.lmax + 1 : s.lmin - 1;
+    for (const l of activeSet(s, { l: nl, creator: seat })) {
+      const line = s.lines.get(l);
+      if (line && lineEnd(line) < pv) return true;
+    }
+    return false;
   };
   // A turn need not move on a timeline that had to move: a branch can take the present back
   // (to the new timeline, or to one it makes active), and then other timelines must move, or
@@ -1360,6 +1475,12 @@ export function findLegalTurn(st, seat, { budget = st.rs.searchBudget || SEARCH_
   nodes = 0;
   budget = full;
   try {
+    const r = rec(st, false, null);
+    if (r || !wanted) return r;
+    // No turn, and the search met a travel or branch whose turn needs another order of moves
+    // (above: `extra`): the search again with those orders, within the same budget. Only here:
+    // most positions have a turn the first search finds, and these orders cost time.
+    extra = true;
     return rec(st, false, null);
   } catch (e) {
     if (e === SEARCH_OUT) return 'unknown';
