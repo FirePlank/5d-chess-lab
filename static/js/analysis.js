@@ -14,7 +14,7 @@ import { apiGet } from './static-api.js';
 import { sb, query, rowById } from './net.js';
 import { puzzleRecord } from './puzzles.js';
 import { getGame, saveGame, putGame, recordLine } from './history.js';
-import { $, $$, el, toast, fmtScore, fmtNodes, winChance, recordScore, parseLan, store, confirmDialog, onWindow } from './util.js';
+import { $, $$, el, toast, fmtScore, fmtNodes, winChance, recordScore, parseLan, store, confirmDialog, onWindow, morph, onTap } from './util.js';
 import * as fairplay from './fairplay.js';
 import { account } from './account.js';
 import { trackOutput } from './steam-monitor.js';
@@ -471,7 +471,7 @@ export class Analysis {
     this.rulesKey = null;
     this.rulesVariant = null;
     this.app.pages.variants.unhost();
-    $('#workspace').classList.remove('ruled');
+    $('#workspace').classList.remove('ruled', 'ruled-no-engine');
     this.ruledControls(false);
     this.renderEngine();
     this.renderReview();
@@ -619,8 +619,8 @@ export class Analysis {
     box.replaceChildren(...(moves.length ? [el('span', { class: 'book-label', text: 'Book' })] : []), ...moves.map((m) => {
       const title = m.play ? `Opening theory (weight ${m.weight})` : 'Known theory, not recommended';
       const span = el('span', { class: 'book-move' + (m.play ? '' : ' know'), title, text: m.pgn });
-      span.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
+      // Played on a tap (onTap in bindUi), so a finger can scroll the row sideways.
+      span.tap = () => {
         try {
           const r = this.rules.call({ cmd: 'play', node: this.cur, lan: m.lan });
           this.tree = r.tree;
@@ -628,7 +628,7 @@ export class Analysis {
         } catch (err) {
           toast(err.message, { error: true });
         }
-      });
+      };
       return span;
     }));
   }
@@ -726,7 +726,8 @@ export class Analysis {
     // The main line ends before a forced variation: all of the last action's continuations
     // are variations.
     for (const v of this.node(ml[ml.length - 1]).children) frag.append(el('div', { class: 'mv-row' }, this.variationEl(v)));
-    box.replaceChildren(frag);
+    // In place: the engine re-renders this every quarter second, and a rebuilt list stops a finger's scroll.
+    morph(box, frag);
     // Follow the current action only when it changes: a re-render for new engine scores must not
     // pull back a list the user scrolled.
     if (this.scrolledTo === this.cur && this.scrolledTree === this.tree) return;
@@ -1038,7 +1039,7 @@ export class Analysis {
           acts.forEach((a, i) => {
             const { num, black } = this.moveNumber({ ply: base.ply + 1 + i });
             const span = el('span', { class: 'line-move', title: a.lan }, (i === 0 || !black) ? el('span', { class: 'num', text: black ? `${num}…` : `${num}.` }) : null, moveText(a));
-            span.addEventListener('pointerdown', (e) => { e.preventDefault(); this.playPv(line.pv, i + 1); });
+            span.tap = () => this.playPv(line.pv, i + 1);
             moves.append(span);
           });
           const open = this.expandedLines.has(rank);
@@ -1702,6 +1703,8 @@ export class Analysis {
 
   // ---------------------------------------------------------------- UI wiring
   bindUi() {
+    onTap($('#book-hint'), '.book-move', (item) => item.tap && item.tap());
+    onTap($('#engine-lines'), '.line-move', (item) => item.tap && item.tap());
     $('#moves').addEventListener('click', (e) => {
       const c = e.target.closest('[data-id]');
       // The move shown already: clicked again, the camera goes to its boards.

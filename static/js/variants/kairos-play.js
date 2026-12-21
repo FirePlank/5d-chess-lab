@@ -164,6 +164,8 @@ export class TableEngine {
       stats: q('engine-stats'), deeper: q('engine-deeper'), linesBox: q('engine-lines'), progress: q('engine-progress'),
     };
     t.dom.engineSlot.replaceWith(card);
+    // A variant Kairos does not play shows no engine card at all (analysis.js leaveRules clears this).
+    document.getElementById('workspace')?.classList.toggle('ruled-no-engine', !this.plays);
     q('engine-name').textContent = 'Kairos';
     q('engine-name').parentElement.title = '';
     d.toggle.disabled = !this.plays;
@@ -333,7 +335,7 @@ export class TableEngine {
     }
     let stats = null;
     if (!this.plays) stats = 'Kairos does not play this variant yet';
-    else if (!this.on) stats = 'Off · press E';
+    else if (!this.on) stats = matchMedia('(hover: none)').matches ? 'Off' : 'Off · press E'; // touch screens have no E key
     else if (this.paused) stats = 'Paused during the game review';
     else if (st.over) stats = 'Game over';
     else if (!info) stats = running || this.busy ? 'Starting…' : 'Waiting';
@@ -365,7 +367,8 @@ export class TableEngine {
           const span = el('span', { class: 'line-move' }, (i === 0 || seat === 0) ? el('span', { class: 'num', text: seat === 1 ? `${num}…` : `${num}.` }) : null, R.turnText(s, { seat, moves: turn }, after, textOpts(s)));
           // Its long form as the tooltip (the standard lines' LAN).
           try { span.title = R.turnText(s, { seat, moves: turn }, after, { full: true, lone: false }); } catch { /* none */ }
-          span.addEventListener('pointerdown', (e) => { e.preventDefault(); this.playLine(line.pv, i + 1); });
+          // Played on a tap, by the analysis card's own handler (analysis.js bindUi: onTap), so a finger can scroll.
+          span.tap = () => this.playLine(line.pv, i + 1);
           moves.append(span);
           s = after;
         });

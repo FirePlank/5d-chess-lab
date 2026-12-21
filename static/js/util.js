@@ -51,6 +51,53 @@ export function scrollIntoBox(box, item) {
   }
 }
 
+/**
+ * Make `box`'s children match `fresh`'s (a fragment or element) by changing only what differs.
+ * Rebuilding a list under a finger ends the touch scroll (the touched node is gone), which kept
+ * the analysis move list from scrolling while the engine ran. Text changes in place; an element
+ * whose tag or attributes changed is replaced whole, so its listeners stay true to it.
+ */
+export function morph(box, fresh) {
+  const sameAttrs = (a, b) => a.attributes.length === b.attributes.length
+    && [...b.attributes].every((at) => a.getAttribute(at.name) === at.value);
+  const sync = (a, b) => {
+    const olds = [...a.childNodes], news = [...b.childNodes];
+    news.forEach((n, i) => {
+      const o = olds[i];
+      if (!o) a.append(n);
+      else if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) o.replaceWith(n);
+      else if (o.nodeType === Node.TEXT_NODE) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; }
+      else if (o.nodeType !== Node.ELEMENT_NODE || !sameAttrs(o, n)) o.replaceWith(n);
+      else sync(o, n);
+    });
+    for (let i = news.length; i < olds.length; i++) olds[i].remove();
+  };
+  sync(box, fresh);
+}
+
+/**
+ * Taps on `selector` items inside `box`, as every touch site works: on release, only when the
+ * finger did not move (a drag scrolls instead). The item touched calls `fn` even if a re-render
+ * replaced it meanwhile. With a mouse the press keeps the focus where it was (arrow keys).
+ */
+export function onTap(box, selector, fn) {
+  let down = null;
+  box.addEventListener('pointerdown', (e) => {
+    const item = e.button === 0 && e.target.closest(selector);
+    down = item && box.contains(item) ? { item, x: e.clientX, y: e.clientY, id: e.pointerId } : null;
+    if (down && e.pointerType === 'mouse') e.preventDefault();
+  });
+  box.addEventListener('pointermove', (e) => {
+    if (down && e.pointerId === down.id && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) down = null;
+  });
+  box.addEventListener('pointercancel', () => { down = null; });
+  box.addEventListener('pointerup', (e) => {
+    const d = down;
+    down = null;
+    if (d && e.pointerId === d.id) fn(d.item, e);
+  });
+}
+
 export function el(tag, attrs = {}, ...children) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {

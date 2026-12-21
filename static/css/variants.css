@@ -111,7 +111,11 @@
   .vr-hero-stats > div { flex: 1; min-width: 0; padding: 6px var(--s2); }
   .vr-toolbar { flex-direction: column-reverse; align-items: stretch; }
   .vr-search { width: 100%; }
-  .vr-chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+  /* One row swiped sideways, as in phone apps: capped at the toolbar's width (it grew to all the
+     chips and scrolled the whole page) and no scrollbar shown. */
+  .vr-chips { flex: none; flex-wrap: nowrap; width: 100%; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 2px; scrollbar-width: none; }
+  .vr-chips::-webkit-scrollbar { display: none; }
+  .vr-chip { flex: none; }
   .vr-spot { grid-template-columns: 1fr; }
   .vr-spot-pic { border-right: 0; border-bottom: 1px solid var(--border); min-height: 0; padding: var(--s4); }
   .vr-spot-pic .vp { height: 200px; }
@@ -456,12 +460,15 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
 .vr-host-side > * { flex: none; }
 .vr-host-side > .moves-panel { flex: 1 1 0; }
 #workspace.ruled .vr-host-area { display: block; position: absolute; inset: 0; z-index: 1; }
-#workspace.ruled .vr-host-area > .vr-area { position: absolute; inset: 0; }
+/* All of the analysis board's area (the phone rule for the variants page's games sets 52%). */
+#workspace.ruled .vr-host-area > .vr-area { position: absolute; inset: 0; height: auto; min-height: 0; }
 #workspace.ruled #board-area > :not(.vr-host-area),
 #workspace.ruled #side-analysis > .game-info,
 #workspace.ruled #side-analysis > #engine-card,
 #workspace.ruled #side-analysis > .moves-panel,
 #workspace.ruled #side-analysis > .review-card { display: none !important; }
+/* A variant Kairos does not play: no engine card (kairos-play.js buildAnalysis). */
+#workspace.ruled.ruled-no-engine #engine-card { display: none !important; }
 /* The engine card on a rule variant's board: no casting of its analysis to the stream overlay. */
 #workspace.ruled #engine-cast { display: none !important; }
 
