@@ -759,8 +759,8 @@ table.games { width: 100%; border-collapse: collapse; font-size: 13px; }
   .moves { max-height: none; }
   #side-analysis .moves { min-height: 0; contain: none; }
   /* Analysis in lichess's phone order: the engine and the move list right under the board, then
-     the game card, the review, the rules and position pickers and the links. The list scrolls
-     inside itself, so a long game leaves the cards under it in reach. */
+     the game card, the review, the rules and position pickers and the links. The list has no
+     scroll box of its own: a drag on it scrolls the panel, as everywhere else on the page. */
   /* A rule variant's panels (in .vr-host-side, display: contents) take the same places. */
   #side-analysis > #engine-card, #side-analysis > .vr-host-side > #engine-card { order: 1; }
   #side-analysis > .moves-panel, #side-analysis > .vr-host-side > .moves-panel { order: 2; }
@@ -768,7 +768,6 @@ table.games { width: 100%; border-collapse: collapse; font-size: 13px; }
   #side-analysis > .review-card, #side-analysis > .vr-host-side > .review-card { order: 4; }
   #side-analysis > .variant-setup { order: 5; }
   #side-analysis > .side-links { order: 6; }
-  #side-analysis .moves { max-height: max(150px, 30dvh); overflow-y: auto; overscroll-behavior: contain; }
   /* (A variant's move panel otherwise shares out the column's height: none in a scrolling column.) */
   #side-analysis > .vr-host-side > .moves-panel { flex: none; }
   .play-moves { max-height: none; min-height: 0; }

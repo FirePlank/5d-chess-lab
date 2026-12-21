@@ -733,11 +733,19 @@ export class Analysis {
     if (this.scrolledTo === this.cur && this.scrolledTree === this.tree) return;
     this.scrolledTo = this.cur;
     this.scrolledTree = this.tree;
+    // The list's own box where it scrolls; on phones it grows and the side panel scrolls instead
+    // (with the arrows fixed at the bottom edge, which the panel's bottom padding leaves free).
+    const sc = box.scrollHeight > box.clientHeight + 1 ? box : box.closest('.side');
     const cur = box.querySelector('.cur');
+    if (!sc) return;
     if (cur) {
-      const r = cur.getBoundingClientRect(), b = box.getBoundingClientRect();
-      if (r.top < b.top + 8 || r.bottom > b.bottom - 8) box.scrollTop += r.top - b.top - b.height / 2 + r.height / 2;
-    } else if (this.cur === 0) box.scrollTop = 0;
+      const r = cur.getBoundingClientRect(), b = sc.getBoundingClientRect();
+      const bottom = sc === box ? b.bottom : Math.min(b.bottom, (document.querySelector('#side-analysis .controls') || sc).getBoundingClientRect().top);
+      if (sc === box) { if (r.top < b.top + 8 || r.bottom > b.bottom - 8) box.scrollTop += r.top - b.top - b.height / 2 + r.height / 2; }
+      // The panel: only as far as brings the action into view, so it does not jump.
+      else if (r.top < b.top + 8) sc.scrollTop += r.top - b.top - 8;
+      else if (r.bottom > bottom - 8) sc.scrollTop += r.bottom - bottom + 8;
+    } else if (this.cur === 0 && sc === box) box.scrollTop = 0;
   }
 
   variationEl(start) {
