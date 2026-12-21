@@ -83,10 +83,11 @@ export function sb() {
 }
 
 export class ServerError extends Error {
-  constructor(message, { user = false, network = false } = {}) {
+  constructor(message, { user = false, network = false, timeout = false } = {}) {
     super(message);
     this.user = user; // the server refused it, with a reason for the player
     this.network = network; // it never reached the server
+    this.timeout = timeout; // no answer in time: it may or may not have reached the server
   }
 }
 
@@ -182,17 +183,25 @@ async function call(fn, args, withToken = true) {
 }
 
 /** Call the `game` edge function (moves, new seeks and games). Throws ServerError. */
-export async function edge(action, body = {}) {
+export async function edge(action, body = {}, { timeoutMs = 0 } = {}) {
   let r;
+  // `timeoutMs`: give up on a request that hangs (a phone that froze the page while it was on its
+  // way: neither an answer nor an error ever comes, and the page waited until reloaded).
+  const abort = timeoutMs ? new AbortController() : null;
+  const timer = abort ? setTimeout(() => abort.abort(), timeoutMs) : null;
   try {
     r = await fetch(`${SUPABASE_URL}/functions/v1/game`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
       body: JSON.stringify({ action, token, tab, ...body }),
+      signal: abort ? abort.signal : undefined,
     });
   } catch (e) {
+    if (abort && abort.signal.aborted) throw new ServerError('The server did not answer in time.', { timeout: true });
     setOnline(false);
     throw new ServerError('You are disconnected.', { network: true });
+  } finally {
+    clearTimeout(timer);
   }
   setOnline(true);
   let j = null;

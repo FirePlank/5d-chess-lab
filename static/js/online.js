@@ -33,6 +33,10 @@ const ENGINE_TRIES = 3;
 const OVER = new Set(['checkmate', 'stalemate', 'exiled-white', 'exiled-black', 'repetition']);
 /** A Kairos turn in a position that is over reads the game again this often (ms), this many times, until the end shows. */
 const OVER_POLL_MS = 1500;
+/** A move request with no answer this long (ms) is sent again (online.js send). */
+const MOVE_TIMEOUT_MS = 10000;
+/** An opponent's action shown from its broadcast and not in the database this long (ms) is taken back (its page gives up on it after three tries of MOVE_TIMEOUT_MS). */
+const AHEAD_WAIT_MS = 35000;
 const OVER_POLLS = 10;
 
 /** Notices no longer shown in the chat. */
@@ -746,7 +750,11 @@ export class OnlineGame {
     // turn delay for the timelines active after the action; the database's update corrects both.
     const view = this.rules.call({ cmd: 'view', node: p.node, draft: [] }).view;
     const active = view.active[1] - view.active[0] + 1;
-    this.ahead = { ply: m.ply, lan, at: serverNow(), starts: view.status === 'playing' || view.status === 'unknown', delay: this.turnDelay(3 - r.to_move, active) };
+    const ahead = this.ahead = { ply: m.ply, lan, at: serverNow(), starts: view.status === 'playing' || view.status === 'unknown', delay: this.turnDelay(3 - r.to_move, active) };
+    // Shown from the opponent's page, but its request may never reach the server (a phone that
+    // froze the page on the way): not confirmed in AHEAD_WAIT_MS, the game is read again, which
+    // takes it back (and a reply of ours queued behind it) if the database still doesn't have it.
+    setTimeout(() => this.aheadOverdue(ahead), AHEAD_WAIT_MS);
     if (this.role === 3 - r.to_move) this.turnSeen = { ply: m.ply + 1, at: performance.now() };
     this.fairplayTrack();
     if (atEnd) {
@@ -759,14 +767,32 @@ export class OnlineGame {
     this.liveTick = false;
   }
 
-  /** Send an action (ours, with its turn's fair-play `signals` and think time, or Kairos's). */
-  async send(ply, lan, signals = undefined, think = null) {
+  /** The opponent's broadcast action `ahead` is still not in the database: read the game. */
+  async aheadOverdue(ahead) {
+    if (this.ahead !== ahead || !this.live()) return;
+    const queued = !!this.queued;
+    await this.refetch();
+    if (this.ahead === null && queued && !this.queued && this.role) {
+      toast('Your opponent’s action did not reach the server: your reply was taken back. It is their turn again.', { error: true });
+    }
+  }
+
+  /**
+   * Send an action (ours, with its turn's fair-play `signals` and think time, or Kairos's). A
+   * request with no answer in MOVE_TIMEOUT_MS is sent again (twice at most): one that did land
+   * comes back 'resync' (its ply is taken), and the page reads the game.
+   */
+  async send(ply, lan, signals = undefined, think = null, tries = 0) {
     const id = this.id;
     let res;
     try {
-      res = await edge('move', { id: this.id, ply, lan, signals, ...(think != null ? { think_ms: Math.round(think) } : {}) });
+      res = await edge('move', { id: this.id, ply, lan, signals, ...(think != null ? { think_ms: Math.round(think) } : {}) }, { timeoutMs: MOVE_TIMEOUT_MS });
     } catch (e) {
+      if (e.timeout && tries < 2 && this.id === id && this.live() && this.pending && this.pending.ply === ply) {
+        return this.send(ply, lan, signals, think, tries + 1);
+      }
       report(e);
+      if (e.timeout) { this.refetch(); return; }
       // Sent again once the connection returns (if the game still waits for it).
       if (e.network) this.retryMove = { ply, lan, signals };
       else this.refetch();
