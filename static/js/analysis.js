@@ -64,7 +64,7 @@ export class Analysis {
     this.engineOn = !!store('engine');
     // Analysis searches each position to a fixed depth (engine settings), and the current
     // position deeper on request ("+").
-    this.depth = Math.max(1, Math.min(MAX_DEPTH, +(store('engineSettings') || {}).depth || 15));
+    this.depth = Math.max(1, Math.min(MAX_DEPTH, +(store('engineSettings') || {}).depth || 20));
     // MultiPV: how many engine lines to show (the engine searches that many best actions).
     this.lines = Math.max(1, Math.min(MAX_LINES, +(store('engineSettings') || {}).lines || 1));
     // Engine lines (by position in the list) shown whole; the others on one clipped row, as on

@@ -104,11 +104,11 @@ export const MAX_HASH_MB = (() => {
 /**
  * Default engine settings: all logical cores but one, at most 8 threads (past about that many,
  * most CPUs' extra threads share a core and slow the search down), 64 MB of hash (less where
- * MAX_HASH_MB is), depth 15.
+ * MAX_HASH_MB is), depth 20.
  */
 export function defaultEngineSettings() {
   const cores = navigator.hardwareConcurrency || 2;
-  return { threads: threadsSupported ? Math.max(1, Math.min(8, cores - 1)) : 1, hashMb: Math.min(64, MAX_HASH_MB), depth: 15, lines: 1 };
+  return { threads: threadsSupported ? Math.max(1, Math.min(8, cores - 1)) : 1, hashMb: Math.min(64, MAX_HASH_MB), depth: 20, lines: 1 };
 }
 
 /** How long a search thread worker may take to load before the engine gives up on the helpers. */

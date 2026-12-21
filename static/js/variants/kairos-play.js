@@ -182,7 +182,7 @@ export class TableEngine {
   /** The depth and lines of the engine settings (the standard board's, store 'engineSettings'). */
   readSettings() {
     const s = store('engineSettings') || {};
-    this.depth = Math.max(1, Math.min(MAX_DEPTH, +s.depth || 15));
+    this.depth = Math.max(1, Math.min(MAX_DEPTH, +s.depth || 20));
     this.lines = Math.max(1, Math.min(MAX_LINES, +s.lines || 1));
   }
 
