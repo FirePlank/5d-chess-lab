@@ -741,7 +741,26 @@ table.games { width: 100%; border-collapse: collapse; font-size: 13px; }
   .moves-panel, .play-live, #side-analysis.reviewed .moves-panel { flex: none; min-height: 0; }
   .moves { max-height: none; }
   #side-analysis .moves { min-height: 0; contain: none; }
+  /* Analysis in lichess's phone order: the engine and the move list right under the board, then
+     the game card, the review, the rules and position pickers and the links. The list scrolls
+     inside itself, so a long game leaves the cards under it in reach. */
+  #workspace:not(.ruled) #side-analysis > #engine-card { order: 1; }
+  #workspace:not(.ruled) #side-analysis > .moves-panel { order: 2; }
+  #workspace:not(.ruled) #side-analysis > .game-info { order: 3; }
+  #workspace:not(.ruled) #side-analysis > .review-card { order: 4; }
+  #workspace:not(.ruled) #side-analysis > .variant-setup { order: 5; }
+  #workspace:not(.ruled) #side-analysis > .side-links { order: 6; }
+  #workspace:not(.ruled) #side-analysis .moves { max-height: max(150px, 30dvh); overflow-y: auto; overscroll-behavior: contain; }
   .play-moves { max-height: none; min-height: 0; }
+  /* Games, practice and play against Kairos: the actions as one sideways strip, as lichess
+     shows them on phones. The list never grows, so the arrows under it never move. */
+  .play-moves { flex: none; display: flex; align-items: stretch; height: 44px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; background: var(--inset); box-shadow: inset 0 3px 10px rgba(0, 0, 0, .3); }
+  .play-moves::-webkit-scrollbar { display: none; }
+  .play-moves .mv-row { display: contents; }
+  .play-moves .mv-num { flex: none; align-items: center; padding: 0 1px 0 10px; background: none; border: 0; }
+  .play-moves .mv { flex: none; align-items: center; min-height: 0; padding: 0 8px; white-space: nowrap; word-break: normal; border-radius: 3px; }
+  .play-moves .mv.empty { padding: 0 4px; }
+  .play-moves .moves-empty { display: flex; align-items: center; padding: 0 var(--s3); white-space: nowrap; }
   #side-analysis .controls { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--panel); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 -2px 8px rgba(0, 0, 0, .25); }
   .ctrl { height: 46px; }
   .ctrl svg { width: 22px; height: 22px; }
@@ -753,6 +772,10 @@ table.games { width: 100%; border-collapse: collapse; font-size: 13px; }
   .side-links { justify-content: center; }
   .btn { min-height: 38px; }
   .seg button { min-height: 40px; }
+  /* The five puzzle difficulties in one row at the card's width (Hardest used to wrap alone). */
+  .seg.pzh-seg { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; align-self: stretch; }
+  .seg.pzh-seg button { padding: var(--s1) 2px; font-size: 12.5px; }
+  .seg.pzh-seg button:nth-child(5n + 1) { border-left: 0; }
 
   /* The variant picker as one compact row. */
   .variant-setup { flex-direction: row; align-items: center; gap: var(--s2); padding: 6px var(--s2); }
@@ -804,6 +827,11 @@ table.games { width: 100%; border-collapse: collapse; font-size: 13px; }
   .modal-actions .btn { flex: 1; }
   .load-row { flex-wrap: wrap; }
   .load-row > * { flex: 1 1 100%; }
+}
+
+/* Touch phones zoom with two fingers: the zoom buttons go, so the tool bar covers less board. */
+@media (max-width: 800px) and (orientation: portrait) and (pointer: coarse), (max-width: 560px) and (pointer: coarse) {
+  #tool-zoom-in, #tool-zoom-out { display: none; }
 }
 
 /* Very small phones (320-360 px): a tighter header. */

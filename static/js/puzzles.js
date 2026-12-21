@@ -17,7 +17,7 @@ import { sounds } from './sound.js';
 import { moveText } from './notation.js';
 import { lanText } from './input.js';
 import { rpc, sb } from './net.js';
-import { $, el, toast, store, parseLan, onWindow } from './util.js';
+import { $, el, toast, store, parseLan, onWindow, scrollIntoBox } from './util.js';
 import { showStatus } from './game-status.js';
 
 /** The themes (puzzlegen's tags): name, description, group. */
@@ -805,7 +805,7 @@ export class Puzzles {
     });
     box.replaceChildren(...rows);
     const cur = box.querySelector('.cur');
-    if (cur) cur.scrollIntoView({ block: 'nearest' });
+    scrollIntoBox(box, cur);
   }
 }
 

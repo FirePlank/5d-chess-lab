@@ -7,7 +7,7 @@
 import { Rules } from './kairos.js';
 import { sounds } from './sound.js';
 import { moveText } from './notation.js';
-import { $, el, toast, onWindow } from './util.js';
+import { $, el, toast, onWindow, scrollIntoBox } from './util.js';
 import { showStatus } from './game-status.js';
 
 /** The practice positions, in the 5D game's order: id, its variant, and the pieces shown. */
@@ -428,7 +428,7 @@ export class Practice {
     }
     box.replaceChildren(...rows);
     const cur = box.querySelector('.cur');
-    if (cur) cur.scrollIntoView({ block: 'nearest' });
+    scrollIntoBox(box, cur);
   }
 
   key(e) {

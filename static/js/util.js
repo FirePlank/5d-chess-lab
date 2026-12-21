@@ -33,6 +33,24 @@ export function bindDialogDismiss() {
   }, true);
 }
 
+/** Bring `item` into view inside the scrolling list `box`, and scroll nothing else: scrollIntoView
+ *  also scrolls the page's panels, which on phones moved the move arrows out from under the finger.
+ *  Works for a vertical list and for the phones' one-row move strip. */
+export function scrollIntoBox(box, item) {
+  if (!box || !item) return;
+  const b = box.getBoundingClientRect(), r = item.getBoundingClientRect();
+  if (box.scrollHeight > box.clientHeight + 1) {
+    if (r.top < b.top) box.scrollTop += r.top - b.top;
+    else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom;
+  }
+  if (box.scrollWidth > box.clientWidth + 1) {
+    // The strip keeps the current action a little in from the edge, so the next one shows too.
+    const pad = Math.min(48, b.width / 4);
+    if (r.left < b.left + pad) box.scrollLeft += r.left - b.left - pad;
+    else if (r.right > b.right - pad) box.scrollLeft += r.right - b.right + pad;
+  }
+}
+
 export function el(tag, attrs = {}, ...children) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {

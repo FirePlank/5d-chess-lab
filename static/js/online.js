@@ -18,7 +18,7 @@ import { refreshChallenges } from './header.js';
 import * as fairplay from './fairplay.js';
 import { reportCrash } from './crash.js';
 import * as movesign from './movesign.js';
-import { $, el, toast, onWindow, store, confirmDialog } from './util.js';
+import { $, el, toast, onWindow, store, confirmDialog, scrollIntoBox } from './util.js';
 import { showStatus } from './game-status.js';
 
 /** An action block that appears ignores clicks this long (one meant for the block it replaced). */
@@ -1539,7 +1539,7 @@ export class OnlineGame {
     }
     box.replaceChildren(...rows);
     const cur = box.querySelector('.cur');
-    if (cur) cur.scrollIntoView({ block: 'nearest' });
+    scrollIntoBox(box, cur);
   }
 
   goto(id) {

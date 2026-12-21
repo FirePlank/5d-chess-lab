@@ -502,7 +502,10 @@ export class MultiverseView {
     const v = this.presentV();
     const [a0, a1] = this.view.active;
     const ys = [this.boardY(a0), this.boardY(a1)];
-    const x0 = this.boardX(Math.max(0, v - 3)), x1 = this.boardX(v) + this.bw;
+    // Two turns back on a wide board; on a phone the present and the board before it, so the
+    // squares stay big enough to tap (four boards across 375 px left them about 8 px each).
+    const back = this.w < 560 ? 1 : 3;
+    const x0 = this.boardX(Math.max(0, v - back)), x1 = this.boardX(v) + this.bw;
     let [y0, y1] = [Math.min(...ys) - 1.5, Math.max(...ys) + this.bh + 0.5];
     // Many timelines: keep squares readable, centred on the main line.
     const maxRows = Math.max(1, Math.floor((this.h - 112) / 14 / this.py));

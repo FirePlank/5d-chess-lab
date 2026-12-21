@@ -11,7 +11,7 @@ import { bookVariants } from './opening-tree.js';
 import { LocalPlay } from './local-play.js';
 import { saveGame } from './history.js';
 import { lanText } from './input.js';
-import { $, $$, el, toast, fmtClock, store, confirmDialog, onWindow } from './util.js';
+import { $, $$, el, toast, fmtClock, store, confirmDialog, onWindow, scrollIntoBox } from './util.js';
 import { showStatus, isOver } from './game-status.js';
 
 /**
@@ -585,7 +585,7 @@ export class Play {
     }
     box.replaceChildren(...rows);
     const cur = box.querySelector('.cur');
-    if (cur) cur.scrollIntoView({ block: 'nearest' });
+    scrollIntoBox(box, cur);
   }
 
   /** The opening book's entry for node `id`'s action in its parent position, or null. */

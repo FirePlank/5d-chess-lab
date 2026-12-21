@@ -986,7 +986,8 @@ export class Analysis {
     let stats;
     if (this.engineOn && this.suppressed) stats = 'Paused while your game against Kairos runs (E to start)';
     else if (this.engineOn && this.reviewRunning()) stats = 'Paused during the game review';
-    else if (!this.engineOn) stats = score && !info ? 'Recorded eval · analysis off (E)' : 'Off · press E';
+    // Touch screens have no E key: the switch beside this says how.
+    else if (!this.engineOn) stats = matchMedia('(hover: none)').matches ? (score && !info ? 'Recorded eval · analysis off' : 'Off') : score && !info ? 'Recorded eval · analysis off (E)' : 'Off · press E';
     else if (this.view && isOver(this.view)) stats = 'Game over';
     else if (ext && !ext.online) stats = 'Waiting for the desktop app';
     else if (!info) stats = running ? 'Starting…' : 'Waiting';
