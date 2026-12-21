@@ -733,7 +733,19 @@ table.games { width: 100%; border-collapse: collapse; font-size: 13px; }
   .site-actions .icon-btn { width: 34px; height: 36px; }
 
   .workspace { flex-direction: column; height: 100%; }
-  .board-area { flex: none; height: 50%; min-height: 220px; }
+  /* The board's height. lichess gives its one board a square as wide as the phone (about half
+     the screen) with the essentials right under it. Our board area holds many boards, so it gets
+     more: never less than half, and on each page everything except what the panel must show
+     without scrolling (the rest of the panel scrolls). */
+  .board-area { flex: none; height: max(50%, 100% - 320px); min-height: 220px; }
+  /* A game: both players, the status (or the result), the move strip, the arrows and the game buttons. */
+  #workspace:has(#side-game:not(.hidden), #side-practice:not(.hidden), #side-play:not(.hidden)) .board-area { height: max(50%, 100% - 340px); }
+  /* A puzzle: the "Your turn" card and its hint buttons. */
+  #workspace:has(#side-puzzle:not(.hidden)) .board-area { height: max(50%, 100% - 200px); }
+  /* A lesson: its card with the instruction. */
+  #workspace:has(#side-tutorial:not(.hidden)) .board-area { height: max(50%, 100% - 280px); }
+  /* The editor's palette and tools need the room. */
+  #workspace:has(#side-editor:not(.hidden)) .board-area { height: 50%; }
   .eval-gauge { display: none !important; }
   .side { width: 100%; flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--s2) var(--s2) calc(var(--s2) + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
   #side-analysis { padding-bottom: 50px; }
