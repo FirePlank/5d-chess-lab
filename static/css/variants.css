@@ -365,7 +365,9 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
 
   /* Hot-seat curtains and the draft bar fit the narrow board. */
   .vr-curtain-card { padding: var(--s4); text-align: center; }
-  .vr-draft { left: var(--s2); right: var(--s2); }
+  /* At the top as the standard board's bar (app.css). Its own bottom stays unset: with the phones'
+     top it stretched the bar over the whole board. */
+  .vr-draft { top: 26px; bottom: auto; left: var(--s2); right: var(--s2); }
 
   /* Rooms: seat rows wrap their buttons under the name, big enough for a thumb. */
   .vr-room-seat { grid-template-columns: 14px 80px minmax(0, 1fr); row-gap: 6px; }
