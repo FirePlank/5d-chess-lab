@@ -507,16 +507,17 @@ export class MultiverseView {
     const pv = this.presentV(), n = this.n;
     return [Math.floor(pv / n), ((pv % n) + n) % n];
   }
-  /** Show the boards on the present, as large as they fit. */
-  goPresent(animate = true) {
+  /** Show the boards on the present, as large as they fit; with `also` ([{l, v}]), those boards too. */
+  goPresent(animate = true, also = []) {
     if (!this.view) return;
     const v = this.presentV();
     const [a0, a1] = this.view.active;
-    const ys = [this.boardY(a0), this.boardY(a1)];
+    const ys = [this.boardY(a0), this.boardY(a1), ...also.map((b) => this.boardY(b.l))];
     // Two turns back on a wide board; on a phone the present and the board before it, so the
     // squares stay big enough to tap (four boards across 375 px left them about 8 px each).
     const back = this.w < 560 ? 1 : 3;
-    const x0 = this.boardX(Math.max(0, v - back)), x1 = this.boardX(v) + this.bw;
+    const x0 = this.boardX(Math.min(Math.max(0, v - back), ...also.map((b) => b.v)));
+    const x1 = this.boardX(Math.max(v, ...also.map((b) => b.v))) + this.bw;
     let [y0, y1] = [Math.min(...ys) - 1.5, Math.max(...ys) + this.bh + 0.5];
     // Many timelines: keep squares readable, centred on the main line.
     const maxRows = Math.max(1, Math.floor((this.h - 112) / 14 / this.py));

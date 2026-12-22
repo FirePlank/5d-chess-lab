@@ -340,13 +340,31 @@ export class Tutorial {
   }
 
   /**
-   * The whole multiverse in view; but on a phone a long game's boards would be too small to read
-   * or tap, so there the board the step is about (what it points at when it asks a question, else
+   * The present in view, as in a game, with the boards the step needs: what it points at and where
+   * its move goes. The first lessons, which teach the multiverse itself, and steps that ask for a
+   * click on any board show all of it. On a phone a long game's boards would be too small to read
+   * or tap that way, so there the board the step is about (what it points at when it asks a question, else
    * the present) comes in at a size to tap, and the learner swipes to the others.
    */
   frameStep(v, marks) {
     const board = this.board;
-    if (board.w >= 560 || board.wholeScale() >= 4.5) { board.fit(true); return; }
+    const phone = board.w < 560;
+    if (phone ? board.wholeScale() >= 4.5 : !this.cur.category || this.st.type === 'click') { board.fit(true); return; }
+    if (!phone) {
+      const need = [];
+      if (marks) {
+        need.push(...marks.boards, ...marks.squares, ...marks.voids);
+        for (const a of [...marks.arrows, ...marks.threats]) for (const p of [a.from, a.to]) need.push({ l: p[0], t: p[1], c: a.c });
+      }
+      // Once the move is made its result is on the present: nothing else is needed.
+      const doing = this.phase === 'doing' && !this.wrong;
+      if (doing && this.st.type === 'play' && this.st.solution) {
+        for (const m of parseMoves(this.solutionNow())) for (const p of [m.from, m.to]) need.push({ l: p[0], t: p[1], c: v.player });
+      }
+      const played = this.st.type === 'play' && !doing;
+      board.goPresent(true, played ? [] : need.map((b) => ({ l: b.l, v: 2 * b.t + b.c })));
+      return;
+    }
     const asked = this.st.type !== 'play' && this.phase !== 'complete' && marks && (marks.squares[0] || marks.boards[0]);
     const due = v.timelines.find((tl) => tl.status === 'mandatory') || v.timelines[0];
     const at = asked || { l: due.l, t: v.present, c: v.player };
