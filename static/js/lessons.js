@@ -144,6 +144,20 @@ const MULTI_QUADRAGONAL = sized('6x6 odd', '4k*1/p*p*1p*p*1/2p3/2P3/3P*2/3K*2:0:
   '4k*1/3p*p*1/2p3/p1P3/2KP*2/6:1:2:w', '4k*1/3p*p*1/2p3/p1P3/3P*2/3K*2:1:2:b', '4k*1/3p*p*1/2p3/2P3/p2P*2/3K*2:1:3:w',
   '4k*1/p*2p*p*1/2p3/2P3/2P*P*P*q/2QK*2:2:1:w');
 
+// The Jurassic rook: positions by Los Bro SPQR, their waiting moves cut to at most 14 boards so
+// they can be read. Kairos checked the short versions. FIRST: only turn 1 wins. SAFE: every other
+// travel or rook move is checkmate in one, turn 0 checkmates. DUEL: Rxe6+, Re5+ and the travel
+// win; Re5 at once loses to Rc4+. LATE: anything but a travel is checkmate in 4, landing on
+// turns 1-2 is about even, later turns lose.
+const JURASSIC_FIRST = small('4k*/3r1/5/1R3/K*4:0:1:w');
+const JURASSIC_FIRST_LINE = line('(0T1)b2a2', '(0T1)d4e4', '(0T2)a2b2', '(0T2)e4d4', '(0T3)b2a2', '(0T3)d4e4', '(0T4)a2b2', '(0T4)e4d4', '(0T5)b2e2', '(0T5)e5d5');
+const JURASSIC_SAFE = sized('6x6', '6/2Q3/4k1/6/6/K*5:0:0:w', '3r*k*1/1n2b1/3b2/6/DD2n1/K*D3R*:0:0:b', '3r*k*1/1n2b1/3b2/6/DD2n1/K*D3R*:0:1:w');
+const JURASSIC_SAFE_LINE = line('(0T1)f1f2', '(0T1)d6c6', '(0T2)f2f1', '(0T2)c6d6', '(0T3)f1e1', '(0T3)d6c6');
+const JURASSIC_DUEL = sized('6x6', '1k*2p1/4rp*/6/6/R5/PPK*3:0:1:w');
+const JURASSIC_DUEL_LINE = line('(0T1)a2a3', '(0T1)e5b5', '(0T2)a3e3', '(0T2)b5a5', '(0T3)e3e1', '(0T3)a5a4', '(0T4)e1e2', '(0T4)a4a5', '(0T5)e2e1', '(0T5)a5a4');
+const JURASSIC_LATE = sized('6x6', 'p3r1/k1p*3/1pPp2/3Pp1/P*P*2P*1/2K*2R:0:1:w', '6/6/6/6/pP*4/1bK*3:-1:8:b');
+const JURASSIC_LATE_LINE = line('(0T1)b2b3', '(0T1)a5b6', '(0T2)f1f3', '(0T2)a6a5', '(0T3)f3f1', '(0T3)a5a4', '(0T4)f1f3', '(0T4)a4a3', '(0T5)f3f1', '(0T5)b6a5', '(0T6)f1f5', '(0T6)e6c6');
+
 /** Goals: each judges a submitted action ({moves, before, after}): true, or why not. */
 export const goals = {
   /** Any complete action. */
@@ -159,14 +173,24 @@ export const goals = {
   { mate: true }),
 };
 
-/** The sections of the lesson list (after lichess.org/learn's), in order. */
+/**
+ * The levels of the lesson list: the basics are all a new player needs, and the list says so, so
+ * that nobody feels they must finish the tactics before a first game (Los Bro SPQR's suggestion).
+ */
+export const LEVELS = [
+  { key: 'basics', name: 'Basics', blurb: 'All the rules you need to play your first game.' },
+  { key: 'intermediate', name: 'Intermediate', blurb: 'Tactics to raise your level once you know the rules. No hurry: play some games first.' },
+  { key: 'extra', name: 'Extra', blurb: 'Pieces that only some variants use.' },
+];
+
+/** The sections of each level (after lichess.org/learn's), in order; LESSONS keeps the same order. */
 export const CATEGORIES = [
-  { key: 'multiverse', name: 'The multiverse', blurb: 'How boards, time and timelines work: the rules of the board itself.' },
-  { key: 'pieces', name: 'The pieces', blurb: 'How each piece moves through the four dimensions.' },
-  { key: 'fundamentals', name: 'Fundamentals', blurb: 'Check, checkmate and stalemate across time.' },
-  { key: 'advanced', name: 'Fairy pieces', blurb: 'The fairy pieces of the 5D game’s variants.' },
-  { key: 'tactics', name: 'Tactics', blurb: 'The 5D tactics the community has named: Tchaikovskys, closing the door, phasing and more.' },
-  { key: 'f7', name: 'The f7 sac', blurb: 'A common tactic threat in the opening: how it wins, and the three ways to stop it.' },
+  { key: 'multiverse', level: 'basics', name: 'The multiverse', blurb: 'How boards, time and timelines work: the rules of the board itself.' },
+  { key: 'pieces', level: 'basics', name: 'The pieces', blurb: 'How each piece moves through the four dimensions.' },
+  { key: 'fundamentals', level: 'basics', name: 'Fundamentals', blurb: 'Check, checkmate and stalemate across time.' },
+  { key: 'tactics', level: 'intermediate', name: 'Tactics', blurb: 'The 5D tactics the community has named: Tchaikovskys, closing the door, phasing, Jurassics and more.' },
+  { key: 'f7', level: 'intermediate', name: 'The f7 sac', blurb: 'A common tactic threat in the opening: how it wins, and the three ways to stop it.' },
+  { key: 'advanced', level: 'extra', name: 'Fairy pieces', blurb: 'The fairy pieces of the 5D game’s variants.' },
 ];
 
 export const LESSONS = [
@@ -787,80 +811,6 @@ export const LESSONS = [
     ],
   },
 
-  // ------------------------------------------------------------------ fairy pieces
-  {
-    id: 'fairy', title: 'Fairy pieces', blurb: 'Princess, unicorn, dragon and brawn.', piece: 'unicorn', category: 'advanced',
-    recap: [
-      'Princess: a queen that can’t move along three or four dimensions at once: only rook and bishop moves.',
-      'Unicorn: exactly three dimensions at once, the same distance in each.',
-      'Dragon: exactly four dimensions at once. Neither can move on a single board.',
-      'Brawn: a pawn that also captures one step along any two dimensions, as long as its steps in rank and timeline are forward (at least one of them).',
-    ],
-    steps: [
-      {
-        type: 'play', at: [FAIRY_PRINCESS],
-        say: 'Some variants add fairy pieces. A **princess** is a queen that can’t move along three or four dimensions at once. Capture the knight: one turn back, one file right.',
-        solution: '(0T3)c3(0T2)d3',
-        wrong: 'One turn back, one file right: a bishop-like move.',
-        ok: 'A queen could also go along three or four dimensions at once; a princess never can.',
-      },
-      {
-        type: 'play', at: [FAIRY_UNICORN],
-        say: 'A **unicorn** moves along exactly three dimensions. Capture: one turn back, one right, one up.',
-        solution: '(0T3)c2(0T2)d3',
-        wrong: 'One turn back, one file right, one rank up.',
-        ok: 'Three dimensions, never fewer.',
-      },
-      {
-        type: 'play', at: [FAIRY_DRAGON],
-        say: 'A **dragon** moves along all four dimensions at once. Capture the knight on L1.',
-        solution: '(0T3)c2(1T2)d3',
-        wrong: 'One turn back, one timeline down, one right, one up.',
-        ok: 'All four, every time.',
-      },
-      {
-        type: 'choose', at: [FAIRY_UNICORN], say: 'Can a unicorn or a dragon move on just its own board?',
-        options: ['Yes', 'No'], answer: 1,
-        ok: 'A move on one board changes only file and rank: two dimensions. Both need more.',
-      },
-      {
-        type: 'play', at: [FAIRY_BRAWN],
-        say: 'A **brawn** is a pawn that captures one step along any two dimensions, if its rank and timeline steps go forward. Capture: one timeline up, one file right.',
-        solution: '(0T1)c3(-1T1)d3',
-        wrong: 'One timeline up, one file right.',
-        ok: 'A pawn couldn’t: across timelines it captures only with a step forward and one sideways in time.',
-      },
-      {
-        type: 'play', at: [FAIRY_BRAWN_TIME],
-        say: 'Back in time is fine too, while the rank step goes forward. Capture the knight’s past self: one turn back and one rank forward.',
-        solution: '(0T2)c3(0T1)c4',
-        wrong: 'One turn back, one rank forward: the knight on c4 on turn 1.',
-        ok: 'Back in time, forward in rank: every timeline or rank step a brawn takes is forward.',
-      },
-    ],
-  },
-  {
-    id: 'fairy2', title: 'Royal pieces', blurb: 'Royal queen and common king.', piece: 'royalqueen', category: 'advanced',
-    recap: [
-      'Royal queen: moves like a queen, but is royal: it can be checked and checkmated like a king.',
-      'Common king: moves like a king, but is not royal: it can be captured like any piece.',
-    ],
-    steps: [
-      {
-        type: 'play', at: [FAIRY_ROYAL], check: true, goal: goals.any,
-        say: 'A **royal queen** moves like a queen but counts as a king. The rook attacks it: get it to safety.',
-        solution: '(0T1)c3d4',
-        ok: 'Royal pieces must never be left where they can be captured.',
-      },
-      {
-        type: 'choose', at: [FAIRY_COMMON],
-        say: 'A **common king** moves like a king but isn’t royal. The rook attacks it. Are you in check?',
-        options: ['Yes', 'No'], answer: 1,
-        ok: 'Not royal: losing it is like losing any other piece.',
-      },
-    ],
-  },
-
   // ------------------------------------------------------------------ tactics
   {
     id: 'selfcapture', title: 'Self recapture', blurb: 'A piece captured in the past can take back from the future.', category: 'tactics',
@@ -986,15 +936,16 @@ export const LESSONS = [
         ok: 'The path is clear. But f5 is four ranks up, so the bishop must go four turns back, from turn 5.',
       },
       {
-        type: 'play', say: 'It’s only turn 3. **Wait**: move your king anywhere on its board.',
-        goal: ({ moves }) => (moves.length === 1 && moves[0].from[2] === 2 && moves[0].to[0] === 0 && moves[0].to[1] === 3)
-          || 'Just a king step on this board: time has to pass, nothing else.',
-        solution: '(0T3)c2c3', reply: '(0T3)b6b5',
-        ok: 'One more turn.',
+        // Any move that stays on the board will do (Los Bro): a king step, or f5 with check.
+        type: 'play', say: 'It’s only turn 3. **Wait**: make any move on this board.',
+        goal: ({ moves: [m] }) => (m.to[0] === 0 && m.to[1] === 3)
+          || 'Don’t travel: stay on this board, so that the timeline gets one turn longer.',
+        solution: '(0T3)c2c3', reply: '(0T3)b6b5', also: { '(0T3)f4f5': '(0T3)e6e7' },
+        ok: 'One more turn. Which piece you moved doesn’t matter: you only needed another board.',
       },
       {
-        type: 'play', goal: goals.mate(), say: 'Turn 4: wait once more, on this board. Any move here checkmates. Can you see why?',
-        solution: '(0T4)c3c2',
+        type: 'play', goal: goals.mate(), say: 'Turn 4: wait once more. Any move on this board checkmates. Can you see why?',
+        solution: '(0T4)c3c2', alts: ['c2c3', 'd2c2', 'b2c2', 'd1c2', 'c1c2', 'b1c2'].map((m) => `(0T4)${m}`),
         ok: 'Checkmate: from turn 5 the bishop checks f5 of turn 1, through squares your pawn had already left. Phasing by waiting.',
       },
     ],
@@ -1164,6 +1115,122 @@ export const LESSONS = [
         solution: '(2T1)c1a3',
         wrong: 'Your queen on c1 of L2 goes to a3. From there b4 (L1, turn 3), c5 (L0, turn 4) and d6 (L−1, turn 5) lead to the king.',
         ok: 'A **quadragonal**: three turns, three timelines, three files and three ranks, through b4 on L1 and c5 on L0.',
+      },
+    ],
+  },
+  {
+    id: 'jurassic', title: 'The Jurassic rook', blurb: 'Send a rook as far into the past as it helps.', category: 'tactics',
+    recap: [
+      'A Jurassic is a rook or queen travelling far into the past, often to the first turns.',
+      'Attacking: check first, then travel, so your opponent can’t travel before you. Capturing on arrival is even better.',
+      'Defending: the farther you go, the more time you gain. But check the board you land on: it has to be good for you.',
+    ],
+    steps: [
+      {
+        type: 'choose', predict: true, at: [JURASSIC_FIRST, JURASSIC_FIRST_LINE],
+        say: 'Your rook on e2 can go back to e2 of any earlier turn. Which trip do you think is best?',
+        mark: { squares: ['(0T6w)e2'], boards: ['(0T5w)', '(0T1w)'] },
+        options: ['A short one: back to turn 5', 'A long one: back to turn 1'], answer: 1,
+        ok: 'You leave your king alone on L0. The farther back you land, the longer L0 has to wait.',
+      },
+      {
+        type: 'play', say: 'Travel to **turn 1** with your rook.',
+        solution: '(0T6)e2(0T1)e2',
+        why: Object.fromEntries([2, 3, 4, 5].map((t) => [`(0T6)e2(0T${t})e2`, 'Too near: the present is soon back on L0, where your king would be alone against a rook. Go farther.'])),
+        wrong: 'Your rook on e2 goes five turns back, to e2 of turn 1.',
+        ok: 'Check, and two rooks against one on L1, with five turns to use them. That’s a **Jurassic rook**.',
+      },
+      {
+        type: 'play', at: [JURASSIC_SAFE, JURASSIC_SAFE_LINE],
+        say: 'Look before you land. Black threatens checkmate, and your rook on e1 has only **one** good board to travel to. Find it.',
+        mark: { squares: ['(0T4w)e1'] },
+        solution: '(0T4)e1(0T0)e1', reply: '(1T0)e4f4',
+        why: Object.fromEntries([1, 2, 3].map((t) => [`(0T4)e1(0T${t})e1`, 'The black pieces are all there too: Black checkmates in one on that board. Which board has fewer?'])),
+        wrong: 'On which board is Black’s king alone?',
+        ok: 'On turn 0 Black’s king is alone against your queen and rook. It had to step out of check.',
+      },
+      {
+        type: 'play', goal: goals.mate(), say: 'Checkmate in one, on the timeline you made.',
+        solution: '(1T1)c5e5',
+        wrong: 'Bring your queen next to the king, where your rook protects it.',
+        ok: 'Checkmate. How far you travel matters, and so does the board you land on.',
+      },
+      {
+        type: 'choose', at: [JURASSIC_DUEL, JURASSIC_DUEL_LINE],
+        say: 'From e5, your rook could travel to turn 1 and take a rook. But Black’s rook on a4 can travel too. What first?',
+        mark: { squares: ['(0T6w)e5', '(0T1w)e5', '(0T6w)a4'] },
+        options: ['Rook to e5 at once', 'A check'], answer: 1,
+        ok: 'After Re5, Black would check you and travel first. When **you** check, Black has no time for that.',
+      },
+      {
+        type: 'play', say: 'Check the king by taking a pawn.',
+        solution: '(0T6)e1e6', reply: '(0T6)b6c5',
+        why: { '(0T6)e1e5': 'No check: Black plays Rc4+ and travels first.' },
+        wrong: 'Your rook on e1 goes up the e-file and takes on e6.',
+        ok: 'The king had to move.',
+      },
+      {
+        type: 'play', say: 'Now reach the square you want to travel from, with another check.',
+        solution: '(0T7)e6e5', reply: '(0T7)c5d4',
+        wrong: 'Your rook on e6 steps down to e5.',
+        ok: 'The king attacks your rook. But it’s your turn, and the way back in time is open.',
+      },
+      {
+        type: 'play', say: 'Travel, and take a rook in the past.',
+        solution: '(0T8)e5(0T1)e5',
+        why: { '(0T8)e5(0T2)e5': 'One turn further: on turn 1 a black rook still stood on e5.' },
+        wrong: 'Black’s rook stood on e5 on turn 1.',
+        ok: 'A rook won, and seven turns before L0 matters again. **Check first, then travel**: Kairos sees a forced checkmate from here.',
+      },
+      {
+        type: 'play', at: [JURASSIC_LATE, JURASSIC_LATE_LINE],
+        say: 'Now as a defence. Black will checkmate you in a few turns. Buy as much time as you can with your rook on f5.',
+        mark: { squares: ['(0T7w)f5'] },
+        goal: ({ moves: [m] }) => (m.from[2] === 5 && m.to[1] <= 2)
+          || (m.to[1] < m.from[1] ? 'That buys too little time: go farther back.' : 'Black still checkmates you in a few turns. Only a travel puts that off.'),
+        solution: '(0T7)f5(0T1)f5',
+        wrong: 'The farther back your rook lands, the longer the checkmate has to wait.',
+        ok: 'The checkmate on L0 has to wait, and you have two rooks on L1. You were lost; now the game is about even.',
+      },
+    ],
+  },
+  {
+    id: 'jurassic2', title: 'Stopping a Jurassic', blurb: 'Check first, or prepare a trip of your own.', category: 'tactics', flip: true,
+    recap: [
+      'A king in check can’t wait: check your opponent on the turn before they travel.',
+      'If the checking piece can travel too, you get the Jurassic instead.',
+      'No check? Prepare a counter-Jurassic: if they travel, you travel too. It doesn’t always save you.',
+    ],
+    steps: [
+      {
+        type: 'choose', at: [JURASSIC_DUEL, `${JURASSIC_DUEL_LINE} (0T6)e1e5 submit`],
+        say: 'You play Black. White’s rook on e5 is about to travel to turn 1 and take your rook there. How do you stop it?',
+        mark: { squares: ['(0T6b)e5'], boards: ['(0T1b)'] },
+        options: ['Move your rook on turn 1 away', 'Check White’s king now'], answer: 1,
+        ok: 'Turn 1 is already played. But a check has to be answered at once, so White can’t travel.',
+      },
+      {
+        type: 'play', say: 'Check White’s king with your rook.',
+        solution: '(0T6)a4c4', reply: '(0T7)c1b2',
+        wrong: 'Your rook on a4 goes to the king’s file.',
+        ok: 'White’s king had to move. Now it’s your turn, and your rook can travel too.',
+      },
+      {
+        type: 'play', say: 'Play your own Jurassic: travel with check, far enough back to win.',
+        goal: ({ moves: [m] }) => (m.from[2] === 2 && m.from[3] === 3 && m.to[1] <= 2)
+          || (m.to[1] < m.from[1] ? 'Too near: White’s attack on L0 is back too soon. Go farther.' : 'White’s rook is still ready to travel. Go first!'),
+        solution: '(0T7)c4(0T1)c4',
+        wrong: 'Your rook on c4 goes back to one of the first turns.',
+        ok: 'Check, and now White has no time to travel. You turned the threat around: Kairos sees a forced checkmate.',
+      },
+      {
+        type: 'play', at: [JURASSIC_DUEL, `${JURASSIC_DUEL_LINE} (0T6)e1e5 submit`],
+        say: 'Another way, for when you have no check: threaten a trip of your own. Where did White’s rook land on turn 1?',
+        mark: { boards: ['(0T1b)'] },
+        solution: '(0T6)a4a3',
+        why: { '(0T6)a4c4': 'That’s the check again, and it is stronger. But try the other idea: aim at White’s rook of turn 1.' },
+        wrong: 'On turn 1, White’s rook went to a3. Put your rook on that square.',
+        ok: 'A **counter-Jurassic**: if White travels, so can you, taking that rook. It’s no cure-all: here White stays a little better.',
       },
     ],
   },
@@ -1398,6 +1465,80 @@ export const LESSONS = [
         say: 'White’s queen checks you from f3. Don’t defend: your queen on b6 can reach **f2** of turn 1. Checkmate!',
         solution: '(0T5)b6(0T1)f2',
         ok: 'The **Danrelle**: Black let White attack, then checkmated first, through time. Risky, and it needs theory.',
+      },
+    ],
+  },
+
+  // ------------------------------------------------------------------ fairy pieces
+  {
+    id: 'fairy', title: 'Fairy pieces', blurb: 'Princess, unicorn, dragon and brawn.', piece: 'unicorn', category: 'advanced',
+    recap: [
+      'Princess: a queen that can’t move along three or four dimensions at once: only rook and bishop moves.',
+      'Unicorn: exactly three dimensions at once, the same distance in each.',
+      'Dragon: exactly four dimensions at once. Neither can move on a single board.',
+      'Brawn: a pawn that also captures one step along any two dimensions, as long as its steps in rank and timeline are forward (at least one of them).',
+    ],
+    steps: [
+      {
+        type: 'play', at: [FAIRY_PRINCESS],
+        say: 'Some variants add fairy pieces. A **princess** is a queen that can’t move along three or four dimensions at once. Capture the knight: one turn back, one file right.',
+        solution: '(0T3)c3(0T2)d3',
+        wrong: 'One turn back, one file right: a bishop-like move.',
+        ok: 'A queen could also go along three or four dimensions at once; a princess never can.',
+      },
+      {
+        type: 'play', at: [FAIRY_UNICORN],
+        say: 'A **unicorn** moves along exactly three dimensions. Capture: one turn back, one right, one up.',
+        solution: '(0T3)c2(0T2)d3',
+        wrong: 'One turn back, one file right, one rank up.',
+        ok: 'Three dimensions, never fewer.',
+      },
+      {
+        type: 'play', at: [FAIRY_DRAGON],
+        say: 'A **dragon** moves along all four dimensions at once. Capture the knight on L1.',
+        solution: '(0T3)c2(1T2)d3',
+        wrong: 'One turn back, one timeline down, one right, one up.',
+        ok: 'All four, every time.',
+      },
+      {
+        type: 'choose', at: [FAIRY_UNICORN], say: 'Can a unicorn or a dragon move on just its own board?',
+        options: ['Yes', 'No'], answer: 1,
+        ok: 'A move on one board changes only file and rank: two dimensions. Both need more.',
+      },
+      {
+        type: 'play', at: [FAIRY_BRAWN],
+        say: 'A **brawn** is a pawn that captures one step along any two dimensions, if its rank and timeline steps go forward. Capture: one timeline up, one file right.',
+        solution: '(0T1)c3(-1T1)d3',
+        wrong: 'One timeline up, one file right.',
+        ok: 'A pawn couldn’t: across timelines it captures only with a step forward and one sideways in time.',
+      },
+      {
+        type: 'play', at: [FAIRY_BRAWN_TIME],
+        say: 'Back in time is fine too, while the rank step goes forward. Capture the knight’s past self: one turn back and one rank forward.',
+        solution: '(0T2)c3(0T1)c4',
+        wrong: 'One turn back, one rank forward: the knight on c4 on turn 1.',
+        ok: 'Back in time, forward in rank: every timeline or rank step a brawn takes is forward.',
+      },
+    ],
+  },
+  {
+    id: 'fairy2', title: 'Royal pieces', blurb: 'Royal queen and common king.', piece: 'royalqueen', category: 'advanced',
+    recap: [
+      'Royal queen: moves like a queen, but is royal: it can be checked and checkmated like a king.',
+      'Common king: moves like a king, but is not royal: it can be captured like any piece.',
+    ],
+    steps: [
+      {
+        type: 'play', at: [FAIRY_ROYAL], check: true, goal: goals.any,
+        say: 'A **royal queen** moves like a queen but counts as a king. The rook attacks it: get it to safety.',
+        solution: '(0T1)c3d4',
+        ok: 'Royal pieces must never be left where they can be captured.',
+      },
+      {
+        type: 'choose', at: [FAIRY_COMMON],
+        say: 'A **common king** moves like a king but isn’t royal. The rook attacks it. Are you in check?',
+        options: ['Yes', 'No'], answer: 1,
+        ok: 'Not royal: losing it is like losing any other piece.',
       },
     ],
   },

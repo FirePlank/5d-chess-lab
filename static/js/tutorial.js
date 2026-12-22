@@ -10,7 +10,7 @@
 // lessons themselves are in lessons.js; nothing here is sent anywhere.
 import { Rules } from './kairos.js';
 import { sounds } from './sound.js';
-import { LESSONS, CATEGORIES, parseMoves, marksOf, onTarget, moveLan } from './lessons.js';
+import { LESSONS, LEVELS, CATEGORIES, parseMoves, marksOf, onTarget, moveLan } from './lessons.js';
 import { $, el, toast, store } from './util.js';
 
 const STORAGE_KEY = 'tutorial';
@@ -30,6 +30,10 @@ function saveStars(id, stars) {
   const all = tutorialStars();
   if ((all[id] || 0) < stars) store(STORAGE_KEY, { ...all, [id]: stars });
 }
+
+/** A lesson's level (LEVELS), and the lessons of a level in order. */
+const levelOf = (l) => CATEGORIES.find((c) => c.key === (l.category || 'multiverse')).level;
+const lessonsOf = (level) => LESSONS.filter((l) => levelOf(l) === level);
 
 /** `**bold**` in lesson text as <b> (the text is the lessons' own, never user input). */
 function rich(text) {
@@ -153,26 +157,34 @@ export class Tutorial {
 
   renderList() {
     const got = tutorialStars();
-    const done = LESSONS.filter((l) => got[l.id]).length;
     const next = LESSONS.find((l) => !got[l.id]);
-    $('#tut-progress-count').textContent = `${done} / ${LESSONS.length}`;
-    $('#tut-progress-fill').style.width = `${(100 * done) / LESSONS.length}%`;
-    // Sections, as lichess.org/learn's: each lesson a card with its number (or its piece).
+    // Levels, each with its own progress, and their sections, as lichess.org/learn's: each lesson
+    // a card with its number in the level (or its piece).
     const card = (l) => el('button', {
       type: 'button', class: 'tut-lesson' + (got[l.id] ? ' done' : '') + (l === next ? ' next' : ''), dataset: { lesson: l.id },
     },
     l.piece ? el('img', { class: 'tut-lesson-piece', src: `pieces/${l.piece}-white.svg`, alt: '', draggable: 'false' })
-      : el('span', { class: 'tut-lesson-num', text: String(LESSONS.indexOf(l) + 1) }),
+      : el('span', { class: 'tut-lesson-num', text: String(lessonsOf(levelOf(l)).indexOf(l) + 1) }),
     el('span', { class: 'tut-lesson-body' }, el('strong', { text: l.title }), el('span', { class: 'muted', text: l.blurb })),
     stars(got[l.id] || 0));
-    $('#tut-lessons').replaceChildren(...CATEGORIES.map((c) => {
+    const section = (c) => {
       const lessons = LESSONS.filter((l) => (l.category || 'multiverse') === c.key);
       const earned = lessons.reduce((n, l) => n + (got[l.id] || 0), 0);
       return el('section', { class: 'tut-categ' },
         el('header', { class: 'tut-categ-head' },
-          el('h2', { text: c.name }), el('span', { class: 'muted', text: `${earned} / ${3 * lessons.length} stars` })),
+          el('h3', { text: c.name }), el('span', { class: 'muted', text: `${earned} / ${3 * lessons.length} stars` })),
         el('p', { class: 'muted tut-categ-blurb', text: c.blurb }),
         el('div', { class: 'tut-categ-lessons' }, ...lessons.map(card)));
+    };
+    $('#tut-lessons').replaceChildren(...LEVELS.map((lv) => {
+      const lessons = lessonsOf(lv.key);
+      const done = lessons.filter((l) => got[l.id]).length;
+      return el('section', { class: 'tut-level' },
+        el('header', { class: 'panel tut-level-head' },
+          el('div', { class: 'tut-level-title' }, el('h2', { text: lv.name }), el('span', { class: 'muted', text: `${done} / ${lessons.length} lessons` })),
+          el('p', { class: 'muted', text: lv.blurb }),
+          el('div', { class: 'progress-track tut-track' }, el('div', { class: 'progress-fill', style: `width:${(100 * done) / lessons.length}%` }))),
+        ...CATEGORIES.filter((c) => c.level === lv.key).map(section));
     }));
   }
 
@@ -183,7 +195,8 @@ export class Tutorial {
     this.help = 0; // the most help a step of this lesson took: 0 none, 1 a clue or the piece, 2 the move
     this.board.fitted = false;
     $('#tut-title').textContent = this.cur.title;
-    $('#tut-count').textContent = `Lesson ${i + 1} of ${LESSONS.length}`;
+    const level = levelOf(this.cur), inLevel = lessonsOf(level);
+    $('#tut-count').textContent = `${LEVELS.find((x) => x.key === level).name}: ${inLevel.indexOf(this.cur) + 1} of ${inLevel.length}`;
     $('#tut-done').classList.add('hidden');
     $('#tut-coach').classList.remove('hidden');
     this.enter(0);
@@ -229,7 +242,7 @@ export class Tutorial {
   }
 
   next() {
-    if (this.phase === 'complete') return this.nextLesson();
+    if (this.phase === 'complete') return this.graduates() ? (location.hash = '#/tutorial') : this.nextLesson();
     if (this.phase !== 'done' && !(this.st.type === 'read' && this.phase === 'doing')) return;
     this.trail.push({ step: this.step, node: this.entryNode });
     if (this.step + 1 < this.cur.steps.length) this.enter(this.step + 1);
@@ -245,6 +258,9 @@ export class Tutorial {
     this.enter(t.step, { retry: true });
   }
 
+  /** The last lesson of the basics: the learner can play now, and the tactics can wait. */
+  graduates() { return this.cur === lessonsOf('basics').at(-1); }
+
   complete() {
     this.phase = 'complete';
     const n = 3 - this.help;
@@ -252,15 +268,21 @@ export class Tutorial {
     sounds.play('win');
     $('#tut-coach').classList.add('hidden');
     const last = this.lesson === LESSONS.length - 1;
+    const grad = this.graduates();
     const box = $('#tut-done');
     box.replaceChildren(
-      el('div', { class: 'tut-done-head' }, el('strong', { text: last ? 'You finished every lesson!' : 'Lesson complete!' }), stars(n, 'big')),
+      el('div', { class: 'tut-done-head' }, el('strong', { text: last ? 'You finished the last lesson!' : grad ? 'You’re ready to play!' : 'Lesson complete!' }), stars(n, 'big')),
       el('ul', { class: 'tut-recap' }, ...this.cur.recap.map((r) => el('li', { text: r }))),
       last ? el('div', { class: 'tut-grad' },
         el('p', { class: 'muted', text: 'Where to next:' }),
         el('a', { class: 'btn block', href: '#/practice', text: 'Checkmate practice' }),
         el('a', { class: 'btn block', href: '#/puzzles/themes', text: 'Puzzles' }),
         el('a', { class: 'btn primary block', href: '#/play', text: 'Play the computer' }))
+        : grad ? el('div', { class: 'tut-grad' },
+          el('p', { class: 'muted', text: 'Those were the basics. The intermediate lessons can wait until you’ve played some games.' }),
+          el('a', { class: 'btn primary block', href: '#/play', text: 'Play the computer' }),
+          el('a', { class: 'btn block', href: '#/practice', text: 'Checkmate practice' }),
+          el('button', { type: 'button', class: 'btn block', onclick: () => this.nextLesson(), text: `Intermediate: ${LESSONS[this.lesson + 1].title}` }))
         : el('button', { type: 'button', class: 'btn primary block', onclick: () => this.nextLesson(), text: `Next: ${LESSONS[this.lesson + 1].title}` }),
       el('a', { class: 'btn block', href: '#/tutorial', text: 'All lessons' }),
     );
@@ -313,8 +335,26 @@ export class Tutorial {
     this.board.setOverlay({ lesson: played ? null : lesson, hint: played ? [] : hint, readonly: !this.canMove(), pv: [] });
     try { this.input.refresh(true); } catch (e) { toast(e.message, { error: true }); }
     // Lessons are small: the whole multiverse stays in view (except while an action is built).
-    if (!this.input.draft.length) this.board.fit(true);
+    if (!this.input.draft.length) this.frameStep(v, marks);
     $('#eval-bar').classList.add('hidden');
+  }
+
+  /**
+   * The whole multiverse in view; but on a phone a long game's boards would be too small to read
+   * or tap, so there the board the step is about (what it points at when it asks a question, else
+   * the present) comes in at a size to tap, and the learner swipes to the others.
+   */
+  frameStep(v, marks) {
+    const board = this.board;
+    if (board.w >= 560 || board.wholeScale() >= 4.5) { board.fit(true); return; }
+    const asked = this.st.type !== 'play' && this.phase !== 'complete' && marks && (marks.squares[0] || marks.boards[0]);
+    const due = v.timelines.find((tl) => tl.status === 'mandatory') || v.timelines[0];
+    const at = asked || { l: due.l, t: v.present, c: v.player };
+    board.lookAt(at.l, 2 * at.t + at.c, 12);
+    if (this.swipeTold !== this.lesson) {
+      this.swipeTold = this.lesson;
+      toast('Swipe the board to see the other turns');
+    }
   }
 
   onView(v, draft) {

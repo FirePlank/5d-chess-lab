@@ -462,6 +462,17 @@ export class MultiverseView {
     }
     this.moveTo(t, animate);
   }
+  /** Pixels a square would get with the whole multiverse in view. */
+  wholeScale() {
+    const [x0, y0, x1, y1] = this.bounds();
+    return Math.min((this.w - 80) / (x1 - x0 + 2), (this.h - 72) / (y1 - y0 + 2));
+  }
+  /** Column `v` of timeline `l` in view at `s` pixels a square, right of the middle: its past shows too. */
+  lookAt(l, v, s, animate = true) {
+    if (!this.w) return;
+    this.fitted = true;
+    this.moveTo({ x: this.boardX(v) + this.bw / 2 - (this.w * 0.15) / s, y: this.boardY(l) + this.bh / 2, s }, animate);
+  }
   /**
    * The whole multiverse in view. With `readable` (on load), a multiverse too long to show at a
    * readable size keeps every timeline in view around the present.

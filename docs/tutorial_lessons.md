@@ -25,6 +25,12 @@ shape; don't invent one. `node tests/tutorial.mjs` plays every step through the 
 - A non-mating answer in a checkmate lesson is met by the opponent's escape reply (automatic).
 - Marks must name boards that exist; voids name places with no board. No check and every
   timeline active as a step opens, unless the step says `check` or `inactive`.
+- Each category belongs to a level (`LEVELS`): basics (all a new player needs), intermediate, extra.
+  A lesson that isn't needed to play a first game is not basics. LESSONS keeps the levels' order.
+- Keep histories short, about 7 turns (14 boards) at most: longer ones are too small to read. Cut
+  waiting moves from a community position, then check its claims again on the short version (a
+  Jurassic cut to 4 turns stopped working; 6 turns kept it). On a phone a long game opens at the
+  first marked square or board of a question, or at the present for a move: mark what it asks about.
 
 ## Wording rules (from the owner's feedback)
 - Say **checkmate**, not "mate", for beginners (puzzle theme names are the exception).

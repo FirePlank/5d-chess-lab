@@ -7,7 +7,7 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LESSONS, CATEGORIES } from '../static/js/lessons.js';
+import { LESSONS, LEVELS, CATEGORIES } from '../static/js/lessons.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'static');
 const BASE = 'https://fireplank.github.io/5d-chess-lab/';
@@ -15,11 +15,11 @@ const SITE = '5D Chess Lab';
 const IMAGE = `${BASE}og-image.png`;
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-const lessonList = CATEGORIES.map((c) => {
+const lessonList = LEVELS.map((lv) => `<h2>${esc(lv.name)}</h2>\n<p>${esc(lv.blurb)}</p>\n${CATEGORIES.filter((c) => c.level === lv.key).map((c) => {
   const ls = LESSONS.filter((l) => (l.category || 'multiverse') === c.key);
   if (!ls.length) return '';
   return `<h3>${esc(c.name)}</h3>\n<p>${esc(c.blurb)}</p>\n<ul>\n${ls.map((l) => `  <li><a href="../#/tutorial/${l.id}"><b>${esc(l.title)}</b></a>: ${esc(l.blurb)}</li>`).join('\n')}\n</ul>`;
-}).join('\n');
+}).join('\n')}`).join('\n');
 
 const PAGES = [
   {
