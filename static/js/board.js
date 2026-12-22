@@ -507,7 +507,11 @@ export class MultiverseView {
     const pv = this.presentV(), n = this.n;
     return [Math.floor(pv / n), ((pv % n) + n) % n];
   }
-  /** Show the boards on the present, as large as they fit; with `also` ([{l, v}]), those boards too. */
+  /**
+   * Show the boards on the present, as large as they fit; with `also` ([{l, v}]), those boards too.
+   * The timelines on the present keep their history in view; where it is shorter than the view (a
+   * new timeline), they stand further left, and the room shows the boards ahead on the others.
+   */
   goPresent(animate = true, also = []) {
     if (!this.view) return;
     const v = this.presentV();
@@ -516,8 +520,19 @@ export class MultiverseView {
     // Two turns back on a wide board; on a phone the present and the board before it, so the
     // squares stay big enough to tap (four boards across 375 px left them about 8 px each).
     const back = this.w < 560 ? 1 : 3;
-    const x0 = this.boardX(Math.min(Math.max(0, v - back), ...also.map((b) => b.v)));
-    const x1 = this.boardX(Math.max(v, ...also.map((b) => b.v))) + this.bw;
+    const rows = new Map(); // each active timeline's first and last board column
+    for (const b of this.boards.values()) {
+      if (b.l < Math.min(a0, a1) || b.l > Math.max(a0, a1)) continue;
+      const q = rows.get(b.l) || [b.v, b.v];
+      rows.set(b.l, [Math.min(q[0], b.v), Math.max(q[1], b.v)]);
+    }
+    const ends = [...rows.values()];
+    const first = Math.min(v, ...ends.filter((q) => q[1] === v).map((q) => q[0]));
+    // One board before the present always stays, for the last move.
+    const history = Math.min(back, Math.max(1, v - first));
+    const ahead = Math.min(Math.max(v, ...ends.map((q) => q[1])) - v, back - history);
+    const x0 = this.boardX(Math.min(Math.max(0, v - back + ahead), ...also.map((b) => b.v)));
+    const x1 = this.boardX(Math.max(v + ahead, ...also.map((b) => b.v))) + this.bw;
     let [y0, y1] = [Math.min(...ys) - 1.5, Math.max(...ys) + this.bh + 0.5];
     // Many timelines: keep squares readable, centred on the main line.
     const maxRows = Math.max(1, Math.floor((this.h - 112) / 14 / this.py));
