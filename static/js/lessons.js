@@ -147,15 +147,17 @@ const MULTI_QUADRAGONAL = sized('6x6 odd', '4k*1/p*p*1p*p*1/2p3/2P3/3P*2/3K*2:0:
 // The Jurassic rook: positions by Los Bro SPQR, their waiting moves cut to at most 14 boards so
 // they can be read. Kairos checked the short versions. FIRST: only turn 1 wins. SAFE: every other
 // travel or rook move is checkmate in one, turn 0 checkmates. DUEL: Rxe6+, Re5+ and the travel
-// win; Re5 at once loses to Rc4+. LATE: anything but a travel is checkmate in 4, landing on
-// turns 1-2 is about even, later turns lose.
+// win; Re5 at once loses to Rc4+. LATE: staying or landing on turn 6 is checkmate in 3-4, landing
+// on turns 1-2 is about even, turns 3-5 lose. Its L-1 starts on the present's turn, so its
+// bishop and pawn are seen at once (the king steps d2-c1: on c1 earlier it would be in check).
 const JURASSIC_FIRST = small('4k*/3r1/5/1R3/K*4:0:1:w');
 const JURASSIC_FIRST_LINE = line('(0T1)b2a2', '(0T1)d4e4', '(0T2)a2b2', '(0T2)e4d4', '(0T3)b2a2', '(0T3)d4e4', '(0T4)a2b2', '(0T4)e4d4', '(0T5)b2e2', '(0T5)e5d5');
 const JURASSIC_SAFE = sized('6x6', '6/2Q3/4k1/6/6/K*5:0:0:w', '3r*k*1/1n2b1/3b2/6/DD2n1/K*D3R*:0:0:b', '3r*k*1/1n2b1/3b2/6/DD2n1/K*D3R*:0:1:w');
 const JURASSIC_SAFE_LINE = line('(0T1)f1f2', '(0T1)d6c6', '(0T2)f2f1', '(0T2)c6d6', '(0T3)f1e1', '(0T3)d6c6');
 const JURASSIC_DUEL = sized('6x6', '1k*2p1/4rp*/6/6/R5/PPK*3:0:1:w');
 const JURASSIC_DUEL_LINE = line('(0T1)a2a3', '(0T1)e5b5', '(0T2)a3e3', '(0T2)b5a5', '(0T3)e3e1', '(0T3)a5a4', '(0T4)e1e2', '(0T4)a4a5', '(0T5)e2e1', '(0T5)a5a4');
-const JURASSIC_LATE = sized('6x6', 'p3r1/k1p*3/1pPp2/3Pp1/P*P*2P*1/2K*2R:0:1:w', '6/6/6/6/pP*4/1bK*3:-1:8:b');
+const JURASSIC_LATE = sized('6x6', 'p3r1/k1p*3/1pPp2/3Pp1/P*P*2P*1/2K*2R:0:1:w', '6/6/6/6/pP*1K2/1b4:-1:7:w',
+  '6/6/6/6/pP*1K2/1b4:-1:7:b', '6/6/6/6/pP*1K2/1b4:-1:8:w', '6/6/6/6/pP*4/1bK3:-1:8:b');
 const JURASSIC_LATE_LINE = line('(0T1)b2b3', '(0T1)a5b6', '(0T2)f1f3', '(0T2)a6a5', '(0T3)f3f1', '(0T3)a5a4', '(0T4)f1f3', '(0T4)a4a3', '(0T5)f3f1', '(0T5)b6a5', '(0T6)f1f5', '(0T6)e6c6');
 
 /** Goals: each judges a submitted action ({moves, before, after}): true, or why not. */
@@ -1184,8 +1186,8 @@ export const LESSONS = [
       },
       {
         type: 'play', at: [JURASSIC_LATE, JURASSIC_LATE_LINE],
-        say: 'Now as a defence. Black will checkmate you in a few turns. Buy as much time as you can with your rook on f5.',
-        mark: { squares: ['(0T7w)f5'] },
+        say: 'Now defend. On L−1, Black’s bishop and pawn will soon help checkmate you. Buy as much time as you can with your rook on f5.',
+        mark: { squares: ['(0T7w)f5', '(-1T7w)a2', '(-1T7w)b1'] },
         goal: ({ moves: [m] }) => (m.from[2] === 5 && m.to[1] <= 2)
           || (m.to[1] < m.from[1] ? 'That buys too little time: go farther back.' : 'Black still checkmates you in a few turns. Only a travel puts that off.'),
         solution: '(0T7)f5(0T1)f5',
@@ -1225,10 +1227,10 @@ export const LESSONS = [
       },
       {
         type: 'play', at: [JURASSIC_DUEL, `${JURASSIC_DUEL_LINE} (0T6)e1e5 submit`],
-        say: 'Another way, for when you have no check: threaten a trip of your own. Where did White’s rook land on turn 1?',
+        say: 'Suppose you had no check. White will travel next turn: put your rook where it can travel back too, and win a rook.',
         mark: { boards: ['(0T1b)'] },
         solution: '(0T6)a4a3',
-        why: { '(0T6)a4c4': 'That’s the check again, and it is stronger. But try the other idea: aim at White’s rook of turn 1.' },
+        why: { '(0T6)a4c4': 'That’s the check again, and it is stronger. But try the other idea: where did White’s rook go on turn 1?' },
         wrong: 'On turn 1, White’s rook went to a3. Put your rook on that square.',
         ok: 'A **counter-Jurassic**: if White travels, so can you, taking that rook. It’s no cure-all: here White stays a little better.',
       },
