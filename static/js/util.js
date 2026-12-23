@@ -250,6 +250,9 @@ export function store(key, value) {
   } catch (e) { return undefined; }
 }
 
+/** The letter of a name's avatar: its first character whole (𝓓 is two code units, half of one showed as "�"). */
+export const initial = (name) => ([...(name || '').trim()][0] || '?').toUpperCase();
+
 /** Listen for a window event (the settings changing); nothing where there is no window (tests in Node). */
 export function onWindow(type, fn) {
   if (typeof window !== 'undefined') window.addEventListener(type, fn);

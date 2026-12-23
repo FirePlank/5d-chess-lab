@@ -302,6 +302,7 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
 /* Home page: a rule variant's game among the active games. */
 .fg-fog { color: var(--muted); font-size: 13px; font-style: italic; }
 /* A rule's note under the status (a rule's reminder). */
+.vr-engine-line { padding: var(--s1) var(--s3); font-size: 13px; }
 .vr-note { padding: var(--s1) var(--s3) 0; font-size: 13px; color: #e0b050; }
 
 /* Hand and Brain: the room's seat actions, the teams' bars, the step under the status. */
@@ -336,7 +337,7 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
   .vr-cards { grid-template-columns: minmax(0, 1fr); }
   .vr-card-actions .btn { height: 44px; }
   .vr-card-actions .vr-rules-btn { min-width: 44px; justify-content: center; }
-  .vr-help { width: 32px; height: 32px; font-size: 14px; }
+  .vr-help { width: 32px; height: 32px; font-size: 14px; vertical-align: middle; }
 
   /* Saved games and open rooms as two-line cards rather than a wide table. */
   .vr-room-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; padding: 10px var(--s2); }
@@ -484,8 +485,8 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
 .db-seg { margin: 0; }
 .db-seg button { min-width: 30px; padding: var(--s1) var(--s2); }
 .db-note { margin: 0; font-size: 12px; }
-.vr-db { display: grid; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
-.vr-db-item { display: grid; gap: 2px; }
+.vr-db { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
+.vr-db-item { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .vr-db-head { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; }
 .vr-db-who { color: var(--muted); font-weight: 500; }
 .vr-db-lv { margin-left: auto; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 9px; background: var(--inset); color: var(--muted); }
@@ -495,7 +496,7 @@ a.lobby-btn, a.lobby-btn:hover, .vr-actions a, .vr-actions a:hover, .vr-resume, 
 .vr-db-today { font-size: 12px; color: var(--accent); }
 .vr-db-five { font-size: 10px; font-weight: 700; color: #8a7cff; letter-spacing: .03em; }
 .vr-db button.vr-db-reveal { justify-self: start; font-size: 12px; padding: 3px 10px; }
-.vr-db select { font-size: 12px; max-width: 100%; }
+.vr-db select { font-size: 12px; min-width: 0; max-width: 100%; }
 .vr-db.broke .vr-db-item.broke .vr-db-text { color: #d9423a; }
 
 /* The waiting room (variants/room-ui.js): head, settings chips, invite link, seat cards by team. */

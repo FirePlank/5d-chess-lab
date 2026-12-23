@@ -7,7 +7,7 @@ import { account, openSignIn, signOut, profileHref, ratingText } from './account
 import { query, report } from './net.js';
 import { sounds } from './sound.js';
 import { tcLabel } from './tc.js';
-import { $, el, toast, svg } from './util.js';
+import { $, el, toast, svg, initial } from './util.js';
 
 const THEMES = [['system', 'Device theme'], ['light', 'Light'], ['dark', 'Dark']];
 // Classic: the 5D Chess app's look for the boards and the game page (board-classic.js).
@@ -102,7 +102,7 @@ function renderDasher() {
   }
   const links = p ? el('div', { class: 'dasher-links' },
     el('a', { class: 'dasher-user', href: profileHref(p.user_id) },
-      el('span', { class: 'dasher-avatar', text: (p.name || '?').slice(0, 1).toUpperCase(), 'aria-hidden': 'true' }),
+      el('span', { class: 'dasher-avatar', text: initial(p.name), 'aria-hidden': 'true' }),
       el('span', { class: 'dasher-who' }, el('strong', { text: p.name }), el('small', { text: `${ratingText(p.rating, p.provisional)} · Profile` }))),
     item('i-edit', 'Edit profile', { onclick: () => { close(); opts.editProfile(); } }),
     item('i-gear', 'Preferences', { onclick: () => { close(); opts.openSettings(); } }),

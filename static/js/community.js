@@ -6,7 +6,7 @@
 import { query, report } from './net.js';
 import { account, profileHref, ratingText } from './account.js';
 import { ago } from './player.js';
-import { $, $$, el, svg } from './util.js';
+import { $, $$, el, svg, initial } from './util.js';
 
 const REFRESH_MS = 30000;
 
@@ -74,7 +74,7 @@ export class CommunityPage {
     const on = this.players.filter((p) => p.online).sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
     $('#cm-online-count').textContent = String(on.length);
     $('#cm-online').replaceChildren(...(on.length ? on.map((p) => el('a', { class: 'cm-card', href: profileHref(p.user_id) },
-      el('span', { class: 'cm-avatar', text: p.name.slice(0, 1).toUpperCase(), 'aria-hidden': 'true' }),
+      el('span', { class: 'cm-avatar', text: initial(p.name), 'aria-hidden': 'true' }),
       el('span', { class: 'cm-card-text' },
         el('strong', {}, el('span', { class: 'pl-dot online' }), p.name),
         el('small', { class: 'muted', text: `${ratingText(p.rating, p.provisional)} · ${p.games} rated game${p.games === 1 ? '' : 's'}` }))))
@@ -113,7 +113,7 @@ export class CommunityPage {
       const p = top[i];
       return el('a', { class: `cm-step cm-step-${i + 1}`, href: profileHref(p.user_id) },
         svg(medals[i], 'cm-medal'),
-        el('span', { class: 'cm-avatar lg', text: p.name.slice(0, 1).toUpperCase(), 'aria-hidden': 'true' }),
+        el('span', { class: 'cm-avatar lg', text: initial(p.name), 'aria-hidden': 'true' }),
         el('strong', { class: 'cm-step-name' }, el('span', { class: `pl-dot${p.online ? ' online' : ''}` }), p.name),
         el('span', { class: 'cm-step-rating', text: ratingText(p.rating, p.provisional) }),
         el('small', { class: 'muted', text: `${p.games} rated game${p.games === 1 ? '' : 's'}` }),

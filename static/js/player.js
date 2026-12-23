@@ -55,6 +55,8 @@ function diffEl(d, cls = 'pl-diff') {
   return el('span', { class: `${cls} ${r > 0 ? 'up' : r < 0 ? 'down' : ''}`, text: `${r > 0 ? '+' : r < 0 ? '−' : '±'}${Math.abs(r)}` });
 }
 
+const gamesText = (n) => `${n} game${n === 1 ? '' : 's'}`;
+
 export class PlayerPage {
   constructor(app) {
     this.app = app;
@@ -166,12 +168,12 @@ export class PlayerPage {
           el('a', { class: 'btn', href: '#/puzzles/themes' }, 'Solve puzzles'),
           el('button', { type: 'button', class: 'btn', onclick: () => openProfileEditor() }, 'Write a bio')));
     }
-    $('#pl-n-people').textContent = String(p.people.games);
+    $('#pl-n-people').textContent = gamesText(p.people.games);
     $('#pl-n-kairos').textContent = String(p.kairos.games);
     // With the rule variants' games, which the tabs list too.
     countRows(p.user_id).then((n) => {
       if (this.p !== p) return;
-      $('#pl-n-people').textContent = String(p.people.games + n.people);
+      $('#pl-n-people').textContent = gamesText(p.people.games + n.people);
       $('#pl-n-kairos').textContent = String(p.kairos.games + n.kairos);
     }).catch(() => {});
   }

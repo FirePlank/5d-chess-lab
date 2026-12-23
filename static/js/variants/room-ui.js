@@ -4,7 +4,7 @@
 // each team a column), and the room's actions. Kairos's seats pick a level as the standard
 // computer game does: eight buttons, not a menu.
 
-import { el, svg, toast } from '../util.js';
+import { el, svg, toast, initial } from '../util.js';
 
 export const KAIROS_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8];
 /** Kairos joins a room at full strength; its seat's buttons lower it. */
@@ -48,7 +48,7 @@ function copyBox(url) {
  */
 export function seatCard(s) {
   const avatar = el('span', { class: 'rm-avatar' + (s.kairos ? ' kairos' : '') + (s.empty ? ' empty' : ''), style: `--seat:${s.color};--ink:${inkOn(s.color)}` },
-    s.kairos ? svg('i-chip') : s.empty ? svg('i-plus') : el('span', { text: (s.name || '?').trim().charAt(0).toUpperCase() }));
+    s.kairos ? svg('i-chip') : s.empty ? svg('i-plus') : el('span', { text: initial(s.name) }));
   const who = el('div', { class: 'rm-who' },
     el('span', { class: 'rm-role', text: s.role, title: s.roleTitle || s.role }),
     el('span', { class: 'rm-name' }, s.empty ? 'Open seat' : s.name, s.me ? el('span', { class: 'rm-you', text: 'you' }) : null,

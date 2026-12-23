@@ -1,5 +1,6 @@
 /* The crawlable landing pages (static/<page>/index.html, from scripts/gen-info-pages.mjs). */
-body.info { margin: 0; background: var(--page); color: var(--text); }
+/* These pages scroll as documents (the app's body, app.css, never does). */
+body.info { height: auto; min-height: 100%; overflow: visible; margin: 0; background: var(--page); color: var(--text); }
 .info-head { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; padding: 12px 24px; background: var(--panel); border-bottom: 1px solid var(--border); }
 .info-logo { font-size: 19px; font-weight: 700; color: var(--strong); text-decoration: none; }
 .info-logo .logo-5d { font-weight: 900; letter-spacing: -.03em; }

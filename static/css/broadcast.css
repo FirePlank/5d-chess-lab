@@ -127,7 +127,7 @@ fieldset .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 
 
 /* Rows of controls wrap instead of overflowing on narrow windows. */
 .row { flex-wrap: wrap; }
-.row > .seg { max-width: 100%; }
+.row > .seg, .bc-main select { max-width: 100%; }
 .seg { flex-wrap: wrap; }
 .card { min-width: 0; }
 @media (max-width: 560px) {
