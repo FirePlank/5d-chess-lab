@@ -3,13 +3,19 @@
 // right page from the first paint instead of the analysis board until the app has loaded
 // (main.js routes with the same two functions from then on).
 
+/** A game id from a link, without what came along when it was pasted ("s5xgeY\", "s5xgeY)."). */
+function kairosId(id) {
+  const m = /^[0-9A-Za-z_-]+/.exec(id || '');
+  return m ? m[0] : id;
+}
+
 /** The page of `hash` and its parameters (see main.js's `route`). */
 function kairosPage(hash) {
   const [path, qs] = (hash || '#/').slice(2).split('?');
   const params = new URLSearchParams(qs || '');
   const [head, id, color, side] = path.split('/');
   // #/game/<id>: a challenge or an online game.
-  if (head === 'game' && id) params.set('id', id);
+  if (head === 'game' && id) params.set('id', kairosId(id));
   // The old Play page's links (#/play[?position=...]): the home page's options against Kairos.
   if (head === 'play') params.set('play', 'computer');
   // #/analysis/<id>[/w|/b]: a finished online game on the analysis board, from that side.
@@ -18,7 +24,7 @@ function kairosPage(hash) {
     params.set('puzzle', color);
     if (side === 'b') params.set('color', 'b');
   } else if (head === 'analysis' && id) {
-    params.set('online', id);
+    params.set('online', kairosId(id));
     if (color === 'w' || color === 'b') params.set('color', color);
   }
   // #/puzzles/themes (and plain #/puzzles): the themes; #/puzzles?new=1: the next puzzle;
@@ -33,7 +39,7 @@ function kairosPage(hash) {
   // #/variants: the rule variants; #/variants/<id>: a game of one; #/variants/saved/<n>: a saved
   // game; #/variants/online/<id>: an online game or room; #/4p: four-player 5D.
   if (head === '4p') params.set('variant', 'four');
-  if (head === 'variants' && id === 'online' && color) params.set('online', color);
+  if (head === 'variants' && id === 'online' && color) params.set('online', kairosId(color));
   else if (head === 'variants' && id === 'saved' && color != null) params.set('saved', color);
   else if (head === 'variants' && id) params.set('variant', id);
   // #/admin: fair play's cases (admins); #/admin/<case id>: one case.

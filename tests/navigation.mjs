@@ -75,3 +75,14 @@ for (const original of [view, { ...view, even: true, boards: [
   assert.equal(restored.even, original.even);
 }
 console.log('Held-key panning, input guards, and odd/even analysis position transfer passed.');
+
+// A pasted game link keeps working with stray characters after the id.
+const { readFileSync } = await import('node:fs');
+const { runInNewContext } = await import('node:vm');
+const kairosPage = runInNewContext(`${readFileSync(new URL('../static/js/page.js', import.meta.url), 'utf8')};kairosPage`, { URLSearchParams });
+for (const tail of ['', '\\', '%5C', '"', ')', '.', '%20', '**', '/']) {
+  const { name, params } = kairosPage(`#/game/s5xgeY${tail}`);
+  assert.equal(name, 'game');
+  assert.equal(params.get('id'), 's5xgeY', `a link ending in "${tail}"`);
+}
+assert.equal(kairosPage('#/game/s5xgeY?ply=3').params.get('ply'), '3');

@@ -136,6 +136,7 @@ export class OnlineGame {
     $('#challenge-cancel').onclick = () => this.cancelChallenge();
     $('#challenge-accept').onclick = () => this.acceptChallenge();
     $('#challenge-decline').onclick = () => this.declineChallenge();
+    $('#challenge-retry').onclick = () => this.open(this.id);
     onPing((r) => {
       if (this.active && r.superseded && this.role && this.row && !this.superseded) {
         this.superseded = true;
@@ -144,7 +145,11 @@ export class OnlineGame {
       }
     });
     onConnection((on) => this.onConnection(on));
-    document.addEventListener('visibilitychange', () => this.flashTitle());
+    document.addEventListener('visibilitychange', () => {
+      this.flashTitle();
+      // A phone's paused tab hears nothing: the challenge may have been accepted, or gone, meanwhile.
+      if (!document.hidden && this.active) this.challengeGone(true);
+    });
     window.addEventListener('beforeunload', (e) => {
       // Leaving a game in progress: the browser asks first.
       if (this.active && this.role && this.live() && !this.leaving) e.preventDefault();
@@ -158,7 +163,9 @@ export class OnlineGame {
     this.active = true;
     const id = params && params.get('id');
     if (!id || !/^[0-9A-Za-z]{4,16}$/.test(id)) {
-      location.hash = '#/';
+      this.reset();
+      this.id = null;
+      this.showEnded('This link is not complete', 'Part of the address is missing or mistyped. Ask your friend to send the link again.');
       return;
     }
     // Accept from the header's challenges: the challenge opens and is accepted at once.
@@ -218,20 +225,16 @@ export class OnlineGame {
     this.engineTries = 0;
     // Nothing is shown until the game is drawn from our side: the board still holds the page
     // shown before (as infinitechess.org keeps its canvas hidden until the game has loaded).
+    $('#challenge').classList.add('hidden');
+    $('#workspace').classList.remove('hidden');
     this.loading(true);
     this.me = await pid;
     if (!sb()) {
       toast('Online play is not available right now.', { error: true });
       return;
     }
-    let st;
-    try {
-      st = await rpc('challenge_open', { p_tab: tab, p_id: id });
-    } catch (e) {
-      report(e);
-      return;
-    }
-    if (this.id !== id) return;
+    const st = await this.reach('challenge_open', id);
+    if (!st) return;
     if (st.kind === 'open') {
       this.showChallenge(st);
       if (this.autoAccept && !st.owner && !st.ingame) this.acceptChallenge();
@@ -241,12 +244,48 @@ export class OnlineGame {
     await this.openGame();
   }
 
+  /**
+   * Ask the server for what is at `id` (`fn`: challenge_open or game_open). A connection that fails
+   * is tried again, then the page says so. Null if there is no answer or the page was left meanwhile.
+   */
+  async reach(fn, id) {
+    const here = () => this.active && this.id === id;
+    for (let n = 1; ; n++) {
+      try {
+        const r = await rpc(fn, { p_tab: tab, p_id: id });
+        return here() ? r : null;
+      } catch (e) {
+        if (!here()) return null;
+        if (!e.network || n === 3) {
+          this.showEnded('Could not open this link', e.network ? 'The server could not be reached. Check your connection and try again.' : e.message, { retry: true });
+          return null;
+        }
+        await new Promise((f) => setTimeout(f, n * 1000));
+        if (!here()) return null;
+      }
+    }
+  }
+
   // ---------------------------------------------------------------- the challenge page
+  /** Nothing to play at this link: say why, and stay (a trip to the lobby looked like a broken site). */
+  showEnded(title, text, { retry = false } = {}) {
+    this.challenge = null;
+    $('#workspace').classList.add('hidden');
+    $('#challenge').classList.remove('hidden');
+    for (const s of ['#challenge-preview', '#challenge-props', '#challenge-owner', '#challenge-visitor']) $(s).classList.add('hidden');
+    $('#challenge-ended').classList.remove('hidden');
+    $('#challenge-title').textContent = title;
+    $('#challenge-ended-text').textContent = text;
+    $('#challenge-retry').classList.toggle('hidden', !retry);
+  }
+
   showChallenge(st) {
     this.challenge = st;
     this.lastChallenge = st;
     $('#workspace').classList.add('hidden');
     $('#challenge').classList.remove('hidden');
+    $('#challenge-ended').classList.add('hidden');
+    for (const q of ['#challenge-preview', '#challenge-props']) $(q).classList.remove('hidden');
     const s = st.seek;
     const tc = { base_ms: s.base_ms, inc_ms: s.inc_ms, delay_ms: s.delay_ms, tl_delay_ms: s.tl_delay_ms };
     // Different clocks: the owner's is in the seek's own fields, the opponent's in opp_*.
@@ -259,7 +298,7 @@ export class OnlineGame {
     $('#challenge-title').textContent = to ? (st.owner ? `Challenge to ${to}` : `Challenge from ${s.owner_name}`)
       : st.owner ? 'Challenge a friend' : 'Open challenge';
     $('#challenge-wait').textContent = to ? `Waiting for ${to} to accept. They see your challenge at the top of every page; you can also send them this link:`
-      : 'Send this link to your friend to play:';
+      : 'Send this link to your friend to play, and keep this page open until they join:';
     const side = s.color ? (st.owner ? (s.color === 1 ? 'You play White' : 'You play Black') : (s.color === 1 ? 'You play Black' : 'You play White')) : 'Sides drawn at random';
     $('#challenge-props').replaceChildren(...[
       el('span', { text: s.variant }), ' · ', clockSpan, ' · ',
@@ -308,8 +347,11 @@ export class OnlineGame {
     $('#challenge-accept').disabled = !!a;
   }
 
-  /** The challenge became a game (go and play it, or watch), or was cancelled (home). */
-  async challengeGone() {
+  /**
+   * The challenge became a game (go and play it, or watch), or was cancelled (say so). `late`: only
+   * a look on coming back to the page, so a challenge that is gone may also have expired.
+   */
+  async challengeGone(late = false) {
     // Both of the acceptance's events (the seek gone, our active game) call this: one look at a time
     // (two opened the game twice, and the second subscription to its channel failed).
     if (!this.challenge || this.challengeLook) return;
@@ -327,9 +369,11 @@ export class OnlineGame {
       await this.openGame();
     } else {
       // The owner's page only sees it go when it wasn't them: declined (or expired).
-      const st0 = this.lastChallenge;
-      toast(st0 && st0.owner && st0.seek.to_name ? `${st0.seek.to_name} declined your challenge.` : 'The challenge was cancelled.');
-      location.hash = '#/';
+      const { owner, seek } = this.lastChallenge;
+      this.close();
+      if (!owner) this.showEnded('Challenge ended', 'It was cancelled, or its sender was away too long. Ask them for a new link.');
+      else if (seek.to_name && !late) this.showEnded('Challenge declined', `${seek.to_name} declined your challenge.`);
+      else this.showEnded('Your challenge has ended', `${seek.to_name ? `${seek.to_name} declined it, or it` : 'It'} expired while you were away from this page. Create a new one in the lobby.`);
     }
   }
 
@@ -400,17 +444,11 @@ export class OnlineGame {
   // ---------------------------------------------------------------- the game
   async openGame() {
     const id = this.id;
-    let r;
-    try {
-      r = await rpc('game_open', { p_tab: tab, p_id: id });
-    } catch (e) {
-      report(e);
-      return;
-    }
-    if (this.id !== id) return;
+    const r = await this.reach('game_open', id);
+    if (!r) return;
     if (!r.game) {
-      toast(r.private ? 'That game is private.' : 'That game does not exist.', { error: true });
-      location.hash = '#/';
+      if (r.private) this.showEnded('This game is private', 'Only its players can open it.');
+      else this.showEnded('Nothing at this link any more', 'The challenge was cancelled, or its sender was away too long. Ask your friend for a new link.');
       return;
     }
     $('#challenge').classList.add('hidden');
@@ -1124,6 +1162,7 @@ export class OnlineGame {
 
   // ---------------------------------------------------------------- connection
   onConnection(on) {
+    if (on && this.active) this.challengeGone(true);
     if (!this.active || !this.role || !this.live()) return;
     const self = $('#og-self');
     clearTimeout(this.selfTimer);

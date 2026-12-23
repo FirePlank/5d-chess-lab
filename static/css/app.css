@@ -1375,7 +1375,7 @@ html[data-theme="light"] .home { --hero-top: #646464; --hero-bottom: #111; }
 .ticket-title { margin: 0; font-size: 22px; color: var(--strong); }
 .ticket-props { margin: 0; color: var(--muted); }
 .ticket-owner, .ticket-visitor { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
-.ticket-owner p { margin: 0; }
+.ticket-owner p, #challenge-ended-text { margin: 0; }
 .copy-link { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--inset); color: var(--strong); font-family: var(--mono); font-size: 12.5px; cursor: pointer; overflow: hidden; }
 .copy-link svg { width: 16px; height: 16px; flex: none; }
 .copy-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
