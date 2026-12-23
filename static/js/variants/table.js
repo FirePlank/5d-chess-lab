@@ -720,6 +720,7 @@ export class Table {
   /** Analysis: start again, from `start` in `mode` (the record's own when not given). */
   resetAnalysis({ start = this.rec.start, mode = this.rec.mode } = {}) {
     const go = () => {
+      if (this.stopped) return; // left while the question was open
       this.stop();
       const rec = analysisRecord(this.v, { start, mode });
       this.page.keepAnalysis(this.v.id, rec);
@@ -1237,6 +1238,7 @@ export class Table {
   /** Load a game (5dpgn, 5DUCI, a JSON record; a standard 5D game plays by this variant's rules) on its variant's board. */
   async loadText(text) {
     const { v, rec } = await readRecord(text, this.v.id);
+    if (this.stopped) return; // the page went on to another board meanwhile
     // This board stops first: stopping keeps its own record as the board to show, which would
     // replace the one read.
     this.stop();

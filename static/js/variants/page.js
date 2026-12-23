@@ -235,18 +235,23 @@ export class VariantsPage {
    * The analysis board of rule variant `id` inside the Analysis page (analysis.js), which gives
    * `host`: {area, side} for the board and the side panels, and `sync(table)`, called after each
    * render (the page's own controls: Continue from here, Save...). `game`: a game of Your games
-   * to open (history.js id); `fresh`: a new board, not the one kept. Resolves to the variant, or null.
+   * to open (history.js id); `fresh`: a new board, not the one kept. Resolves to the variant, or null
+   * (undefined if the page went on to another board while this one was loading: nothing is drawn).
    */
   async hostAnalysis(id, host, { game = null, record = null, fresh = false } = {}) {
+    const run = this.hostRun = (this.hostRun || 0) + 1;
     const v = await loadVariant(id);
+    if (this.hostRun !== run) return undefined;
     if (!v || v.meta.format) return null;
     const saved = game != null ? await getGame(game).catch(() => null) : null;
+    if (this.hostRun !== run) return undefined;
     if (game != null && !(saved && saved.rules === id && saved.record)) toast('That game is no longer in Your games', { error: true });
     if (this.game) this.game.stop();
     this.hosting = host;
     if (!this.hostKeys) document.addEventListener('keydown', (this.hostKeys = this.keys), true);
     let linked = null;
     if (record) try { linked = (await readRecord(record, id)).rec; } catch (e) { toast(e.message, { error: true }); }
+    if (this.hostRun !== run) return undefined;
     const kept = !fresh && this.analysisBoard && this.analysisBoard.id === id ? this.analysisBoard.rec : null;
     let rec = linked || (saved && saved.rules === id && saved.record
       // Its name on the game card, and the board turned to the side its owner played.
@@ -254,6 +259,7 @@ export class VariantsPage {
       : kept);
     // A new board (or an empty one left from before Turn Zero was the default) starts at Turn Zero.
     if (!rec || (!rec.turns.length && !rec.start && !(rec.tree && rec.tree.length > 1))) rec = analysisRecord(v, { start: await defaultStart(v), mode: rec ? rec.mode : undefined }); // (the mode chosen stays)
+    if (this.hostRun !== run) return undefined;
     // The analysis board plays by today's rules: a board left from before a rule changed moves
     // to them when its turns are still legal (a game opened from its record keeps its own).
     if (!rec.fromGame && rec.date && rulesetOf(v, rec) !== rulesetOf(v, { ...rec, date: Date.now() })) {
@@ -273,6 +279,7 @@ export class VariantsPage {
 
   /** The Analysis page shows standard 5D (or leaves): its rule variant board goes. */
   unhost() {
+    this.hostRun = (this.hostRun || 0) + 1; // a board still loading is not drawn when it arrives
     if (!this.hosting) return;
     if (this.game) { this.game.stop(); this.game = null; }
     this.hosting.area.replaceChildren();

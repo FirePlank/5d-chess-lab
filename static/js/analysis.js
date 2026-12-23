@@ -389,7 +389,7 @@ export class Analysis {
       this.rulesKey = key;
       const host = { area: $('#vr-host-area'), side: $('#vr-host-side'), engineCard: (this.engineCard ||= $('#engine-card')), reviewCard: (this.reviewCard ||= $('#review-card')), reviewLevel: () => this.reviewLevel, setReviewLevel: (id) => this.setReviewLevel(id), sync: (t) => this.syncRuled(t), load: () => this.openLoad() };
       const v = await variants.hostAnalysis(id, host, { game: game != null ? +game : null, record, fresh });
-      if (this.rulesKey !== key) return;
+      if (v === undefined || this.rulesKey !== key) return;
       if (!v) { toast('That variant has no analysis board', { error: true }); location.replace('#/analysis'); return; }
       this.rulesVariant = v;
       this.renderRulesPositions();
