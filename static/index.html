@@ -164,7 +164,10 @@
           <h1>Puzzles</h1>
           <p class="muted">Positions Kairos found in its own games: mates through time, timeline forks, combinations over many boards. Pick a theme, or just start.</p>
         </div>
-        <a class="btn primary pzh-start" href="#/puzzles?new=1"><svg aria-hidden="true"><use href="#i-puzzle"/></svg>Start training</a>
+        <div class="pzh-go">
+          <a class="btn pzh-start hidden" id="pzh-mistakes" href="#/puzzles?mistakes=1" title="The puzzles you missed, until you solve them"><svg aria-hidden="true"><use href="#i-undo"/></svg>Practise your mistakes <span class="pzh-n" id="pzh-mistakes-n"></span></a>
+          <a class="btn primary pzh-start" href="#/puzzles?new=1"><svg aria-hidden="true"><use href="#i-puzzle"/></svg>Start training</a>
+        </div>
       </header>
       <p class="pzh-error hidden" id="pzh-error"></p>
       <div class="pzh-top">
@@ -202,6 +205,10 @@
         </div>
       </div>
       <div id="pzh-groups"></div>
+      <section class="pzh-group hidden" id="pzh-votes-box">
+        <h2>Disliked by players (admins only)</h2>
+        <div class="pz-chips" id="pzh-votes"></div>
+      </section>
       <section class="pzh-group hidden" id="pzh-history-box">
         <h2>Your latest puzzles</h2>
         <div class="pz-chips" id="pzh-history"></div>
@@ -563,6 +570,7 @@
               <span class="pz-fb-icon"><img id="pz-fb-turn" alt="" src="pieces/king-white.svg" draggable="false"><svg class="ok" aria-hidden="true"><use href="#i-check"/></svg><svg class="bad" aria-hidden="true"><use href="#i-x"/></svg><span class="spin"></span></span>
               <div class="pz-fb-body"><strong id="pz-fb-title"></strong><span id="pz-fb-text"></span></div>
             </div>
+            <div class="pz-again-row hidden" id="pz-again-row"><button type="button" class="btn primary block" id="pz-again" title="Take the move back (Backspace)">Try again</button></div>
             <div class="pz-tools" id="pz-play-tools">
               <button type="button" class="ctrl-text" id="pz-hint" title="Show the square to move from (H); the round is then unrated"><svg aria-hidden="true"><use href="#i-search"/></svg><span id="pz-hint-text">Get a hint</span></button>
               <button type="button" class="ctrl-text invisible" id="pz-solution" title="Play the solution on the board (counts as not solved)"><svg aria-hidden="true"><use href="#i-eye"/></svg>View the solution</button>
@@ -574,6 +582,11 @@
               <div class="pz-after-links">
                 <a class="ctrl-text" id="pz-analyse" href="#/analysis"><svg aria-hidden="true"><use href="#i-search"/></svg>Analysis board</a>
                 <button type="button" class="ctrl-text" id="pz-retry"><svg aria-hidden="true"><use href="#i-undo"/></svg>Play again</button>
+              </div>
+              <div class="pz-vote hidden" id="pz-vote" role="group" aria-label="Did you like this puzzle?">
+                <span class="muted">Did you like this puzzle?</span>
+                <button type="button" class="pz-thumb up" id="pz-up" title="Good puzzle" aria-label="Good puzzle" aria-pressed="false"><svg aria-hidden="true"><use href="#i-thumb-up"/></svg></button>
+                <button type="button" class="pz-thumb down" id="pz-down" title="Bad puzzle" aria-label="Bad puzzle" aria-pressed="false"><svg aria-hidden="true"><use href="#i-thumb-down"/></svg></button>
               </div>
             </div>
           </div>
@@ -1431,6 +1444,8 @@
     <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
     <symbol id="i-half" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20 20 4"/><text x="3.5" y="11" font-size="9" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">1</text><text x="13.5" y="21" font-size="9" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">2</text></symbol>
     <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-thumb-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 11v9H4v-9ZM7 11l4-8a2.5 2.5 0 0 1 2.5 2.5V9H19a2 2 0 0 1 2 2.3l-1.1 7a2 2 0 0 1-2 1.7H7"/></symbol>
+    <symbol id="i-thumb-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 13V4h3v9ZM17 13l-4 8a2.5 2.5 0 0 1-2.5-2.5V15H5a2 2 0 0 1-2-2.3l1.1-7a2 2 0 0 1 2-1.7H17"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></symbol>
     <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.4 3.6a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
     <symbol id="i-swords" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="m13 19 6-6M16 16l4 4M19 21l2-2"/><path d="M9.5 6.5 13 3h3v3l-3.5 3.5"/><path d="m5 14 4 4M7 17l-3 3M3 19l2 2"/></symbol>

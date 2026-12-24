@@ -46,7 +46,7 @@ function kairosPage(hash) {
   if (head === 'admin' && id) params.set('case', id);
   const pages = ['home', 'puzzles', 'analysis', 'editor', 'games', 'rules', 'openings', 'practice', 'tutorial', 'player', 'admin', 'variants'];
   let name = head === '4p' ? 'variants' : pages.includes(head) ? head : head === 'game' && id ? 'game' : head === 'players' || head === 'leaderboard' ? 'community' : 'home';
-  if (head === 'puzzles' && (id === 'themes' || (!id && !params.get('new')))) name = 'puzzlethemes';
+  if (head === 'puzzles' && (id === 'themes' || (!id && !params.get('new') && !params.get('mistakes')))) name = 'puzzlethemes';
   return { name, params };
 }
 

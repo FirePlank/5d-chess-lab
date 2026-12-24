@@ -90,6 +90,52 @@ const dr = await call('puzzle_dashboard', { p_token: A, p_min: 1000, p_max: 1200
 assert.ok(dr.themes.every((t) => t.in_range <= t.total));
 assert.ok(dr.left < d.left);
 
+// Mistakes: the lost puzzles, the longest untouched first, until solved without a hint.
+const M = 'tokenMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM';
+assert.deepEqual(await call('puzzle_mistake', { p_token: M }), { left: 0, puzzle: null }, 'no mistakes yet');
+const [m0, m2, m3] = (await q('select id from public.puzzles order by id limit 3')).map((r) => r.id);
+for (const [id, win] of [[m0, false], [m2, false], [m3, true]]) await call('puzzle_round', { p_token: M, p_id: id, p_win: win, p_rated: true });
+const before = (await call('puzzle_dashboard', { p_token: M }));
+assert.equal(before.mistakes, 2);
+let mk = await call('puzzle_mistake', { p_token: M });
+assert.ok(mk.left === 2 && mk.puzzle.id === m0 && mk.puzzle.steps, 'the oldest mistake first');
+mk = await call('puzzle_mistake', { p_token: M, p_skip: [m0] });
+assert.ok(mk.left === 1 && mk.puzzle.id === m2, 'skipping one');
+assert.equal((await call('puzzle_round', { p_token: M, p_id: m0, p_win: true, p_rated: false })).fixed, false, 'a hint does not fix it');
+mk = await call('puzzle_mistake', { p_token: M });
+assert.ok(mk.left === 2 && mk.puzzle.id === m2, 'tried again: to the end');
+const fx = await call('puzzle_round', { p_token: M, p_id: m2, p_win: true, p_rated: true });
+assert.ok(fx.fixed && !fx.first && fx.diff === null, JSON.stringify(fx));
+assert.equal((await call('puzzle_round', { p_token: M, p_id: m2, p_win: false, p_rated: true })).fixed, false);
+const after = await call('puzzle_dashboard', { p_token: M });
+assert.ok(after.mistakes === 1 && after.rating === before.rating && after.solved === before.solved, 'fixed stays fixed, no rating change');
+assert.equal((await call('puzzle_round', { p_token: M, p_id: m3, p_win: false, p_rated: true })).fixed, false);
+assert.equal((await call('puzzle_dashboard', { p_token: M })).mistakes, 1, 'a solved puzzle never becomes a mistake');
+
+// Votes: on played puzzles only; changed and taken back.
+await call('puzzle_vote', { p_token: M, p_id: m0, p_vote: -1 });
+assert.equal((await call('puzzle_get', { p_token: M, p_id: m0 })).vote, -1);
+await call('puzzle_vote', { p_token: M, p_id: m3, p_vote: 1 });
+await call('puzzle_vote', { p_token: M, p_id: m3, p_vote: 0 });
+assert.equal((await call('puzzle_get', { p_token: M, p_id: m3 })).vote, null);
+const fresh = (await q('select id from public.puzzles order by id desc limit 1'))[0].id;
+await assert.rejects(call('puzzle_vote', { p_token: M, p_id: fresh, p_vote: 1 }), /Play the puzzle first/);
+await assert.rejects(call('puzzle_vote', { p_token: M, p_id: m0, p_vote: 5 }), /not a vote/);
+await assert.rejects(call('admin_puzzle_votes', {}), /Admins only/);
+
+// Signing in carries mistakes and votes into the account, also into one with puzzles already;
+// an admin sees the votes.
+const U = '00000000-0000-4000-8000-0000000000aa';
+await db.exec(`insert into auth.users (id) values ('${U}') on conflict do nothing; insert into public.profiles (user_id, name, admin) values ('${U}', 'Votes', true) on conflict (user_id) do update set admin = true;`);
+const key = 'u:' + U;
+await q('select private.puzzle_player($1)', [key]);
+await q('select private.adopt(private.pid($1), $2::uuid)', [M, U]);
+const kept = await q('select puzzle, vote, fixed_at is not null as fixed from private.puzzle_rounds where player = $1 order by puzzle', [key]);
+assert.deepEqual(kept, [{ puzzle: m0, vote: -1, fixed: false }, { puzzle: m2, vote: null, fixed: true }, { puzzle: m3, vote: null, fixed: false }]);
+await db.exec(`select set_config('request.jwt.claims', '{"sub":"${U}"}', false), set_config('request.jwt.claim.sub', '${U}', false)`);
+const votes = await call('admin_puzzle_votes', {});
+assert.ok(votes.length === 1 && votes[0].id === m0 && votes[0].down === 1 && votes[0].up === 0, JSON.stringify(votes));
+
 // Anonymous players cannot write the tables.
 await db.exec('set role anon');
 await assert.rejects(db.exec(`update public.puzzles set rating = 0`));

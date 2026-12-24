@@ -5,6 +5,18 @@ The puzzles are positions from Kairos's own games (its SPRT matches), found and 
 migrations (`scripts/puzzles_sql.py`). The page is `static/js/puzzles.js`; the database
 functions (`puzzle_next`, `puzzle_round`, ...) rate players and puzzles with Glicko-2.
 
+## After a mistake (2026-12-24)
+
+- A wrong action stays on the board with the reply that beats it and a sentence on why, until
+  *Try again*. The first one loses the puzzle, as on lichess.
+- An action that keeps the result but is not the best costs nothing: a mate at most two actions
+  longer than the puzzle's (`SLOWER_MATE`), or, where the puzzle does not end in mate, a position
+  still won (or held) by puzzlegen's thresholds. Kairos decides in up to 1.5 seconds.
+- *Practise your mistakes* gives the puzzles lost at first, the longest untouched first, until each
+  is solved without a hint. Ratings do not change.
+- Players can like or dislike a puzzle they have played. Admins see the disliked ones at the
+  bottom of the themes page.
+
 ## Second edition (2026-12-20)
 
 Feedback was that the jump from the tutorial to the puzzles was too big: even the lowest-rated

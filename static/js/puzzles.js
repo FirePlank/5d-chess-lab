@@ -8,17 +8,21 @@
 // the line's action and the listed variants, or, when the list is incomplete, what Kairos finds
 // keeps the result), "mates" (any mate). Off the stored line (after a variant that changes what
 // follows, or an answer Kairos judged), Kairos in the browser judges the following answers and
-// plays the replies. Any checkmate wins. A wrong action is taken back after a moment; the first
-// one loses the puzzle (rated once, as lichess), and you can still finish it. A hint shows the
+// plays the replies. Any checkmate wins. A wrong action stays on the board with the reply that
+// beats it until you try again, and stays in the move list; the first one loses the puzzle
+// (rated once, as lichess), and you can still finish it. An action that keeps the result but is
+// not the best (a slower mate) costs nothing: the player looks for the better one. The puzzles
+// lost at first can be practised again (#/puzzles?mistakes=1) until solved without a hint. A hint shows the
 // square to move from (a second one the move) and makes the round unrated; the solution plays
 // the line out on the board.
 import { Rules } from './kairos.js';
 import { sounds } from './sound.js';
 import { moveText } from './notation.js';
 import { lanText } from './input.js';
-import { rpc, sb } from './net.js';
+import { rpc, query, sb } from './net.js';
 import { $, el, toast, store, parseLan, onWindow, scrollIntoBox } from './util.js';
 import { showStatus } from './game-status.js';
+import { account } from './account.js';
 
 /** The themes (puzzlegen's tags): name, description, group. */
 export const THEMES = {
@@ -115,16 +119,17 @@ function pushSession(round) {
 const actionKey = (lan) => lan.trim().split(/\s+/).sort().join(' ');
 
 const REPLY_MS = 500;      // the defender's reply comes this long after a right action
-const WRONG_MS = 600;      // a wrong action stays this long before it is taken back
 const JUDGE_MS = 1500;     // Kairos's think when it judges an answer off the stored line
 const ENGINE_REPLY_MS = 1000;
 const WON_CP = 300;        // puzzlegen's thresholds (reported scale): a win, and holding
 const HOLD_FLOOR = -120;
+const SLOWER_MATE = 2;     // a mate this many actions longer than the puzzle's is a good move, not a mistake
 
 const FEEDBACK = {
   play: (p) => ['Your turn', `Find the best move for ${p.side === 'white' ? 'White' : 'Black'}.`],
   good: () => ['Best move!', 'Keep going…'],
   fail: () => ['That\'s not the move!', 'Try something else.'],
+  better: () => ['Good move, but there\'s better', 'Look for something even stronger.'],
   judge: () => ['Checking…', 'Kairos is looking at your move.'],
   reply: () => ['Best move!', 'Keep going…'],
   win: () => ['Puzzle success!', ''],
@@ -143,6 +148,30 @@ const IDEA_TEXT = {
 /** The line past the solution plays one action this often. */
 const IDEA_MS = 1100;
 
+/** The pieces a reply can capture: name and worth. */
+const CAPTURED = { P: ['pawn', 1], W: ['brawn', 1], N: ['knight', 3], B: ['bishop', 3], U: ['unicorn', 3], D: ['dragon', 3], C: ['common king', 3], R: ['rook', 5], S: ['princess', 7], Q: ['queen', 9], Y: ['royal queen', 20] };
+
+/** The FEN letter on square [l, t, x, y] of seat `c`'s board in view `v`, or null. */
+function pieceOn(v, [l, t, x, y], c) {
+  const b = v.boards.find((q) => q[0] === l && q[1] === t && +q[2] === +c);
+  if (!b) return null;
+  const rows = b[3].split('/');
+  let at = 0;
+  for (const tok of (rows[rows.length - 1 - y] || '').match(/\d+|[A-Za-z]/g) || []) {
+    if (/\d/.test(tok)) at += +tok;
+    else if (at++ === x) return tok;
+  }
+  return null;
+}
+
+function svgUse(id) {
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), use = document.createElementNS(ns, 'use');
+  use.setAttribute('href', '#' + id);
+  svg.setAttribute('aria-hidden', 'true');
+  svg.append(use);
+  return svg;
+}
+
 export class Puzzles {
   constructor(app) {
     this.app = app;
@@ -151,6 +180,7 @@ export class Puzzles {
     this.engine = app.engine;
     this.s = null;        // the puzzle being solved (see load)
     this.prefetch = null; // {key, promise} of the next puzzle
+    this.mistakes = null; // practising the lost puzzles: {seen: ids given, left}
     this.source = {
       mode: 'puzzle',
       rules: null,
@@ -172,7 +202,10 @@ export class Puzzles {
     $('#pz-solution').onclick = () => this.viewSolution();
     $('#pz-next').onclick = () => this.next();
     $('#pz-idea').onclick = () => this.playIdea();
+    $('#pz-again').onclick = () => this.tryAgain();
     $('#pz-retry').onclick = () => this.retry();
+    $('#pz-up').onclick = () => this.vote(1);
+    $('#pz-down').onclick = () => this.vote(-1);
     $('#pz-empty-retry').onclick = () => this.next({ replace: true });
     $('#pz-difficulty').replaceChildren(...DIFFICULTIES.map(([id, name]) => el('option', { value: id, text: name })));
     $('#pz-difficulty').onchange = (e) => setPuzzleFilter({ difficulty: e.target.value });
@@ -190,9 +223,11 @@ export class Puzzles {
   activate(params) {
     this.active = true;
     this.input.attach(this.source);
+    const id = params.get('id');
+    if (params.get('mistakes')) this.mistakes = { seen: [], left: null };
+    else if (!id || !(this.s && this.s.p.id === id)) this.mistakes = null;
     this.renderTop();
     this.renderSession();
-    const id = params.get('id');
     if (id && this.s && this.s.p.id === id) {
       this.orient();
       this.show();
@@ -231,7 +266,7 @@ export class Puzzles {
     const f = puzzleFilter();
     this.loading(true);
     try {
-      const p = await this.fetchNext(f);
+      const p = await (this.mistakes ? this.nextMistake() : this.fetchNext(f));
       if (!p) return this.empty(f);
       this.load(p);
       const url = `#/puzzles/${p.id}`;
@@ -240,6 +275,16 @@ export class Puzzles {
     } catch (e) {
       this.unavailable(e);
     }
+  }
+
+  /** The next of the player's lost puzzles, each once a visit; null after the last. */
+  async nextMistake() {
+    const m = this.mistakes;
+    const { left, puzzle } = await rpc('puzzle_mistake', { p_skip: m.seen });
+    m.left = left;
+    if (puzzle) m.seen.push(puzzle.id);
+    this.renderTop();
+    return puzzle;
   }
 
   fetchNext(f, ahead = false) {
@@ -274,6 +319,10 @@ export class Puzzles {
   empty(f) {
     this.loading(false);
     this.s = null;
+    if (this.mistakes) {
+      return this.showEmpty(this.mistakes.seen.length ? 'That was the last one' : 'No mistakes to practise',
+        this.mistakes.seen.length ? 'You have gone through all your mistakes. The ones you did not solve will be here next time.' : 'Puzzles you miss are kept here until you solve them.');
+    }
     const range = f.min != null || f.max != null ? ` rated ${f.min ?? '…'}–${f.max ?? '…'}` : '';
     const which = f.theme ? `${themeName(f.theme).toLowerCase()} puzzle` : 'puzzle';
     this.showEmpty('No more puzzles here', `There is no new ${which}${range} for you. Try another theme or range, or include the puzzles you have played.`);
@@ -282,6 +331,7 @@ export class Puzzles {
   showEmpty(title, text) {
     $('#pz-empty-title').textContent = title;
     $('#pz-empty-text').textContent = text;
+    $('#pz-empty-retry').classList.toggle('hidden', !!this.mistakes);
     $('#pz-empty').classList.remove('hidden');
     $('#pz-main').classList.add('hidden');
   }
@@ -299,8 +349,8 @@ export class Puzzles {
     this.tree = r.tree;
     this.s = {
       p, solver: p.side === 'white' ? 'w' : 'b', total: Math.ceil(p.solution.length / 2),
-      line: [0], cur: 0, step: 0, book: 0, bookStep: 0, exact: true, mode: 'play', failed: false,
-      hint: 0, hinted: false, shown: false, sent: null, busy: false, feedback: 'play', started: performance.now(),
+      line: [0], cur: 0, tries: [], step: 0, book: 0, bookStep: 0, exact: true, mode: 'play', failed: false,
+      hint: 0, hinted: false, shown: false, sent: null, vote: p.vote || 0, busy: false, feedback: 'play', started: performance.now(),
     };
     this.input.reset();
     this.board.clearMarks();
@@ -318,7 +368,7 @@ export class Puzzles {
     // As lichess: the solution is offered after a few seconds (sooner when unrated).
     this.solutionTimer = setTimeout(() => this.show(), 4000);
     // The next one, fetched meanwhile.
-    this.fetchNext(puzzleFilter(), true);
+    if (!this.mistakes) this.fetchNext(puzzleFilter(), true);
   }
 
   orient() {
@@ -330,6 +380,12 @@ export class Puzzles {
   last() { return this.s.line[this.s.line.length - 1]; }
   toMove(node) { return this.view(node).player ? 'b' : 'w'; }
 
+  /** The wrong action shown on the board, or null: {node, parent, why, reply}. */
+  shownTry() {
+    const s = this.s;
+    return (s && s.tries.find((t) => t.node === s.cur)) || null;
+  }
+
   myTurn() {
     const s = this.s;
     return !!s && s.mode !== 'view' && !s.busy && s.cur === this.last() && this.toMove(s.cur) === s.solver;
@@ -338,7 +394,8 @@ export class Puzzles {
   blockedHint() {
     const s = this.s;
     if (!s) return;
-    if (s.mode === 'view') toast('The puzzle is over: continue training, or open it on the analysis board');
+    if (this.shownTry() && s.mode !== 'view') toast('Press Try again to take the move back');
+    else if (s.mode === 'view') toast('The puzzle is over: continue training, or open it on the analysis board');
     else if (s.cur !== this.last()) toast('Go to the latest position to move');
     else if (s.busy) toast('One moment…');
   }
@@ -361,13 +418,23 @@ export class Puzzles {
     let verdict;
     try {
       verdict = await this.judge(lan, r.node);
+      // Not the puzzle's action: Kairos looks whether it is a mistake, or good but not the best.
+      if (!verdict.ok && !verdict.done && !verdict.res) verdict.res = await this.search(this.view(r.node).position, JUDGE_MS).catch((e) => { if (!this.active) throw e; return null; });
     } catch (e) {
       if (this.s !== s || s.mode === 'view') return;
+      if (!this.active) {
+        // The page was left while it was checked: the action is taken back, nothing is lost.
+        s.line.pop();
+        s.cur = this.last();
+        s.busy = false;
+        s.feedback = 'play';
+        return;
+      }
       toast('Could not check the move: ' + e.message, { error: true });
       verdict = { ok: false };
     }
     if (this.s !== s || s.mode === 'view') return;
-    if (!verdict.ok) return this.wrong(r.node);
+    if (!verdict.ok) return this.wrong(r.node, verdict.res, this.stillGood(verdict.res));
     s.step++;
     if (verdict.offBook) s.book = null;
     if (verdict.done) return this.solved();
@@ -415,7 +482,20 @@ export class Puzzles {
     if (p.outcome === 'hold') ok = res.mate != null ? res.mate < 0 : res.cp != null && -res.cp >= HOLD_FLOOR;
     else if (p.ends_in_mate) ok = res.mate != null && res.mate < 0 && -res.mate <= left;
     else ok = (res.mate != null && res.mate < 0) || (res.cp != null && -res.cp >= WON_CP);
-    return { ok, reply: res.bestmove, offBook: true, exact: false, done: last };
+    return { ok, res, reply: res.bestmove, offBook: true, exact: false, done: last };
+  }
+
+  /**
+   * Whether an action that is not the puzzle's still keeps its result by Kairos's search `res`
+   * of it: a mate at most SLOWER_MATE actions longer where the puzzle is to mate, else a win, or
+   * a hold. Such an action costs nothing.
+   */
+  stillGood(res) {
+    const s = this.s, p = s.p;
+    if (!res) return false;
+    const mate = res.mate != null && res.mate < 0 ? -res.mate : null; // the solver mates in
+    if (p.ends_in_mate) return mate != null && mate <= s.total - s.step - 1 + SLOWER_MATE;
+    return mate != null || (res.cp != null && -res.cp >= (p.outcome === 'hold' ? HOLD_FLOOR : WON_CP));
   }
 
   /** The defender's reply `lan` after the solver's action (Kairos's own when none, or it fails). */
@@ -454,26 +534,108 @@ export class Puzzles {
     this.show();
   }
 
-  /** A wrong action: lost (once), shown a moment, then taken back. */
-  wrong(node) {
+  /**
+   * A wrong action: lost (once). It stays on the board, with why it is wrong, until the player
+   * tries again (tryAgain), and in the move list. `res` is Kairos's search of it, if there was
+   * one. `good`: it keeps the result (stillGood), so nothing is lost by it.
+   */
+  wrong(node, res = null, good = false) {
     const s = this.s;
-    s.feedback = 'fail';
-    if (s.mode === 'play') {
+    s.feedback = good ? 'better' : 'fail';
+    s.busy = false;
+    if (s.mode === 'play' && !good) {
       s.mode = 'try';
       s.failed = true;
       this.send(false);
     }
+    s.line.pop();
+    let t = s.tries.find((x) => x.node === node);
+    if (!t) s.tries.push(t = { node, good, parent: this.last(), last: s.step + 1 >= s.total, why: '', reply: [] });
+    s.cur = node;
+    this.input.reset();
+    this.explain(t, res);
+    this.showFeedback();
+  }
+
+  /** Show wrong action `t`, looking up what it allows the first time. */
+  async explain(t, res = null) {
+    const s = this.s;
     this.show();
-    setTimeout(() => {
-      if (this.s !== s || this.last() !== node) return;
-      const parent = this.tree.nodes[node].parent;
-      this.tree = this.rules.call({ cmd: 'delete', node }).tree;
-      s.line.pop();
-      s.cur = parent;
-      s.busy = false;
-      this.input.reset();
+    if (!t.why) {
+      const v = this.view(t.node);
+      try {
+        if (v.status === 'stalemate') t.why = 'It is stalemate: a draw.';
+        else {
+          const r = res || await this.search(v.position, JUDGE_MS);
+          Object.assign(t, this.reason(t, v, r));
+        }
+      } catch (e) { /* stopped, or no engine: asked again when it is shown again */ }
+      if (this.s !== s || s.cur !== t.node) return;
+      if (!t.why) t.noWhy = true;
       this.show();
-    }, WRONG_MS);
+    }
+    this.board.setOverlay({ hint: [], pv: t.reply });
+    if (!t.reply.length) return;
+    // Both ends of the reply in view, however far it travels.
+    const on = t.reply.flatMap((m) => [m.from, m.to].map((q) => [q[0], this.board.n * q[1] + m.c]));
+    if (!this.board.showBoards(on)) this.board.frame(...this.board.boardsRect(on));
+  }
+
+  /** On a phone the panel scrolls under the board: back to what it says. */
+  showFeedback() {
+    const box = $('#pz-fb').closest('.side');
+    if (box) scrollIntoBox(box, $('#pz-fb'));
+  }
+
+  /** Why wrong action `t` fails, from the defender's best answer (search `res` of its view `v`). */
+  reason(t, v, res) {
+    const p = this.s.p, foe = p.side === 'white' ? 'Black' : 'White';
+    if (t.good) {
+      const what = p.ends_in_mate || res.mate < 0 ? 'It still forces checkmate, but there is a faster one.'
+        : p.outcome === 'hold' ? 'It holds too, but there is a stronger move.' : 'You are still winning, but there is a stronger move.';
+      return { why: what + (this.s.mode === 'play' ? ' It doesn\'t count as a mistake.' : ''), reply: [] };
+    }
+    if (!res.bestmove) return {};
+    const reply = res.bestmove.split(/\s+/).map(parseLan).filter(Boolean).map((m) => ({ ...m, c: v.player }));
+    let text = '';
+    try { text = moveText(this.rules.call({ cmd: 'line_san', node: t.node, line: res.bestmove + ' submit' }).actions[0]); } catch (e) { /* the LAN */ }
+    text = text || res.bestmove;
+    // The most valuable of the player's pieces it captures.
+    let best = null;
+    for (const m of reply) {
+      const c = pieceOn(v, m.to, m.c);
+      if (c && (c === c.toUpperCase()) === (p.side === 'white')) {
+        const q = CAPTURED[c.toUpperCase()];
+        if (q && q[1] >= 3 && (!best || q[1] > best[1])) best = q;
+      }
+    }
+    const answer = text + (best ? `, capturing your ${best[0]}` : '');
+    const cp = res.cp != null ? -res.cp : null; // the player's score
+    let why;
+    if (res.mate > 0) why = res.mate === 1 ? `It lets ${foe} checkmate with ${text}.` : `It lets ${foe} force checkmate, starting with ${answer}.`;
+    else if (p.ends_in_mate && t.last) why = `It isn't checkmate: ${foe} still has ${answer}.`;
+    else if (res.mate < 0) why = `You still win, but there is a much faster checkmate. ${foe}'s best answer is ${answer}.`;
+    else if (cp >= WON_CP) why = `You are still winning, but there is better. ${foe}'s best answer is ${answer}.`;
+    else if (cp <= -WON_CP) why = `It loses: ${foe} answers ${answer}.`;
+    else if (p.outcome === 'hold') why = `It doesn't hold: ${foe} answers ${answer}.`;
+    else why = `It lets the win slip: ${foe} answers ${answer}.`;
+    // A travel in words: the notation is hard to read for a beginner.
+    const go = reply.find((m) => m.from[0] !== m.to[0] || m.from[1] !== m.to[1]);
+    const what = go && CAPTURED[(pieceOn(v, go.from, go.c) || 'K').toUpperCase()];
+    if (go) {
+      const to = [go.from[1] !== go.to[1] ? `${go.to[1] < go.from[1] ? 'back ' : ''}to turn ${go.to[1]}` : '', go.from[0] !== go.to[0] ? `to timeline ${go.to[0] > 0 ? '+' : ''}${go.to[0]}` : ''].filter(Boolean).join(', ');
+      why += ` The ${what ? what[0] : 'king'} travels ${to}.`;
+    }
+    return { why, reply };
+  }
+
+  /** Take the wrong action shown back. */
+  tryAgain() {
+    const t = this.shownTry();
+    if (!t) return false;
+    if (this.pending) this.stopEngine();
+    this.goto(this.s.mode === 'view' ? t.parent : this.last());
+    return true;
   }
 
   solved() {
@@ -623,6 +785,23 @@ export class Puzzles {
     if (this.s) this.load(this.s.p);
   }
 
+  /** Like or dislike the puzzle, once it is over; pressing the same again takes it back. */
+  async vote(v) {
+    const s = this.s;
+    if (!s || s.mode !== 'view') return;
+    const old = s.vote;
+    s.vote = old === v ? 0 : v;
+    this.show();
+    try {
+      await rpc('puzzle_vote', { p_id: s.p.id, p_vote: s.vote });
+      s.p.vote = s.vote;
+    } catch (e) {
+      s.vote = old;
+      if (this.s === s) this.show();
+      toast('Could not save your vote: ' + e.message, { error: true });
+    }
+  }
+
   // ---------------------------------------------------------------- Kairos
   /** A search of `position` for `ms`: {cp|mate (the side to move's), bestmove}. */
   search(position, ms) {
@@ -665,7 +844,16 @@ export class Puzzles {
   // ---------------------------------------------------------------- moving around
   goto(id) {
     const s = this.s;
-    if (!s || !s.line.includes(id) || id === s.cur) return;
+    const t = s && s.tries.find((x) => x.node === id);
+    if (!s || (!t && !s.line.includes(id)) || id === s.cur || (t && s.busy)) return;
+    if (t) {
+      s.cur = id;
+      this.input.reset();
+      sounds.action(this.tree.nodes[id].san, { check: false });
+      this.showFeedback();
+      return this.explain(t);
+    }
+    if (this.shownTry()) this.board.setOverlay({ hint: [], pv: [] });
     const forward = s.line.indexOf(id) > s.line.indexOf(s.cur);
     s.cur = id;
     this.input.reset();
@@ -676,6 +864,7 @@ export class Puzzles {
   key(e) {
     const s = this.s;
     const k = e.key;
+    if (['Enter', ' ', 'Backspace', 'Escape', 'ArrowLeft'].includes(k) && this.tryAgain()) return true;
     if (k === 'Enter' || k === 'f' || k === 'F') this.input.submit();
     else if (k === 'Backspace') this.input.undo();
     else if (k === 'Escape') this.input.clear();
@@ -694,7 +883,14 @@ export class Puzzles {
 
   // ---------------------------------------------------------------- drawing
   renderTop() {
-    const f = puzzleFilter();
+    const f = puzzleFilter(), m = this.mistakes;
+    $('.pz-difficulty').classList.toggle('hidden', !!m);
+    $('#pz-next').textContent = m ? 'Next mistake' : 'Continue training';
+    if (m) {
+      $('#pz-theme-name').textContent = m.left ? `Your mistakes (${m.left} left)` : 'Your mistakes';
+      $('#pz-theme-desc').textContent = 'Puzzles you missed. Solve one without a hint and it leaves the list. Your rating doesn\'t change.';
+      return;
+    }
     $('#pz-theme-name').textContent = themeName(f.theme);
     const range = f.min != null || f.max != null ? `Rated ${f.min ?? 'any'}–${f.max ?? 'any'}` : '';
     $('#pz-theme-desc').textContent = [themeDesc(f.theme), range].filter(Boolean).join(' · ');
@@ -724,14 +920,16 @@ export class Puzzles {
     if (!this.active || !this.s) return;
     const s = this.s, p = s.p;
     // Feedback.
-    const [title, text] = FEEDBACK[s.feedback](p);
+    const t = this.shownTry(), feedback = t ? (t.good ? 'better' : 'fail') : s.feedback;
+    const [title, text] = t ? [FEEDBACK[feedback](p)[0], t.why || (t.noWhy ? '' : 'Kairos is looking for the reply…')] : FEEDBACK[feedback](p);
     const fb = $('#pz-fb');
-    fb.className = 'pz-fb ' + s.feedback;
+    fb.className = 'pz-fb ' + feedback;
     $('#pz-fb-title').textContent = title;
     $('#pz-fb-text').textContent = text;
     const turn = $('#pz-fb-turn');
     turn.src = `pieces/king-${p.side}.svg`;
     const over = s.mode === 'view';
+    $('#pz-again-row').classList.toggle('hidden', over || !this.shownTry());
     $('#pz-play-tools').classList.toggle('hidden', over);
     $('#pz-after').classList.toggle('hidden', !over);
     $('#pz-idea').classList.toggle('hidden', !this.ideaReady());
@@ -746,8 +944,8 @@ export class Puzzles {
       res.textContent = `Your rating ${sent.rating} (${sent.diff > 0 ? '+' : ''}${sent.diff})`;
       res.className = 'pz-result ' + (sent.diff >= 0 ? 'up' : 'down');
     } else if (over && sent && !sent.pending && sent.first === false) {
-      res.textContent = 'Played before: not rated again.';
-      res.className = 'pz-result';
+      res.textContent = sent.fixed ? 'Mistake fixed: it leaves your list.' : 'Played before: not rated again.';
+      res.className = 'pz-result' + (sent.fixed ? ' up' : '');
     } else if (over && sent && !sent.rated) {
       res.textContent = 'Hint used: not rated.';
       res.className = 'pz-result';
@@ -755,6 +953,9 @@ export class Puzzles {
       res.textContent = '';
       res.className = 'pz-result';
     }
+    // Votes: once the round is saved.
+    $('#pz-vote').classList.toggle('hidden', !(over && sent && sent.first != null));
+    for (const [id, v] of [['#pz-up', 1], ['#pz-down', -1]]) $(id).setAttribute('aria-pressed', String(s.vote === v));
     $('#pz-analyse').href = `#/analysis/puzzle/${p.id}${p.side === 'black' ? '/b' : ''}`;
     // The puzzle: its rating and themes once it is over (as lichess hides them while solving).
     const a = $('#pz-id');
@@ -780,11 +981,20 @@ export class Puzzles {
   renderMoves() {
     const s = this.s;
     const box = $('#pz-moves');
+    // The wrong tries at each position, under the action that was right there.
+    const triesAt = (id) => {
+      const list = s.tries.filter((t) => t.parent === id);
+      return list.length ? [el('div', { class: 'pz-tries' }, ...list.map((t) => {
+        const n = this.tree.nodes[t.node];
+        return el('button', { type: 'button', class: 'pz-try' + (t.good ? ' good' : '') + (t.node === s.cur ? ' cur' : ''), dataset: { id: t.node }, title: t.good ? 'Good, but there is better' : 'Not the move: show why' }, svgUse(t.good ? 'i-check' : 'i-x'), moveText(n) || n.lan);
+      }))] : [];
+    };
     if (s.line.length < 2) {
-      box.replaceChildren(el('div', { class: 'moves-empty', text: `${s.p.side === 'white' ? 'White' : 'Black'} to play.` }));
+      box.replaceChildren(el('div', { class: 'moves-empty', text: `${s.p.side === 'white' ? 'White' : 'Black'} to play.` }), ...triesAt(s.line[0]));
       return;
     }
     const rows = [];
+    let under = [];
     let row = null;
     const rootBlack = this.view(0).player;
     const present = this.view(0).present;
@@ -801,8 +1011,10 @@ export class Puzzles {
       const mine = (k % 2 === 1) === (s.solver === 'b');
       const idea = s.ideaFrom != null && i + 1 >= s.ideaFrom;
       row.append(el('div', { class: 'mv' + (c === s.cur ? ' cur' : '') + (mine && !idea ? ' pz-mine' : '') + (idea ? ' pz-idea' : ''), dataset: { id: c }, title: idea ? `${n.lan} (Kairos's line)` : n.lan }, moveText(n) || n.lan));
-      if (black) row = null;
+      under.push(...triesAt(s.line[i]));
+      if (black) { row = null; rows.push(...under); under = []; }
     });
+    rows.push(...under, ...triesAt(this.last()));
     box.replaceChildren(...rows);
     const cur = box.querySelector('.cur');
     scrollIntoBox(box, cur);
@@ -840,6 +1052,7 @@ export class PuzzleThemes {
       this.load();
     };
     $('#pzh-replay').onchange = (e) => { setPuzzleFilter({ replay: e.target.checked }); this.render(); };
+    account.onChange(() => { if (!$('#puzzles').classList.contains('hidden')) this.loadVotes(); });
     $('#pzh-groups').addEventListener('click', (e) => {
       const a = e.target.closest('a[data-theme]');
       if (a) setPuzzleFilter({ theme: a.dataset.theme || null });
@@ -863,6 +1076,18 @@ export class PuzzleThemes {
       $('#pzh-error').classList.remove('hidden');
     }
     this.render();
+    this.loadVotes();
+  }
+
+  /** For admins: the puzzles players dislike, the worst first. */
+  async loadVotes() {
+    const admin = !!(account.profile && account.profile.admin);
+    let list = [];
+    if (admin) try { list = await query('admin_puzzle_votes'); } catch (e) { /* not shown */ }
+    $('#pzh-votes-box').classList.toggle('hidden', !list.length);
+    $('#pzh-votes').replaceChildren(...list.map((v) => el('a', {
+      class: 'pzh-vote', href: `#/puzzles/${v.id}`, title: `Rated ${v.rating}, played ${v.plays} time${v.plays === 1 ? '' : 's'}`,
+    }, el('span', { text: `#${v.id}` }), el('span', { class: 'down' }, svgUse('i-thumb-down'), String(v.down)), el('span', { class: 'up' }, svgUse('i-thumb-up'), String(v.up)))));
   }
 
   renderFilters() {
@@ -892,6 +1117,8 @@ export class PuzzleThemes {
       $('#pzh-solved').textContent = String(d.solved);
       $('#pzh-played').textContent = String(d.played);
       $('#pzh-left').textContent = String(d.left);
+      $('#pzh-mistakes').classList.toggle('hidden', !d.mistakes);
+      $('#pzh-mistakes-n').textContent = String(d.mistakes || 0);
       $('#pzh-range-hint').textContent = d.range ? `Puzzles are rated ${d.range.min}–${d.range.max}.` : '';
     }
     const by = new Map((d ? d.themes : []).map((t) => [t.theme, t]));
