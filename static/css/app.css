@@ -1591,7 +1591,7 @@ html[data-home-prompt="dismissed"] .new-prompt { display: none; }
 .tut-option:disabled { cursor: default; opacity: .7; }
 .tut-option.right { border-color: var(--good); background: color-mix(in srgb, var(--good) 22%, var(--inset)); opacity: 1; }
 .tut-option.wrong { border-color: #c33; background: color-mix(in srgb, #c33 18%, var(--inset)); }
-.tut-option.picked { border-color: var(--muted); opacity: 1; }
+.tut-option.picked { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--inset)); opacity: 1; }
 .tut-feedback { padding: 10px 12px; border-radius: var(--r); font-size: 14px; line-height: 1.5; color: var(--text); background: var(--inset); border-left: 3px solid var(--border); }
 .tut-feedback.good { border-left-color: var(--good); }
 .tut-feedback.good strong { color: var(--good); }

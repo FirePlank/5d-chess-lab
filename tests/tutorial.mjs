@@ -50,6 +50,7 @@ for (const lesson of LESSONS) {
       }
       if (step.type === 'choose') {
         assert.ok(step.options.length >= 2 && step.options[step.answer] != null, 'options and answer');
+        if (step.predict) assert.equal(lesson.steps[i + 1]?.type, 'play', 'a guess is followed by the move that shows the answer');
       }
       if (step.type === 'click') {
         for (const t of step.targets) assert.ok(hasBoard(v, parsePlace(t, v.player)), `target ${t} exists`);

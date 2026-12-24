@@ -1,7 +1,8 @@
 // The tutorial's lessons (tutorial.js runs them; tests/tutorial.mjs plays every step through the
 // rules core). A lesson is a list of steps; a step is one short message and one thing to do:
 //   read     Continue when ready.
-//   choose   pick an answer (`options`, `answer`); a `predict` question has no wrong answer.
+//   choose   pick an answer (`options`, `answer`). `predict`: a guess, not judged here; the next step
+//            is the move that shows the answer, and its `ok` says it.
 //   click    click a board or square (`targets`; `all`: every one of them).
 //   play     an action on the board: `solution` (moves in 5DUCI notation, space separated) is
 //            the expected one, and the only one accepted unless a `goal` judges the action
@@ -648,7 +649,7 @@ export const LESSONS = [
         ok: 'As in chess.',
       },
       {
-        type: 'choose', at: [small('4k/5/5/5/K4:-1:1:w', '4k/5/2P2/5/K4:0:1:w')], predict: true,
+        type: 'choose', at: [small('4k/5/5/5/K4:-1:1:w', '4k/5/2P2/5/K4:0:1:w')],
         say: 'Your opponent’s timelines are above, so for a white pawn, which way is forward across timelines?',
         options: ['Up, toward Black’s timelines', 'Down, toward White’s'], answer: 0,
         ok: 'Up: the same way it walks up its own board.',
@@ -742,7 +743,7 @@ export const LESSONS = [
         mark: { boards: ['(0T2b)', '(0T1b)'] },
       },
       {
-        type: 'choose', check: true, predict: true,
+        type: 'choose', check: true,
         say: 'How can you answer a check on your king’s past self?',
         options: ['Move that king away', 'Block the rook’s path', 'Capture the rook'], answer: 2,
         ok: 'The past is frozen: that king can’t move, and nothing can be put on a past board.',
@@ -793,7 +794,7 @@ export const LESSONS = [
     ],
     steps: [
       {
-        type: 'choose', at: [TRICKY], predict: true,
+        type: 'choose', at: [TRICKY],
         say: 'If Black ends up with no legal turn but is **not** in check, who wins?',
         options: ['White', 'Nobody: it’s a draw (stalemate)'], answer: 1,
         ok: 'Stalemate is a draw. But in 5D, “no legal turn” has a twist: let’s see.',
@@ -830,7 +831,7 @@ export const LESSONS = [
         ok: 'The bishop’s **future self** on L0 took back: one turn back, one timeline down. A **self recapture**.',
       },
       {
-        type: 'choose', at: [SELF_RECAPTURE], predict: true,
+        type: 'choose', at: [SELF_RECAPTURE],
         say: 'What if your knight travelled **two** turns back instead of one?',
         options: ['The bishop could still take back', 'The bishop could not: two turns and one timeline isn’t a bishop move'], answer: 1,
         ok: 'Right. Let’s set it up: first move the knight.',
@@ -1129,7 +1130,7 @@ export const LESSONS = [
     ],
     steps: [
       {
-        type: 'choose', predict: true, at: [JURASSIC_FIRST, JURASSIC_FIRST_LINE],
+        type: 'choose', at: [JURASSIC_FIRST, JURASSIC_FIRST_LINE],
         say: 'Your rook on e2 can go back to e2 of any earlier turn. Which trip do you think is best?',
         mark: { squares: ['(0T6w)e2'], boards: ['(0T5w)', '(0T1w)'] },
         options: ['A short one: back to turn 5', 'A long one: back to turn 1'], answer: 1,

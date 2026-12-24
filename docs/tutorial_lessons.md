@@ -16,7 +16,7 @@ shape; don't invent one. `node tests/tutorial.mjs` plays every step through the 
 
 ## Shape of a lesson
 - `id`, `title`, `blurb`, `category`, a two-line `recap`, then `steps`.
-- One short message and one thing to do per step. Research rule R1: **25 words or fewer, two short sentences at most, the instruction first as an imperative** ("Checkmate in one. Line your bishop up..."); explanation comes after the move, in `ok`. The test only enforces 32. One new idea per step; show, guided try, independent try, twist; arrows/hints fade (the hint ladder is automatic); predict-then-reveal for counter-intuitive ideas; 5-9 steps per lesson.
+- One short message and one thing to do per step. Research rule R1: **25 words or fewer, two short sentences at most, the instruction first as an imperative** ("Checkmate in one. Line your bishop up..."); explanation comes after the move, in `ok`. The test only enforces 32. One new idea per step; show, guided try, independent try, twist; arrows/hints fade (the hint ladder is automatic); predict-then-reveal for counter-intuitive ideas (`predict`: only when the very next move shows the answer; the guess is never judged or the answer marked before it); 5-9 steps per lesson.
 - A `read` step followed by a `play` step without `at` is merged into one by the tutorial, so a
   `read` should lead into the instruction.
 - `play` steps: `solution`, and a `goal` (`goals.mate()`) when several actions are fine. `wrong`

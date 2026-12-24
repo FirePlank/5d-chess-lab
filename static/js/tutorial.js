@@ -192,6 +192,7 @@ export class Tutorial {
   start(i) {
     this.lesson = i;
     this.trail = [];
+    this.guess = null; // the answer to a `predict` question: { step, right }
     this.help = 0; // the most help a step of this lesson took: 0 none, 1 a clue or the piece, 2 the move
     this.board.fitted = false;
     $('#tut-title').textContent = this.cur.title;
@@ -540,12 +541,11 @@ export class Tutorial {
     if (this.phase !== 'doing') return;
     const buttons = [...document.querySelectorAll('#tut-options button')];
     if (st.predict) {
-      buttons.forEach((b, j) => {
-        if (j === st.answer) b.classList.add('right');
-        else if (j === i) b.classList.add('picked');
-        b.disabled = true;
-      });
-      this.success(i === st.answer ? 'Good guess!' : 'Not quite, and that’s fine.');
+      // A guess: it stays as picked, and the next step's move shows the answer (success()).
+      this.guess = { step: this.step, right: i === st.answer };
+      buttons[i].classList.add('picked');
+      buttons.forEach((b) => { b.disabled = true; });
+      this.success();
       return;
     }
     if (i === st.answer) {
@@ -615,9 +615,12 @@ export class Tutorial {
   success(lead) {
     this.phase = 'done';
     const st = this.st;
-    const praise = lead || (st.type === 'read' ? '' : PRAISE[Math.floor(Math.random() * PRAISE.length)]);
+    // The move after a guess shows whether it was right.
+    const guess = this.guess && this.guess.step === this.step - 1 ? this.guess : null;
+    const praise = lead || (guess ? (guess.right ? 'You guessed right!' : 'Not what you guessed.')
+      : st.type === 'read' || st.predict ? '' : PRAISE[Math.floor(Math.random() * PRAISE.length)]);
     this.render();
-    this.say(st.ok || '', 'good', praise);
+    this.say(st.ok || '', st.predict ? '' : 'good', praise);
     this.show();
   }
 
