@@ -17,6 +17,32 @@ functions (`puzzle_next`, `puzzle_round`, ...) rate players and puzzles with Gli
 - Players can like or dislike a puzzle they have played. Admins see the disliked ones at the
   bottom of the themes page.
 
+## Third rating (2026-12-24)
+
+A player pointed at a mate in one rated 600 that takes a rook check, a knight sent back in time in
+the same turn, and a check across two timelines from a piece that did not move. Two causes:
+
+- **A bug.** A step any checkmate solves stores no key moves, and the rating read travel and
+  combinations from the key moves: 1,551 of 2,573 puzzles had such a step. They also lacked the
+  travel themes (428 puzzles).
+- **The wrong measure.** Finding a move was measured only by Kairos's search effort. A search tries
+  every travel; people do not.
+
+Now every solver step is measured from its answer (`Sight` in puzzlegen; the easiest checkmate where
+any is right): travel, moves that must work together, no check on the king's own board, how far the
+checks come from, boards and timelines to read, checkmates that look right and fail, how few mates
+there are. The hardest step counts in full, the others in part, with a smaller share for search
+effort and for how late the idea pays off.
+
+The weights are fitted (`scripts/puzzles/fit_rating.py`, engine repo) on 285 rated rounds and on the
+225 checkmates in one that people had in 9,900 turns of real games. They found 43%: 73% when the
+board itself looks like checkmate, 34% when the check comes only from another board, 25% when it
+takes a new timeline. On results held out of the fit it predicts puzzles better than the second
+edition (log loss 0.633 against 0.656), real games slightly worse (0.564 against 0.537). The data is
+thin: the weights stay close to their starting values, and are worth refitting with more rounds.
+
+Median 1250 to 1060, highest 3200 to 2450. Players' ratings were not changed.
+
 ## Second edition (2026-12-20)
 
 Feedback was that the jump from the tutorial to the puzzles was too big: even the lowest-rated
