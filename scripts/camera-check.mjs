@@ -1,7 +1,7 @@
 // Checks the board's camera with many timelines, on phone and desktop windows, in the flat and 3D
 // views: Go to the present shows the boards on the present, and each move of an action being built
-// brings the board it makes into view, whole and clear of the tools and the submit bar. A
-// development tool, not part of the checks:
+// brings the board it makes into view, whole and clear of the tools and the submit bar, and taking
+// it back returns the camera, unless the user moved it. A development tool, not part of the checks:
 //   (cd .tools/pw && npm i playwright)   the local server on :8090, then
 //   node scripts/camera-check.mjs [size filter] [--shots dir]
 import { createRequire } from 'node:module';
@@ -46,13 +46,15 @@ function helpers() {
     const on = b.view.timelines.filter((t) => t.active && b.boards.has(`${t.l},${pv}`) && b.n * t.end[0] + t.end[1] === pv).map((t) => t.l);
     return { on: on.length, seen: on.filter((l) => whole(b, l, pv)).length, px: +b.cam.s.toFixed(1) };
   };
-  Object.assign(window, { camCheck: { frames, box, whole, present } });
+  const cam = (b) => ({ ...(b.target || b.cam) });
+  const near = (a, c) => Math.abs(a.x - c.x) * c.s < 1 && Math.abs(a.y - c.y) * c.s < 1 && Math.abs(a.s / c.s - 1) < 0.01;
+  Object.assign(window, { camCheck: { frames, box, whole, present, cam, near } });
 }
 
 async function standard(p, out) {
   for (const [gi, game] of GAMES.entries()) {
     const res = await p.evaluate(async ({ game, gi }) => {
-      const { frames, whole, present } = window.camCheck, an = kairosApp.pages.analysis, b = kairosApp.board, input = kairosApp.input;
+      const { frames, whole, present, cam, near } = window.camCheck, an = kairosApp.pages.analysis, b = kairosApp.board, input = kairosApp.input; input.autoSubmitBy = {}; // the draft stays to be looked at
       an.load(game); await frames();
       const rows = [], line = an.mainline(); let seed = 7 + gi;
       const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
@@ -62,6 +64,7 @@ async function standard(p, out) {
         rows.push({ kind: 'present', ply: i, ...present(b) });
         // An action built from here, each move after the user has zoomed in on the piece's board.
         for (const zoom of [0, 1]) {
+          const start = cam(b);
           for (let k = 0; k < 4; k++) {
             const v = b.view, moves = [];
             for (const t of v.timelines.filter((x) => x.status === 'mandatory')) {
@@ -78,14 +81,25 @@ async function standard(p, out) {
             if (!pick.length) break;
             const [sq, to] = pick[rnd(pick.length)];
             if (zoom) { b.lookAt(sq.l, sq.v, Math.min(b.w, b.h) / 14, false); await frames(1); }
-            const had = new Set(b.boards.keys());
+            const had = new Set(b.boards.keys()), was = cam(b);
             const n = input.draft.length; input.play(sq, to, input.promotionOptions(sq, to)[0]); await frames(4);
             if (input.draft.length !== n + 1) continue;
             const made = [...b.boards.values()].filter((x) => !had.has(`${x.l},${x.v}`));
             const arrival = made.filter((x) => made.length < 2 || x.l !== sq.l);
             rows.push({ kind: zoom ? 'move zoomed' : 'move', ply: i, on: arrival.length, seen: arrival.filter((x) => whole(b, x.l, x.v)).length, px: +b.cam.s.toFixed(1), made: made.map((x) => [x.l, x.v]) });
+            const mv = input.draft[input.draft.length - 1], again = async () => { input.draft.push(mv); input.refresh(); await frames(4); };
+            input.undo(); await frames(4);
+            rows.push({ kind: 'undo', ply: i, on: 1, seen: +near(cam(b), was) });
+            await again();
+            if (k === 1) { // the user looks elsewhere, then takes it back: the camera is theirs
+              const c = cam(b), mine = { x: c.x + 30, y: c.y, s: c.s }; b.moveTo(mine, false); await frames(1);
+              input.undo(); await frames(4);
+              rows.push({ kind: 'undo after a pan', ply: i, on: 1, seen: +near(cam(b), mine) });
+              b.moveTo(was, false); await frames(1); await again();
+            }
           }
           input.clear(); await frames();
+          if (!zoom) rows.push({ kind: 'clear', ply: i, on: 1, seen: +near(cam(b), start) });
         }
       }
       return rows;
@@ -99,7 +113,7 @@ async function variant(p, id, out) {
   await p.evaluate((x) => { location.hash = '#/analysis?rules=' + x; }, id);
   await p.waitForFunction((x) => kairosApp.pages.variants.game?.v.id === x, id);
   out.push(...await p.evaluate(async (id) => {
-    const R = await import(new URL('js/variants/core/rules.js', location.href).href), { frames, whole, present } = window.camCheck;
+    const R = await import(new URL('js/variants/core/rules.js', location.href).href), { frames, whole, present, cam, near } = window.camCheck;
     const t = () => kairosApp.pages.variants.game, rows = []; let seed = 11;
     const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
     await frames(5);
@@ -115,12 +129,15 @@ async function variant(p, id, out) {
         if (!list.length) break;
         const m = list[rnd(list.length)], had = new Set(b.boards.keys()), n = t().draft.length;
         b.lookAt(m.from[0], m.from[1] + b.n, Math.min(b.w, b.h) / (1.7 * b.bh), false); await frames(1);
-        b.cbSquare(m.from); b.cbSquare(m.to); await frames(4);
-        document.querySelector('.promo-choice')?.click(); await frames(3);
+        const was = cam(b), play = async () => { b.cbSquare(m.from); b.cbSquare(m.to); await frames(4); document.querySelector('.promo-choice')?.click(); await frames(3); };
+        await play();
         if (t().draft.length !== n + 1) continue;
         const made = [...b.boards.values()].filter((x) => !had.has(`${x.l},${x.v}`) && !x.passed);
         const arrival = made.filter((x) => made.length < 2 || x.l !== m.from[0]);
         rows.push({ kind: 'move zoomed', ply: turn, on: arrival.length, seen: arrival.filter((x) => whole(b, x.l, x.v)).length, px: +b.cam.s.toFixed(1), made: made.map((x) => [x.l, x.v]) });
+        t().dom.undo.click(); await frames(4);
+        rows.push({ kind: 'undo', ply: turn, on: 1, seen: +near(cam(b), was) });
+        await play();
       }
       if (!R.submitStatus(t().cur, t().seat).ok) break;
       t().submit(); await frames(4);

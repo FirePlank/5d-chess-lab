@@ -228,6 +228,9 @@ export class MultiverseView {
     // The board editor, while it is open: it takes the pointer (see `editorInfo`) and draws over
     // the boards (`drawWorld`, `drawScreen`).
     this.editor = null;
+    // The camera around each move of the action being built (undoFollow), and how many there are.
+    this.draftCams = [];
+    this.drafted = 0;
     this.pointers = new Map();
     this.readColors();
     pieces.ready.then(() => this.redraw());
@@ -835,6 +838,25 @@ export class MultiverseView {
   }
 
   /**
+   * Moves of the action being built were taken back, down to `n` of them: the camera goes back to
+   * where it was before them, unless the user has moved it since. False if it was not that (the
+   * action was submitted, or another position is shown).
+   */
+  undoFollow(n) {
+    const back = this.draftCams[n], keys = back && [...back.before.keys()];
+    if (!back || keys.length !== this.boards.size || !keys.every((k) => this.boards.has(k))) return false;
+    const now = this.target || this.cam;
+    let at = now;
+    const same = (a, b) => Math.abs(a.x - b.x) * b.s < 1 && Math.abs(a.y - b.y) * b.s < 1 && Math.abs(a.s / b.s - 1) < 0.01;
+    for (const c of this.draftCams.splice(n).reverse()) {
+      if (!c || !same(at, c.to)) break;
+      at = c.from;
+    }
+    if (at !== now) this.moveTo(at);
+    return true;
+  }
+
+  /**
    * Centre the camera on the boards of the action shown (the boards it was played on and the ones
    * it made), even if they are in view already: clicking the current move in a move list.
    */
@@ -1171,13 +1193,17 @@ export class MultiverseView {
     const dt = Math.min(0.05, Math.max(0, (now - (this.lastStep || now)) / 1000));
     this.lastStep = now;
     const drafted = this.view && this.view.draft ? this.view.draft.length : 0;
+    const undone = drafted < this.drafted && this.undoFollow(drafted);
     if (this.following && this.w && this.view) {
       const { before } = this.following;
       this.following = null;
-      // A move taken back leaves the camera where it is, unless the whole action went.
-      if (drafted > this.drafted) this.followDraft(before);
-      else if (!drafted) this.followAction();
+      if (drafted > this.drafted) {
+        const from = this.target || this.cam;
+        this.followDraft(before);
+        this.draftCams[drafted - 1] = { before, from, to: this.target || this.cam };
+      } else if (!drafted && !undone) this.followAction();
     }
+    if (!drafted) this.draftCams = [];
     this.drafted = drafted;
     if (this.target) {
       const t = this.target;
