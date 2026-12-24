@@ -94,8 +94,22 @@ export function onTap(box, selector, fn) {
   box.addEventListener('pointerup', (e) => {
     const d = down;
     down = null;
-    if (d && e.pointerId === d.id) fn(d.item, e);
+    if (!d || e.pointerId !== d.id) return;
+    dropClick();
+    fn(d.item, e);
   });
+}
+
+/**
+ * The browser sends a click after the release, to whatever is under the finger by then: when the
+ * tap changed the page, that was another control (a move of the list below the engine lines).
+ */
+function dropClick() {
+  const drop = (e) => { if (e.detail) { e.preventDefault(); e.stopPropagation(); end(); } }; // detail 0: a key's click
+  const end = () => { removeEventListener('click', drop, true); removeEventListener('pointerdown', end, true); clearTimeout(timer); };
+  const timer = setTimeout(end, 700);
+  addEventListener('click', drop, true);
+  addEventListener('pointerdown', end, true);
 }
 
 export function el(tag, attrs = {}, ...children) {
