@@ -295,6 +295,7 @@ export class MoveInput {
     const moves = $('#draft-moves');
     const san = v.draftSan || [];
     moves.replaceChildren(...this.draft.map((m, i) => el('span', { class: 'chip', title: lanText(m), text: moveText({ san: san[i], sanFull: (v.draftSanFull || [])[i], lone: v.lone }) || lanText(m) })));
+    moves.scrollLeft = moves.scrollWidth;
     const hint = $('#draft-hint');
     $('#draft-submit').disabled = !v.canSubmit;
     if (v.canSubmit) {

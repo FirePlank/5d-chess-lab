@@ -435,32 +435,66 @@ export class MultiverseView {
     return [x0, y0, x1, y1];
   }
 
+  /**
+   * The part of the canvas boards can be seen in, {x0, y0, x1, y1}: without the labels along the
+   * top and left, the view tools and the action being built (on a phone they take a strip each).
+   */
+  room() {
+    const r = { x0: 28, y0: 24, x1: this.w, y1: this.h };
+    const area = this.canvas.parentElement, c = this.canvas.getBoundingClientRect();
+    if (area && !this.editor) for (const e of area.querySelectorAll('.draft-bar, .board-tools')) {
+      const q = e.getBoundingClientRect();
+      if (!q.width || !q.height) continue;
+      const [x0, y0, x1, y1] = [q.left - c.left, q.top - c.top, q.right - c.left, q.bottom - c.top];
+      if (y1 - y0 > x1 - x0) r.x1 = Math.min(r.x1, x0); // a column of tools on the right
+      else if (y0 + y1 < this.h) r.y0 = Math.max(r.y0, y1);
+      else r.y1 = Math.min(r.y1, y0);
+    }
+    // A canvas too small for them: rather under the bar than nothing.
+    if (r.y1 - r.y0 < this.h * 0.35) { r.y0 = 24; r.y1 = this.h; }
+    return r;
+  }
+  /** Where the world rectangle [x0, y0, x1, y1] is on the screen under camera `cam`, as drawn in the view shown. */
+  screenBox([x0, y0, x1, y1], cam) {
+    if (!this.perspOn) {
+      const at = (x, y) => [(x - cam.x) * cam.s + this.w / 2, (y - cam.y) * cam.s + this.h / 2];
+      return [...at(x0, y0), ...at(x1, y1)];
+    }
+    const keep = this.cam;
+    this.cam = cam;
+    const pts = [];
+    for (const x of [x0, x1]) for (const y of [y0, y1]) pts.push(toScreenPersp(this, x, y));
+    this.cam = keep;
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    // A board standing on the rectangle's far edge rises a board above it.
+    return [Math.min(...xs), Math.min(...ys) - this.bh * cam.s, Math.max(...xs), Math.max(...ys)];
+  }
+  /** Camera `cam` moved so that what it shows moves by (dx, dy) on the screen. */
+  shifted(cam, dx, dy) {
+    if (!this.perspOn) return { x: cam.x - dx / cam.s, y: cam.y - dy / cam.s, s: cam.s };
+    const [mx, my] = panDelta(this, dx, dy, cam.s);
+    return { x: cam.x + mx, y: cam.y + my, s: cam.s };
+  }
+  /** The largest scale at which `rect` fits in the room, `pad` px clear of its sides. */
+  scaleFor(rect, pad = 0, room = this.room()) {
+    const [x0, y0, x1, y1] = this.screenBox(rect, { x: (rect[0] + rect[2]) / 2, y: (rect[1] + rect[3]) / 2, s: 10 });
+    return 10 * Math.min((room.x1 - room.x0 - 2 * pad) / Math.max(1, x1 - x0), (room.y1 - room.y0 - 2 * pad) / Math.max(1, y1 - y0));
+  }
+  /** The camera at scale `s` with `rect` in the middle of the room. */
+  centredOn(rect, s, room = this.room()) {
+    let cam = { x: (rect[0] + rect[2]) / 2, y: (rect[1] + rect[3]) / 2, s };
+    for (let i = 0; i < 2; i++) {
+      const [x0, y0, x1, y1] = this.screenBox(rect, cam);
+      cam = this.shifted(cam, (room.x0 + room.x1 - x0 - x1) / 2, (room.y0 + room.y1 - y0 - y1) / 2);
+    }
+    return cam;
+  }
+
   /** Move the camera so that a world rectangle fits (with margins). */
   frame(x0, y0, x1, y1, animate = true, maxScale = 80) {
-    const padX = 48, padY = 56;
-    let s = Math.max(2, Math.min(maxScale, (this.w - 2 * padX) / Math.max(1, x1 - x0), (this.h - 2 * padY) / Math.max(1, y1 - y0)));
-    const t = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, s };
-    if (this.perspOn) {
-      // The 3D views: the rectangle's boards as they stand on the screen (no perspective, so the
-      // screen size is proportional to the scale) fill the view, their middle in its middle.
-      const keep = this.cam;
-      const pts = [];
-      for (const wx of [x0, x1]) for (const wy of [y0, y1]) pts.push([wx, wy]);
-      for (let i = 0; i < 3; i++) {
-        this.cam = t;
-        const sp = pts.map(([wx, wy]) => toScreenPersp(this, wx, wy));
-        // A board standing on the rectangle's far edge rises a board above it.
-        const xs = sp.map((p) => p[0]), ys = sp.map((p) => p[1]);
-        const rise = this.bh * t.s;
-        const spanX = Math.max(...xs) - Math.min(...xs) + 1, spanY = Math.max(...ys) - Math.min(...ys) + rise;
-        if (i === 0) t.s = s = Math.max(2, Math.min(maxScale, t.s * Math.min((this.w - 2 * padX) / spanX, (this.h - 2 * padY) / spanY)));
-        const [cx, cy] = [(Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys) - rise) / 2];
-        const [mx, my] = panDelta(this, this.w / 2 - cx, this.h / 2 - cy, t.s);
-        t.x += mx; t.y += my;
-      }
-      this.cam = keep;
-    }
-    this.moveTo(t, animate);
+    const rect = [x0, y0, x1, y1], room = this.room();
+    const s = Math.max(2, Math.min(maxScale, this.scaleFor(rect, this.w < 560 || this.h < 420 ? 4 : 20, room)));
+    this.moveTo(this.centredOn(rect, s, room), animate);
   }
   /** Pixels a square would get with the whole multiverse in view. */
   wholeScale() {
@@ -516,34 +550,65 @@ export class MultiverseView {
     if (!this.view) return;
     const v = this.presentV();
     const [a0, a1] = this.view.active;
-    const ys = [this.boardY(a0), this.boardY(a1), ...also.map((b) => this.boardY(b.l))];
     // Two turns back on a wide board; on a phone the present and the board before it, so the
     // squares stay big enough to tap (four boards across 375 px left them about 8 px each).
     const back = this.w < 560 ? 1 : 3;
-    const rows = new Map(); // each active timeline's first and last board column
+    const lines = new Map(); // each active timeline's first and last board column
     for (const b of this.boards.values()) {
       if (b.l < Math.min(a0, a1) || b.l > Math.max(a0, a1)) continue;
-      const q = rows.get(b.l) || [b.v, b.v];
-      rows.set(b.l, [Math.min(q[0], b.v), Math.max(q[1], b.v)]);
+      const q = lines.get(b.l) || [b.v, b.v];
+      lines.set(b.l, [Math.min(q[0], b.v), Math.max(q[1], b.v)]);
     }
-    const ends = [...rows.values()];
+    const [r0, r1] = this.presentRows(lines, v, also);
+    const ends = [...lines].filter(([l]) => this.row(l) >= r0 && this.row(l) <= r1).map(([, q]) => q);
     const first = Math.min(v, ...ends.filter((q) => q[1] === v).map((q) => q[0]));
     // One board before the present always stays, for the last move.
     const history = Math.min(back, Math.max(1, v - first));
     const ahead = Math.min(Math.max(v, ...ends.map((q) => q[1])) - v, back - history);
     const x0 = this.boardX(Math.min(Math.max(0, v - back + ahead), ...also.map((b) => b.v)));
     const x1 = this.boardX(Math.max(v + ahead, ...also.map((b) => b.v))) + this.bw;
-    let [y0, y1] = [Math.min(...ys) - 1.5, Math.max(...ys) + this.bh + 0.5];
-    // Many timelines: keep squares readable, centred on the main line.
-    const maxRows = Math.max(1, Math.floor((this.h - 112) / 14 / this.py));
-    if ((y1 - y0) / this.py > maxRows) {
-      const mid = this.boardY(0) + this.bh / 2;
-      y0 = mid - (maxRows * this.py) / 2;
-      y1 = mid + (maxRows * this.py) / 2;
+    this.frame(x0 - 1, r0 * this.py - 1.5, x1 + 1, r1 * this.py + this.bh + 0.5, animate, 60);
+  }
+  /**
+   * The rows [first, last] Go to the present shows: every active timeline if they fit with squares
+   * of a readable size, else as many as do, around the ones on the present (and those of `also`).
+   */
+  presentRows(lines, v, also) {
+    const rows = [...lines.keys(), ...also.map((b) => b.l)].map((l) => this.row(l));
+    if (!rows.length) return [0, 0];
+    const all = [Math.min(...rows), Math.max(...rows)];
+    const on = [...[...lines].filter(([, q]) => q[1] === v).map(([l]) => l), ...also.map((b) => b.l)].map((l) => this.row(l)).sort((a, b) => a - b);
+    if (!on.length) on.push(Math.max(all[0], Math.min(all[1], 0)));
+    // How many rows fit with squares of `px` (smaller on the larger boards of 4-player 5D).
+    const room = this.room();
+    const fits = (px) => {
+      let n = 1;
+      while (n <= all[1] - all[0] && this.scaleFor([0, -1.5, 1, n * this.py + this.bh + 0.5], 4, room) >= px * Math.min(1, 8 / this.bh)) n++;
+      return n;
+    };
+    const near = fits(14), far = fits(10), span = on[on.length - 1] - on[0] + 1;
+    if (all[1] - all[0] < near) return all;
+    if (span > near && span <= far) return [on[0], on[on.length - 1]];
+    let [r0, r1] = [on[0], on[on.length - 1]];
+    if (span > far) {
+      // Too far apart to show together: where most of them are, nearest the main line.
+      let best = null;
+      for (const r of on) {
+        const inside = on.filter((q) => q >= r && q < r + far), mid = (r + inside[inside.length - 1]) / 2;
+        if (!best || inside.length > best.n || (inside.length === best.n && Math.abs(mid) < Math.abs(best.mid))) best = { n: inside.length, mid, r0: r, r1: inside[inside.length - 1] };
+      }
+      ({ r0, r1 } = best);
     }
-    this.frame(x0 - 1, y0, x1 + 1, y1, animate, 60);
+    // Room left: the timelines around them.
+    while (r1 - r0 + 1 < near) {
+      if (r1 < all[1] && (r0 <= all[0] || r1 - on[on.length - 1] <= on[0] - r0)) r1++;
+      else if (r0 > all[0]) r0--;
+      else break;
+    }
+    return [r0, r1];
   }
   moveTo(t, animate = true) {
+    this.following = null;
     if (animate && prefs.animations) {
       if (this.targetMode !== 'spring') this.vel = { x: 0, y: 0, s: 0 };
       this.target = t;
@@ -558,6 +623,7 @@ export class MultiverseView {
     this.vel = { x: 0, y: 0, s: 0 };
   }
   zoomAt(factor, sx = this.w / 2, sy = this.h / 2) {
+    this.following = null;
     const base = this.target || this.cam;
     const s = Math.max(1.2, Math.min(220, base.s * factor));
     const [wx, wy] = [(sx - this.w / 2) / base.s + base.x, (sy - this.h / 2) / base.s + base.y];
@@ -610,12 +676,14 @@ export class MultiverseView {
     this.timelines = new Map(view.timelines.map((tl) => [tl.l, tl]));
     if (!prev || prev.size[0] !== w || prev.size[1] !== h || !this.fitted) {
       if (this.w) this.fit(false, true);
-    } else if (follow && prev.position !== view.position) {
+    } else if (follow && (prev.position !== view.position || (view.draft || []).length > (prev.draft || []).length)) {
       // Only a new position moves the camera: a page redrawing the same one (a clock, the server
       // confirming an action already shown, a realtime resync) leaves it where the user put it.
       // A position that arrives by itself (a spectator, or the opponent's action) moves the camera
       // only if it is on the present's boards; one looking at the past or elsewhere is left alone.
-      if (!live || this.watchingPresent(old, prev)) this.followAction();
+      // On the next frame: by then the page has drawn the bar over the board and a rule variant its
+      // turn, and a camera move the page makes itself takes its place (moveTo).
+      if (!this.following && (!live || this.watchingPresent(old, prev))) this.following = { before: old };
     }
     this.redraw();
   }
@@ -699,19 +767,7 @@ export class MultiverseView {
    */
   followAction() {
     const v = this.view;
-    // While an action is being built the camera stays where the player put it: following each
-    // move would zoom out to fit the boards it will make, before it is even submitted.
-    if (v.draft && v.draft.length) return;
-    const made = [];
-    for (const m of [...(v.last || []), ...(v.draft || [])]) {
-      const c = m.c ?? v.player;
-      const vf = this.n * m.from[1] + c, vt = this.n * m.to[1] + c;
-      made.push([m.from[0], vf + 1]);
-      // A move to a board that was not the latest of its timeline arrives on a new timeline.
-      const br = (v.branches || []).find((b) => b[1] === m.to[0] && this.n * b[2] + b[3] === vt + 1);
-      const sameBoard = m.from[0] === m.to[0] && m.from[1] === m.to[1];
-      made.push([br && !sameBoard ? br[0] : m.to[0], vt + 1]);
-    }
+    const made = this.madeBoards(v.last || []);
     const present = this.n * v.present + v.player;
     const next = v.timelines.filter((tl) => tl.status === 'mandatory').map((tl) => [tl.l, present]);
     const has = (b) => this.boards.has(`${b[0]},${b[1]}`);
@@ -720,6 +776,62 @@ export class MultiverseView {
     for (const set of sets) if (set.length && this.showBoards(set)) return;
     const last = shown.pop() || made.filter(has).pop();
     if (last) this.showBoards([last], true);
+  }
+
+  /**
+   * The timeline that seat `c` branched off timeline `l` with its first board in column `v`, or
+   * null: the newest of several from the same board, not one already in `taken` ([[l, v], ...]).
+   */
+  branchAt(l, v, c, taken = []) {
+    const own = (b) => this.n !== 2 || (b[0] > 0) === (c === 0); // White's timelines go one way, Black's the other
+    const on = (this.view.branches || []).filter((b) => b[1] === l && this.n * b[2] + b[3] === v && !taken.some((t) => t[0] === b[0] && t[1] === v));
+    on.sort((a, b) => own(b) - own(a) || Math.abs(b[0]) - Math.abs(a[0]));
+    return on.length ? on[0][0] : null;
+  }
+
+  /** The boards [l, v] that `moves` made: on each move's own timeline and where it arrived. */
+  madeBoards(moves) {
+    const v = this.view, made = [];
+    for (const m of moves) {
+      const c = m.c ?? v.player;
+      const vf = this.n * m.from[1] + c, vt = this.n * m.to[1] + c;
+      made.push([m.from[0], vf + 1]);
+      // A move to a board that was not the latest of its timeline arrives on a new timeline.
+      const sameBoard = m.from[0] === m.to[0] && m.from[1] === m.to[1];
+      made.push([(!sameBoard && this.branchAt(m.to[0], vt + 1, c, made)) || m.to[0], vt + 1]);
+    }
+    return made;
+  }
+
+  /**
+   * After a move of an action being built: the board it made is brought into view, whole, moving
+   * no further than that takes and keeping the zoom (following every move by zooming out to all of
+   * them was too much). A travel makes two boards: both if they fit, else the one it arrived on.
+   */
+  followDraft(before) {
+    const at = this.view.draft[this.view.draft.length - 1].from[0];
+    // The boards that were not there before the move (`before`), the one it arrived on last.
+    const made = [...this.boards.values()].filter((b) => !b.passed && !before.has(`${b.l},${b.v}`)).map((b) => [b.l, b.v])
+      .sort((a, b) => (b[0] === at) - (a[0] === at));
+    if (!made.length) return;
+    const room = this.room(), c = this.target || this.cam;
+    const rect = (list) => {
+      const xs = list.map((b) => this.boardX(b[1])), ys = list.map((b) => this.boardY(b[0])), m = 0.4;
+      return [Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) + this.bw + m, Math.max(...ys) + this.bh + m];
+    };
+    const both = rect(made), one = rect(made.slice(-1));
+    const r = this.scaleFor(both, 0, room) >= c.s ? both : one;
+    const s = Math.min(c.s, this.scaleFor(r, 0, room));
+    // Zooming out keeps the middle of the view where it is.
+    let cam = { x: c.x, y: c.y, s };
+    for (let i = 0; i < 2; i++) {
+      const [x0, y0, x1, y1] = this.screenBox(r, cam);
+      const by = (lo, hi, a, b) => (lo < a ? a - lo : hi > b ? b - hi : 0);
+      const dx = by(x0, x1, room.x0, room.x1), dy = by(y0, y1, room.y0, room.y1);
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) break;
+      cam = this.shifted(cam, dx, dy);
+    }
+    if (cam.x !== c.x || cam.y !== c.y || cam.s !== c.s) this.moveTo(cam);
   }
 
   /**
@@ -733,27 +845,34 @@ export class MultiverseView {
     for (const m of v.last) {
       const c = m.c ?? v.player;
       const vf = this.n * m.from[1] + c, vt = this.n * m.to[1] + c;
-      const br = (v.branches || []).find((b) => b[1] === m.to[0] && this.n * b[2] + b[3] === vt + 1);
       const sameBoard = m.from[0] === m.to[0] && m.from[1] === m.to[1];
-      list.push([m.from[0], vf], [m.from[0], vf + 1], [br && !sameBoard ? br[0] : m.to[0], vt + 1]);
+      list.push([m.from[0], vf], [m.from[0], vf + 1], [(!sameBoard && this.branchAt(m.to[0], vt + 1, c, list)) || m.to[0], vt + 1]);
     }
     const on = list.filter((b) => this.boards.has(`${b[0]},${b[1]}`));
     if (!on.length) return;
-    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    for (const [l, vv] of on) {
-      const x = this.boardX(vv), y = this.boardY(l);
-      x0 = Math.min(x0, x); x1 = Math.max(x1, x + this.bw);
-      y0 = Math.min(y0, y); y1 = Math.max(y1, y + this.bh);
-    }
-    const c = this.target || this.cam, top = 24;
-    const fit = Math.min(this.w / (x1 - x0 + this.bw), (this.h - top) / (y1 - y0 + this.bh));
+    const c = this.target || this.cam, rect = this.boardsRect(on);
     // Keep the zoom unless the boards do not fit; then zoom out, but not below readable.
-    const s = Math.min(c.s, Math.max(fit, Math.min(c.s, MultiverseView.FOLLOW_MIN_SCALE)));
-    this.moveTo({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 - top / 2 / s, s });
+    const s = Math.min(c.s, Math.max(this.scaleAround(rect), Math.min(c.s, MultiverseView.FOLLOW_MIN_SCALE)));
+    this.moveTo(this.centredOn(rect, s));
   }
 
   /** Square size (px) below which following an action would make the boards unreadable. */
   static get FOLLOW_MIN_SCALE() { return 10; }
+
+  /** The world rectangle around boards `[l, v]`. */
+  boardsRect(list) {
+    const xs = list.map((b) => this.boardX(b[1])), ys = list.map((b) => this.boardY(b[0]));
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs) + this.bw, Math.max(...ys) + this.bh];
+  }
+  /**
+   * The scale to show the boards in `rect` at: with half a board around them, or with less where
+   * the room is small (a phone), so that they stay readable.
+   */
+  scaleAround(rect) {
+    const min = MultiverseView.FOLLOW_MIN_SCALE;
+    const at = (m) => this.scaleFor([rect[0] - m, rect[1] - m, rect[2] + m, rect[3] + m]);
+    return Math.max(at(this.bw / 2), Math.min(min, at(0.4)));
+  }
 
   /**
    * Bring boards `[l, v]` into view, zooming out (never in) to fit them with half a board around.
@@ -761,26 +880,17 @@ export class MultiverseView {
    * which then centres on them at that scale).
    */
   showBoards(list, force = false) {
-    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    for (const [l, vv] of list) {
-      const x = this.boardX(vv), y = this.boardY(l);
-      x0 = Math.min(x0, x); x1 = Math.max(x1, x + this.bw);
-      y0 = Math.min(y0, y); y1 = Math.max(y1, y + this.bh);
-    }
-    const c = this.target || this.cam;
-    const top = 24; // the turn labels along the top
+    const rect = this.boardsRect(list), c = this.target || this.cam, room = this.room();
     // Already in view (with a little room)? Leave the camera where the user put it.
     const m = 0.4;
-    const [sx0, sy0] = [(x0 - m - c.x) * c.s + this.w / 2, (y0 - m - c.y) * c.s + this.h / 2];
-    const [sx1, sy1] = [(x1 + m - c.x) * c.s + this.w / 2, (y1 + m - c.y) * c.s + this.h / 2];
-    if (sx0 >= 28 && sy0 >= top && sx1 <= this.w && sy1 <= this.h) return true;
-    const fit = Math.min(this.w / (x1 - x0 + this.bw), (this.h - top) / (y1 - y0 + this.bh));
-    let s = Math.min(c.s, fit);
+    const [sx0, sy0, sx1, sy1] = this.screenBox([rect[0] - m, rect[1] - m, rect[2] + m, rect[3] + m], c);
+    if (sx0 >= room.x0 - 1 && sy0 >= room.y0 - 1 && sx1 <= room.x1 + 1 && sy1 <= room.y1 + 1) return true;
+    let s = Math.min(c.s, this.scaleAround(rect));
     if (s < MultiverseView.FOLLOW_MIN_SCALE) {
       if (!force) return false;
       s = Math.min(c.s, MultiverseView.FOLLOW_MIN_SCALE);
     }
-    this.moveTo({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 - top / 2 / s, s });
+    this.moveTo(this.centredOn(rect, s, room));
     return true;
   }
 
@@ -1060,6 +1170,15 @@ export class MultiverseView {
   step(now = performance.now()) {
     const dt = Math.min(0.05, Math.max(0, (now - (this.lastStep || now)) / 1000));
     this.lastStep = now;
+    const drafted = this.view && this.view.draft ? this.view.draft.length : 0;
+    if (this.following && this.w && this.view) {
+      const { before } = this.following;
+      this.following = null;
+      // A move taken back leaves the camera where it is, unless the whole action went.
+      if (drafted > this.drafted) this.followDraft(before);
+      else if (!drafted) this.followAction();
+    }
+    this.drafted = drafted;
     if (this.target) {
       const t = this.target;
       if (this.targetMode === 'lerp') {

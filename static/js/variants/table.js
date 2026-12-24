@@ -1361,6 +1361,7 @@ export class Table {
     // A spell being aimed shows the bar too: its hint says how to aim.
     d.draft.classList.toggle('hidden', !playing || (!this.draft.length && !this.rec.blind && !this.spellArm));
     d.chips.replaceChildren(...this.draft.map((x) => el('span', { class: 'chip', text: x.text })));
+    d.chips.scrollLeft = d.chips.scrollWidth;
     d.undo.disabled = !this.draft.length;
     d.clear.disabled = !this.draft.length;
     d.peek.classList.toggle('hidden', !this.rec.blind);

@@ -823,6 +823,10 @@ table.games { width: 100%; border-collapse: collapse; font-size: 13px; }
   .draft-bar { top: 26px; bottom: auto; left: var(--s2); right: var(--s2); transform: none; max-width: none; }
   .draft-actions .btn { min-height: 40px; }
   .draft-hint:not(.bad) { display: none; }
+  /* The action's moves on one line (it scrolls to the latest): the bar must leave the boards room. */
+  .draft-bar { flex-wrap: wrap; }
+  .draft-moves { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .draft-moves .chip { flex: none; }
   .toast-host { top: auto; bottom: var(--s3); width: calc(100% - 2 * var(--s3)); }
 
   /* Game browser and rules: their own scroll area under the header. */
@@ -883,6 +887,12 @@ table.games { width: 100%; border-collapse: collapse; font-size: 13px; }
   .variant-setup { padding: 6px; }
   .coord-chip { display: none; }
   .tool { width: 34px; height: 34px; }
+  .draft-bar { width: calc(100% - 2 * var(--s3) - 84px); left: var(--s3); transform: none; }
+  .draft-hint:not(.bad) { display: none; }
+  /* The action's moves on one line (it scrolls to the latest): the bar must leave the boards room. */
+  .draft-bar { flex-wrap: wrap; }
+  .draft-moves { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .draft-moves .chip { flex: none; }
   .modal { max-height: calc(100dvh - 16px); overflow-y: auto; }
 }
 
