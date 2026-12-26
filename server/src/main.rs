@@ -1239,8 +1239,8 @@ impl Server {
             return Response::json(obj![
                 ("ok", true),
                 ("name", "kairos"),
-                // The engine commit (Cargo.lock's pin; see build.rs), short.
-                ("version", &env!("KAIROS_ENGINE_REV")[..env!("KAIROS_ENGINE_REV").len().min(7)]),
+                // The engine's release number and commit (Cargo.lock's; see build.rs).
+                ("version", env!("KAIROS_ENGINE_VERSION")),
                 ("engine", env!("KAIROS_ENGINE_REV")),
                 ("games", !self.games.dirs.is_empty()),
                 ("play", true)

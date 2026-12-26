@@ -23,6 +23,7 @@ import { Home } from './home.js';
 import { OnlineGame } from './online.js';
 import { VariantsPage } from './variants/page.js';
 import { reportCrash } from './crash.js';
+import { setBuiltEngine } from './engine-version.js';
 import { Puzzles, PuzzleThemes } from './puzzles.js';
 import { setRules } from './static-api.js';
 import { moveText, notationSettings, setNotation } from './notation.js';
@@ -241,10 +242,11 @@ async function showBuild() {
     if (!r.ok) return;
     const v = await r.json();
     app.build = v;
+    setBuiltEngine(v.engine);
     const a = $('#build');
     a.textContent = v.sha.slice(0, 7);
     const when = v.date ? ' · ' + v.date.slice(0, 16).replace('T', ' ') : '';
-    const engine = v.engine && v.engine.sha ? `\nEngine: Kairos ${v.engine.sha.slice(0, 7)}` : '';
+    const engine = v.engine && v.engine.sha ? `\nEngine: Kairos ${[v.engine.version, v.engine.sha.slice(0, 7)].filter(Boolean).join(' · ')}` : '';
     a.title = `Build ${v.sha.slice(0, 7)}${when}${v.subject ? '\n' + v.subject : ''}${engine}`;
     if (v.url) a.href = v.url;
     a.classList.remove('hidden');
@@ -313,6 +315,7 @@ async function main() {
   account.onChange(() => refreshAdminBadge());
   setInterval(() => { if (!document.hidden) refreshAdminBadge(); }, 5 * 60 * 1000);
   app.server = await serverInfo();
+  if (app.server) setBuiltEngine({ version: app.server.version, sha: app.server.engine, url: `https://github.com/FirePlank/5d-chess-engine/commit/${app.server.engine}` });
   app.pages = { analysis: new Analysis(app), play: new Play(app), editor: new Editor(app), games: new Games(app), openings: new Openings(app), practice: new Practice(app), tutorial: new Tutorial(app), player: new PlayerPage(app), admin: new AdminPage(app), community: new CommunityPage(app), home: new Home(app), game: new OnlineGame(app), puzzles: new Puzzles(app), puzzlethemes: new PuzzleThemes(app), variants: new VariantsPage(app), rules: rulesPage() };
   try {
     await app.pages.analysis.init();

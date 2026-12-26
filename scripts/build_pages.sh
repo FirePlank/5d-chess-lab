@@ -39,18 +39,19 @@ with open(os.path.join(root, 'files.json'), 'w') as f:
     json.dump({'ok': True, 'files': files}, f)
 print(f'{len(files)} record files')
 PY
-# The build, shown in the header: the site's commit, and the engine commit Cargo.lock pins
-# (games played in the browser record it, as the engine version they were played against).
+# The build, shown in the header: the site's commit, and the engine's release number and commit
+# from Cargo.lock (the engine card shows them, and games played in the browser record them).
 sha=${GITHUB_SHA:-$(git rev-parse HEAD)}
 repo=${GITHUB_REPOSITORY:-FirePlank/5d-chess-lab}
 engine=$(sed -n '/^name = "kairos"$/,/^$/s/^source = ".*#\([0-9a-f]*\)"$/\1/p' Cargo.lock)
-"${PYTHON:-python3}" - "$out/version.json" "$sha" "$repo" "$(git show -s --format=%cI "$sha" 2>/dev/null || true)" "$(git show -s --format=%s "$sha" 2>/dev/null || true)" "$engine" <<'PY'
+engine_version=$(sed -n '/^name = "kairos"$/,/^$/s/^version = "\(.*\)"$/\1/p' Cargo.lock)
+"${PYTHON:-python3}" - "$out/version.json" "$sha" "$repo" "$(git show -s --format=%cI "$sha" 2>/dev/null || true)" "$(git show -s --format=%s "$sha" 2>/dev/null || true)" "$engine" "$engine_version" <<'PY'
 import json, sys
-out, sha, repo, date, subject, engine = sys.argv[1:7]
+out, sha, repo, date, subject, engine, engine_version = sys.argv[1:8]
 json.dump({
     'sha': sha, 'date': date, 'subject': subject, 'url': f'https://github.com/{repo}/commit/{sha}',
-    'engine': {'sha': engine, 'url': f'https://github.com/FirePlank/5d-chess-engine/commit/{engine}'} if engine else None,
+    'engine': {'version': engine_version, 'sha': engine, 'url': f'https://github.com/FirePlank/5d-chess-engine/commit/{engine}'} if engine else None,
 }, open(out, 'w'))
 PY
 touch "$out/.nojekyll"
-echo "site in $out (engine ${engine:0:7})"
+echo "site in $out (Kairos $engine_version, engine ${engine:0:7})"

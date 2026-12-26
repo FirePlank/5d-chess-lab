@@ -10,6 +10,7 @@ import * as R from './core/rules.js';
 import { enginePlays, engineState } from './engine.js';
 import { $, el, toast, store, fmtScore, fmtNodes, winChance } from '../util.js';
 import { threadsSupported } from '../kairos.js';
+import { showEngineName } from '../engine-version.js';
 
 /** Thinking time per level (ms): the engine's own level weakens it further (noise, depth). */
 const LEVEL_MS = [0, 300, 400, 600, 800, 1200, 1800, 2500, 4000];
@@ -160,14 +161,12 @@ export class TableEngine {
     const bookHint = q('book-hint');
     if (bookHint) bookHint.classList.add('hidden');
     const d = this.dom = {
-      card, toggle: q('engine-toggle'), eval: q('engine-eval'), where: q('engine-where'), tech: q('engine-tech'),
+      card, toggle: q('engine-toggle'), eval: q('engine-eval'),
       stats: q('engine-stats'), deeper: q('engine-deeper'), linesBox: q('engine-lines'), progress: q('engine-progress'),
     };
     t.dom.engineSlot.replaceWith(card);
     // A variant Kairos does not play shows no engine card at all (analysis.js leaveRules clears this).
     document.getElementById('workspace')?.classList.toggle('ruled-no-engine', !this.plays);
-    q('engine-name').textContent = 'Kairos';
-    q('engine-name').parentElement.title = '';
     d.toggle.disabled = !this.plays;
     this.expanded = new Set(store('expandedLines') || []);
     this.readSettings();
@@ -305,12 +304,10 @@ export class TableEngine {
     const d = this.dom;
     if (!d || this.stopped) return;
     const t = this.t, st = this.shownPos(), info = this.info;
-    // As the standard card: "Kairos [NATIVE]" when the desktop app searches this variant.
+    // The desktop app, when it searches this variant.
     const ext = this.engine && this.engine.external && this.engine.external.playsVariant && this.engine.external.playsVariant(t.v.id) ? this.engine.external : null;
     const n = ext ? 1 : this.engine ? (this.engine.ready ? this.engine.threadsActive : threadsSupported ? this.engine.threads : 1) : 1;
-    d.tech.classList.toggle('hidden', !ext);
-    d.tech.title = ext ? 'Running natively on your computer (5D Chess Lab Engine)' : '';
-    d.where.textContent = ext ? '' : `· ${n} thread${n > 1 ? 's' : ''}`;
+    showEngineName(ext, n, '', d.card);
     d.toggle.checked = this.on && this.plays;
     const running = this.on && this.busy && !(info && info.done);
     d.card.classList.toggle('computing', !!running);

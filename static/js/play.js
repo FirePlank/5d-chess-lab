@@ -9,6 +9,7 @@ import { moveText } from './notation.js';
 import { openingAt, renderOpening, openingLink } from './opening.js';
 import { bookVariants } from './opening-tree.js';
 import { LocalPlay } from './local-play.js';
+import { builtEngineName } from './engine-version.js';
 import { saveGame } from './history.js';
 import { lanText } from './input.js';
 import { $, $$, el, toast, fmtClock, store, confirmDialog, onWindow, scrollIntoBox } from './util.js';
@@ -434,11 +435,10 @@ export class Play {
     const white = g.humanColor === 'w';
     const app = this.app;
     const engine = app.server
-      ? { where: 'server', version: `Kairos ${app.server.version || ''}`.trim() }
+      ? { where: 'server', version: builtEngineName(), build: app.server.engine || null }
       : {
         where: 'browser',
-        // The engine commit the site was built with (version.json; none on a local build).
-        version: app.build && app.build.engine ? `Kairos ${app.build.engine.sha.slice(0, 7)}` : 'Kairos (local build)',
+        version: builtEngineName(),
         build: app.build && app.build.engine ? app.build.engine.sha : null,
         threads: app.engine.threadsActive || app.engine.threads,
         hashMb: app.engine.hashMb,

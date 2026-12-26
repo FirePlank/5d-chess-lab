@@ -199,6 +199,7 @@ export class Games {
 
 function engineTitle(e) {
   const parts = [e.version];
+  if (e.build && !e.version.includes(e.build.slice(0, 7))) parts.push(`engine ${e.build.slice(0, 7)}`);
   if (e.where === 'browser') parts.push(`in the browser, ${e.threads} thread${e.threads === 1 ? '' : 's'}, ${e.hashMb} MB hash`);
   if (e.where === 'server') parts.push('on the kairos-web server');
   return parts.join(' · ');

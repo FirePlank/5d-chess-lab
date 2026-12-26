@@ -32,7 +32,7 @@ const STATES = {
 const dialog = (id) => `document.querySelectorAll('dialog[open]').forEach(d=>d.close());document.getElementById('${id}').showModal()`;
 const GAME = process.env.GAME || '';
 const PAGES = [
-  ['home', '#/'], ['analysis', '#/analysis'], ['editor', '#/editor'], ['play', '#/play'], ['openings', '#/openings'],
+  ['home', '#/'], ['analysis', '#/analysis'], ['analysis-settings', '#/analysis', `document.getElementById('engine-settings-btn').click()`], ['editor', '#/editor'], ['play', '#/play'], ['openings', '#/openings'],
   ['practice', '#/practice'], ['puzzles', '#/puzzles'], ['themes', '#/puzzles/themes'], ['tutorial', '#/tutorial'], ['lesson', '#/tutorial/jurassic'],
   ['variants', '#/variants'], ['practice-live', '#/practice', `document.querySelector('#practice-groups .checkmate').click()`],
   ['player', '#/player/26866761-4757-4638-aee0-f3f7e637b8c2'], ['menu', '#/', `document.getElementById('nav-toggle').click()`, null, true],

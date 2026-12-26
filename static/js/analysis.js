@@ -17,6 +17,7 @@ import { getGame, saveGame, putGame, recordLine } from './history.js';
 import { $, $$, el, toast, fmtScore, fmtNodes, winChance, recordScore, parseLan, store, confirmDialog, onWindow, morph, onTap } from './util.js';
 import * as fairplay from './fairplay.js';
 import { account } from './account.js';
+import { showEngineName } from './engine-version.js';
 import { trackOutput } from './steam-monitor.js';
 import { CastLink, validRoom, positionPacket, enginePacket } from './cast.js';
 import { EngineSwitch, externalEngines, engineChoice, setEngineChoice, removeEngine, addEngine, engineFromParams, APP_URL } from './external-engine.js';
@@ -972,20 +973,7 @@ export class Analysis {
     $('#engine-toggle').checked = this.engineOn && !this.suppressed;
     const ext = this.engine.external;
     const n = ext ? ext.threads : this.engine.ready ? this.engine.threadsActive : threadsSupported ? this.engine.threads : 1;
-    // "Kairos [NATIVE] 2.0.0": the badge right after the name, the version after it (it gives
-    // way first in a narrow column).
-    const engine = ext && ext.provider && ext.provider.engine ? ext.provider.engine : 'Kairos';
-    const ver = /^(.*?)\s+(v?\d[\w.-]*)$/.exec(engine);
-    $('#engine-name').textContent = ver ? ver[1] : engine;
-    $('#engine-name').parentElement.title = ext ? `${engine} · ${ext.info.name}: the 5D Chess Lab Engine app` : '';
-    $('#engine-tech').classList.toggle('hidden', !ext);
-    $('#engine-tech').classList.toggle('off', !!ext && !ext.online);
-    $('#engine-tech').title = ext ? (ext.online ? 'Running natively on your computer (5D Chess Lab Engine)' : 'The desktop app is not running') : '';
-    // The desktop engine's badge says enough there; its threads are in the tooltip.
-    $('#engine-where').textContent = ext ? (ver ? ver[2] : '') : `· ${n} thread${n > 1 ? 's' : ''}`;
-    if (ext) $('#engine-name').parentElement.title += ` (${n} thread${n > 1 ? 's' : ''})`;
-    // Fewer threads than asked for: why, as the browser said it (hover the thread count).
-    $('#engine-where').title = !ext && this.engine.threadNote ? this.engine.threadNote : '';
+    showEngineName(ext, n, (!ext && this.engine.threadNote) || '');
     const info = this.cache.get(this.cur);
     const s = this.searching;
     const running = this.engineOn && s && s.node === this.cur && !s.finished;
