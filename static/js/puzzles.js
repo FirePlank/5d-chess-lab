@@ -4,11 +4,14 @@
 // theme and rating range, one you have not played); #/puzzles/<id> is that puzzle.
 //
 // The puzzles are Kairos's (puzzlegen's site export, in public.puzzles). Each solver step says
-// how its answers are judged: "keys" (any action with all the key moves is right), "list" (only
+// how its answers are judged: "keys" (an action with all the key moves is right, if it still
+// wins or holds: Kairos looks), "list" (only
 // the line's action and the listed variants, or, when the list is incomplete, what Kairos finds
 // keeps the result), "mates" (any mate). Off the stored line (after a variant that changes what
 // follows, or an answer Kairos judged), Kairos in the browser judges the following answers and
-// plays the replies. Any checkmate wins. A wrong action stays on the board with the reply that
+// plays the replies. Any checkmate wins, and a puzzle
+// that ends in one goes on until it: the key moves alone, when they mate only later, are right
+// but not the end. A wrong action stays on the board with the reply that
 // beats it until you try again, and stays in the move list; the first one loses the puzzle
 // (rated once, as lichess), and you can still finish it. An action that keeps the result but is
 // not the best (a slower mate) costs nothing: the player looks for the better one. The puzzles
@@ -120,9 +123,12 @@ const actionKey = (lan) => lan.trim().split(/\s+/).sort().join(' ');
 
 const REPLY_MS = 500;      // the defender's reply comes this long after a right action
 const JUDGE_MS = 1500;     // Kairos's think when it judges an answer off the stored line
+const LONGER_MS = 5000;
 const ENGINE_REPLY_MS = 1000;
 const WON_CP = 300;        // puzzlegen's thresholds (reported scale): a win, and holding
 const HOLD_FLOOR = -120;
+const HELD_CP = 120;       // the win is gone at or under this, and a hold lost under the next
+const LOST_CP = -300;
 const SLOWER_MATE = 2;     // a mate this many actions longer than the puzzle's is a good move, not a mistake
 
 const FEEDBACK = {
@@ -434,7 +440,7 @@ export class Puzzles {
       verdict = { ok: false };
     }
     if (this.s !== s || s.mode === 'view') return;
-    if (!verdict.ok) return this.wrong(r.node, verdict.res, this.stillGood(verdict.res));
+    if (!verdict.ok) return this.wrong(r.node, verdict.res, verdict.good || this.stillGood(verdict.res));
     s.step++;
     if (verdict.offBook) s.book = null;
     if (verdict.done) return this.solved();
@@ -460,15 +466,45 @@ export class Puzzles {
     if (actionKey(st.canonical) === k) return { ok: true, reply: st.reply, exact: s.exact, done: last || !st.reply };
     const variant = (st.variants || []).find((x) => actionKey(x.action) === k);
     if (variant) return { ok: true, reply: variant.reply, exact: false, offBook: variant.same_next === false, done: last || !variant.reply };
-    if (st.accept === 'mates') return { ok: false };
     const moves = new Set(k.split(' '));
-    if (!st.keys.every((m) => moves.has(m))) return { ok: false };
-    // Every action with the key moves is right (filler on other boards does not matter), or
-    // the list is incomplete, or play is no longer on the exact line the list was made for:
-    // Kairos judges.
-    if (st.accept === 'keys') return { ok: true, reply: st.reply, exact: false, done: last };
+    if (!st.keys.length || !st.keys.every((m) => moves.has(m))) return { ok: false };
+    if (last && p.ends_in_mate) return this.mateLater(node);
+    if (st.accept === 'keys') return this.keysJudge(node, st, last);
     if (st.complete && s.exact) return { ok: false };
     return this.engineJudge(node, last);
+  }
+
+  /**
+   * The key moves of a mating step, played without the mate: right when they force it soon, and
+   * the puzzle goes on until the mate. Short of that they are the only winning idea all the
+   * same, so never a mistake while they win.
+   */
+  async mateLater(node) {
+    const s = this.s;
+    let res = await this.search(this.view(node).position, JUDGE_MS);
+    // Better, but no clear win: a longer look for the mate.
+    if (res.cp != null && -res.cp > 0 && -res.cp < WON_CP) res = await this.search(this.view(node).position, LONGER_MS);
+    const n = res.mate != null && res.mate < 0 ? -res.mate : null; // the solver mates in
+    if (n != null && n <= SLOWER_MATE) {
+      s.total = s.step + 1 + n;
+      return { ok: true, res, reply: res.bestmove, offBook: true, exact: false, done: false };
+    }
+    return { ok: false, res, good: n != null || (res.cp != null && -res.cp >= WON_CP) };
+  }
+
+  /**
+   * An action with the step's key moves and other moves on the other boards than the puzzle's:
+   * right unless one of those spoils it. The stored line's searches were far deeper than this
+   * one, so only a clear loss of the result counts.
+   */
+  async keysJudge(node, st, last) {
+    const s = this.s, p = s.p;
+    const res = await this.search(this.view(node).position, JUDGE_MS);
+    const mate = res.mate != null ? -res.mate : null, cp = res.cp != null ? -res.cp : null;
+    const left = s.total - s.step - 1;
+    let ok = mate != null ? mate > 0 : cp == null || cp >= (p.outcome === 'hold' ? LOST_CP : HELD_CP);
+    if (ok && p.ends_in_mate && mate != null && mate > left) ok = false; // a slower mate (stillGood)
+    return { ok, res, reply: st.reply, exact: false, done: last };
   }
 
   /** Kairos judges the action played to `node`: it keeps the puzzle's result. */

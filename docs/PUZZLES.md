@@ -17,6 +17,25 @@ functions (`puzzle_next`, `puzzle_round`, ...) rate players and puzzles with Gli
 - Players can like or dislike a puzzle they have played. Admins see the disliked ones at the
   bottom of the themes page.
 
+## Checkmate means checkmate (2026-12-27)
+
+A mate in one accepted its key move alone, which only forced mate a turn later. The generator had
+marked the step "any action with the key moves is right" from a list of actions cut off at 4,096,
+and the page never looked whether the last step mates. 162 puzzles were judged so; random other
+moves beside the key moves found an accepted action that does not mate in 84.
+
+- **The end is a checkmate.** Key moves that only force mate soon are right, and the puzzle goes on
+  until the mate. Key moves that still win are never a mistake.
+- **Other steps:** key moves with other side moves than the puzzle's are checked by Kairos; only a
+  clear loss of the result counts as wrong.
+- **The generator** claims "keys" only when it tried every action with them.
+- **Ratings:** such a step is rated by its easiest checkmate, or by the key moves and the mate they
+  force, whichever is easier. A move is filler only if the action mates without it. 280 puzzles
+  changed.
+
+lichess drops a mate in one when another move also clearly wins. Ours are kept: at least 238 of 360
+sampled one-turn checkmates have such a move, and they are most of the beginner puzzles.
+
 ## Third rating (2026-12-24)
 
 A player pointed at a mate in one rated 600 that takes a rook check, a knight sent back in time in
