@@ -1,0 +1,191 @@
+# The opening studies on the site: node scripts/studies.mjs data/studies/openings.txt
+# From the T0 Openings Guide v3 by Theory Gang, retold in short notes, with the guide's typos in the
+# lines fixed and its verdicts checked with Kairos.
+#   === study name | topics      ## chapter name | mode | side      > pinned text
+# A line is a whole game from the start (or from the chapter's `start:`); the first is the main line.
+# {notes} follow the action: glyphs, @arrows (@g5>f6 on the board just made) and squares (@f7), text, |h hint, |d answer to
+# other actions.
+
+=== 5D chess openings, part 1: solid defences | Openings, Turn Zero, Beginners
+> The main defences in Standard - Turn Zero, one opening per chapter. Based on the T0 Openings Guide v3 by Theory Gang (Los Bro SPQR, PseudoAbstractMeta, Mage, Neathp, CrazyPenguin, Narik, Mauer01, Nikita and others), retold in short notes and checked with the Kairos engine. Part 2 has the attacks, and there is a set of exercises on the traps.
+
+## Start here: why 1. Nf3 Nf6 | normal | w
+> Step through with the arrow keys, or click any action. The side lines are in the list too.
+{In 5D chess a piece can travel back to an earlier board. The most dangerous target is f7 (f2 for White): early on, only the king guards it. A queen or bishop that lands there from the future opens a new timeline with the king already in trouble. This is called the f7 sac, and every opening here is an answer to it.}
+1. e4 {!? White opens lines for the queen and the bishop at once. This is the Atonal Attack, in part 2.} / d5 {?! The natural reply, but now f7 is a target straight away.} 2. Qh5 {!? @h5>f7 Now the queen looks at f7, on this board and on earlier ones.} / Nf6 {?? Attacks the queen and loses. 2... Nh6 was the move.} 3. Bb5+ {!} / c6 4. Bxc6+ / bxc6 5. (0T5)Qh5>>(0T3)f7 {!! The f7 sac: the queen lands on f7 two turns ago, and Black has no answer.}
+1. Nf3 {! The most trusted first move. The knight stands in the way of the travels to f2, and it covers h4.} / Nf6 {! The same for Black: f7 is safe from the f-file, and a queen on h5 can be taken.} 2. d4 {= White closes the diagonal to f2 (Classical f7 Defense). 2. c4 is the English and 2. e3 keeps every option open.}
+
+## Classical f7 Defense: the London setup | normal | w
+> The easiest opening to learn. The same setup works for both colours.
+1. Nf3 / Nf6 2. d4 {The pawn blocks the diagonal to f2.} / d5 {The same idea: the diagonal to f7 is closed.} 3. c3 {! A solid triangle of pawns. It also closes the line to the king that runs through past boards from a5.} / c6 {The recommended setup for both sides. The queens keep their options, but the knight on b1 (b8) is a little slow to come out.} 4. Bf4 {! The usual move, and Kairos's first choice as well. The bishop comes out before e3 shuts it in, and takes c7 and b8 away from Black. Watch the b2 pawn: nothing guards it now.} / Bf5 {= Black copies the idea.} 5. e3 {Now e3 is good: the bishop is already outside. Next come Bd3, Nbd2 and Qc2.}
+1. Nf3 / Nf6 2. d4 / d5 3. c3 / c6 4. Bg5 {!? @g5>f6 Asks a question of the knight on f6, the main defender of f7.} / Bg4 {= The same question back.} 5. e3 / e6 {Solid. Moving the f6 knight away early, with 5... Ne4, is risky: f7 loses its guard.} 6. h3 / Bh5 {Keep the bishop. Taking on f3 only helps the white queen.}
+1. Nf3 / Nf6 2. d4 / d5 3. c3 / c6 4. Bg5 / h6 {Chases the bishop.} 5. Bh4 {It keeps the pressure on f6 and guards f2.} / g5 {!? Wins time but weakens Black's own kingside.} 6. Bg3 {The bishop gets a good diagonal and still covers f2.}
+1. Nf3 / Nf6 2. d4 / d5 3. c3 / c6 4. e3 {?! Solid but passive: the c1 bishop is shut in. Bring it out first, then play e3.} / e6 {?! Black can do better by bringing the bishop out at once with Bg4 or Bf5.}
+1. Nf3 / Nf6 2. d4 / d5 3. c3 / c6 4. Nbd2 {Playable but slow. From b3 the knight can guard b2 later.} / Nbd7
+1. Nf3 / Nf6 2. d4 / d5 3. c3 / c6 4. Be3 {Guards f2 and is hard to break, but the f1 bishop has trouble getting out.} / Be6
+
+## Classical f7 Defense: 3. Nc3 and 3. Bd2 | normal | w
+> Two other ways to guard the king from the queen on a5. One of them hides a mate in one.
+1. Nf3 / Nf6 2. d4 / d5 3. Bd2 {The bishop guards the line from a5 to the king through the past.} / c6 {! Sets a trap.} 4. e3 {! The right reply: nothing gets in the bishop's way.}
+1. Nf3 / Nf6 2. d4 / d5 3. Bd2 / c6 4. c3 {?? Shuts the bishop's own diagonal.} / Qa5# {!! @a5>e1 Mate. The queen looks along the diagonal and back in time at the king on an earlier board, and the bishop no longer reaches it.}
+1. Nf3 / Nf6 2. d4 / d5 3. Bd2 / c6 4. Nc3 {?? The same mistake with the knight.} / Qa5# {Mate again.}
+1. Nf3 / Nf6 2. d4 / d5 3. Bd2 / Bd7 {Quiet. The bishop is a little passive here.}
+1. Nf3 / Nf6 2. d4 / d5 3. Nc3 {!? Develops and blocks the line. The guide does not like it: the knight must stay on c3, pinned to the king through time, until something stands on d2. Kairos is happy with it, so judge for yourself.} / Nc6
+
+## Symmetrical English | normal | w
+> 1. Nf3 Nf6 2. c4 c5. Neither side can start an f7 sac here, so the fight is about the queenside.
+1. Nf3 / Nf6 2. c4 {Leaves the d-pawn at home and takes space on the queenside.} / c5 3. Nc3 / Nc6 {The Four Knights. Whoever takes over the queenside gets the initiative.} 4. g3 {! Kairos's choice as well.} / g6 5. Bg2 / Bg7 {= The double fianchetto. Every piece has a job and the plans are clear. Castle before you move the d-pawn: with the king still in the middle, d3 or d4 can be punished.}
+1. Nf3 / Nf6 2. c4 / c5 3. Nc3 / Nc6 4. e3 {!? Flexible. Two plans from here: b3 with Bb2 to stay solid, or a3 and b4 to blow the queenside open.}
+
+## English: Jack the Ripper | normal | b
+> 1. Nf3 Nf6 2. c4 c6. Black keeps the f2 sac possible instead of copying White.
+1. Nf3 / Nf6 2. c4 / c6 {!? Black wants Qb6, with ideas against f2.} 3. Qb3 {Stops Qb6 from being a threat by offering the queens.} / Qb6 4. Qxb6 / axb6 {= The queens are gone early. White has the better pawns; Black is a tempo ahead and has the open a-file.} 5. d4 / Na6 {@a6>b4 The knight heads for b4, and then c2 with a fork.} 6. Bd2 {! Takes b4 away.}
+1. Nf3 / Nf6 2. c4 / c6 3. Qb3 / Qb6 4. Qxb6 / axb6 5. d3 {Like 5. d4, but now Ne4 is not possible and Nc5 is.} / Na6 6. Bd2 {!}
+1. Nf3 / Nf6 2. c4 / c6 3. Qb3 / Qb6 4. Qxb6 / axb6 5. Nc3 {!? Ryan's variation: White lets the fork happen. Only for players who are happy to walk their king.} / Na6 6. a3 / Nb4 7. Rb1 / Nc2+ 8. Kd1 {The king steps up to the knight, and the queens are off. Castling is gone, that is the price.}
+1. Nf3 / Nf6 2. c4 / c6 3. e3 {White keeps the queens on.} / Qb6 4. Qb3 {Qc2 and Qa4 are playable too.}
+
+## English: 2... e6 | normal | b
+> Black leaves the diagonal to f7 half open on purpose. Punishing it too fast backfires.
+1. Nf3 / Nf6 2. c4 / e6 3. Nc3 {! White prepares d4 and plays for the centre.} / b6 {The bishop will look at f3 from b7.} 4. d4 / Bb4 5. Bf4 / Bxc3+ 6. bxc3 {White has space, Black has the pawns on c3 and c4 to aim at.}
+1. Nf3 / Nf6 2. c4 / e6 3. c5 {!? Opens the way for Qb3 and a travel to f7.} / Bxc5 {Black looks at f2 first.} 4. Qb3 {?? Too slow.} / Bxf2+ {!} 5. Kxf2 {?? Loses at once. 5. Kd1 was forced.} / (0T5)Nf6>>(0T4)f4* {!! The knight jumps one turn back with a check that cannot be stopped.}
+
+## Sarp's Counterattack: 3. dxc5 | normal | b
+> 1. Nf3 Nf6 2. d4 c5. Black leaves the usual defence and strikes at the centre. Taking the pawn is what Black hopes for.
+1. Nf3 / Nf6 2. d4 / c5 {!? Sharp. At the top level White has found answers, but it is a good surprise weapon.} 3. dxc5 {?! Opens the diagonal to White's own king.} / Qa5+ {Wins the pawn back with a check. Kairos likes 3... e5 even more.} 4. Bd2 {The solid block.} / Qxc5 {= Black should not hurry to trade queens after this: White could win one back later by travelling.}
+1. Nf3 / Nf6 2. d4 / c5 3. dxc5 / Qa5+ 4. Qd2 {More active: the d-file is open. But the queen can end up pinned through time on d2.} / Qxc5
+1. Nf3 / Nf6 2. d4 / c5 3. dxc5 / Qa5+ 4. Nc3 {?? This does not close the line through the past, so the king is still in check there.} / Ne4 {!! Mate.}
+1. Nf3 / Nf6 2. d4 / c5 3. dxc5 / e6 {The bishop's line: calmer, with pressure on e3.} 4. Bd2 / Bxc5 5. e3 {! The only good move.} / Qb6 6. Qc1 {White holds, but Black has the easier game. Kairos would rather give the pawn with 6. Nc3 and develop.}
+1. Nf3 / Nf6 2. d4 / c5 3. dxc5 / e6 4. Bd2 / Bxc5 5. g3 {??} / Bxf2+ {!} 6. Kxf2 / Ne4+ 7. Ke1 / Qb6 {-+ f2 cannot be defended, on this board or on the earlier ones.}
+
+## Sarp's Counterattack: 3. c3 Qb6 | normal | b
+> The main line, and one of the most studied positions in 5D chess.
+1. Nf3 / Nf6 2. d4 / c5 3. c3 {! Closes the diagonal and keeps the centre.} / Qb6 {The queen looks at b2, d4 and f2.} 4. e3 {White holds the centre and asks the queen what she wants.} / Nc6 {! More pressure on d4, and e6 is kept back.} 5. d5 {! The best move. It starts the Dreamer's Variation, in the next chapter.}
+1. Nf3 / Nf6 2. d4 / c5 3. c3 / Qb6 4. Qb3 {Sarp's endgame: White offers the queens.} / Qxb3 {Black has to take.} 5. axb3 {= White is ahead in development, Black has the better pawns. A long game.}
+1. Nf3 / Nf6 2. d4 / c5 3. c3 / Qb6 4. e3 / e6 {?! Too slow.} 5. Nbd2 / cxd4 6. Nxd4 / Nc6 7. Nc4 {+= White is already chasing the queen.}
+1. Nf3 / Nf6 2. d4 / c5 3. c3 / Qb6 4. e3 / Nc6 5. Nbd2 {?! Here the knight gets in the way.} / cxd4 6. Nxd4 {Kairos prefers 6. Nc4, hitting the queen first.} / Nxd4 7. cxd4 {=+ White is behind in development and the king is a little open.}
+1. Nf3 / Nf6 2. d4 / c5 3. c3 / Qb6 4. e3 / Nc6 5. Bc4 {?! Aims at f7, but the bishop is needed at home, and Black closes the diagonal in one move.} / e6 {Good enough. Kairos prefers 5... d5, hitting the bishop.}
+1. Nf3 / Nf6 2. d4 / c5 3. c3 / Qb6 4. dxc5 {! Simple and good: White gives up the centre and gains time on the queen.} / Qxc5 5. Be3 / Qb5 6. Qb3 / Qxb3 7. axb3 / Nc6 {= White's pieces come out faster, Black's pawns are healthier.}
+1. Nf3 / Nf6 2. d4 / c5 3. c3 / Qb6 4. dxc5 / Qe6 {?! The Senatus Gambit: Black leaves the pawn and leans on the e-file. If White keeps control of e3, White is simply better.}
+
+## Dreamer's Variation and Monte Carlo's Gambit | normal | b
+> Pieces hang everywhere, and taking them is often the mistake. For experienced players.
+1. Nf3 / Nf6 2. d4 / c5 3. c3 / Qb6 4. e3 / Nc6 5. d5 {!} / Nb4 {!? @b6>b4 The knight cannot be taken: after cxb4 the black queen lands on b4 with mate.} 6. d6 {White shuts in Black's pieces. Kairos likes 6. Na3 more.} / e6 {~ Black is ahead in development, White has the space. White's own b1 knight and c1 bishop may never come out.}
+1. Nf3 / Nf6 2. d4 / c5 3. c3 / Qb6 4. e3 / Nc6 5. d5 / Nb4 6. g4 {?! Monte Carlo's Gambit, one of the first ideas found with computer help. Both pawns are bait. Kairos likes the calm 6... Ne4 best against it.} / Nxg4 {= The critical reply.} 7. Qa4 {? The queen attacks the knights on b4 and g4 together. It looks strong, but Black comes out better. Kairos plays 7. Na3 and calls it equal.}
+1. Nf3 / Nf6 2. d4 / c5 3. c3 / Qb6 4. e3 / Nc6 5. d5 / Nb4 6. g4 / Nbxd5 {? Takes the first bait.} 7. g5 {! @d1>d5 @g5>f6 Both knights are attacked, one falls.}
+1. Nf3 / Nf6 2. d4 / c5 3. c3 / Qb6 4. e3 / Nc6 5. d5 / Nb4 6. g4 / Nfxd5 {? The other knight, the same problem.} 7. a3 {! @d1>d5 @a3>b4 Again both knights are attacked. The c-pawn still may not take on b4.}
+1. Nf3 / Nf6 2. d4 / c5 3. c3 / Qb6 4. e3 / Nc6 5. d5 / Nb4 6. d6 / e6 7. g4 {? One move later the gambit is worse.} / Nxg4 8. Qa4 / Nxf2 {-/+ Black loses a knight anyway, so it takes a pawn and opens the king first. 8... Qc6 is even stronger.}
+
+=== 5D chess openings, part 2: attacks and tricks | Openings, Turn Zero, Attack
+> The sharper openings in Standard - Turn Zero, one per chapter. Based on the T0 Openings Guide v3 by Theory Gang (Los Bro SPQR, PseudoAbstractMeta, Mage, Neathp, CrazyPenguin, Narik, Mauer01, Nikita and others) and the Magic Wall guide, retold in short notes and checked with the Kairos engine. New to this? Start with part 1.
+
+## Mongolian Attack against 2... d5 | normal | w
+> 1. Nf3 Nf6 2. Nd4. One knight, many traps. Good against someone who does not know it, weaker against someone who does.
+1. Nf3 / Nf6 2. Nd4 {!? @d4>f5 From d4 the knight is ready to jump to f5 with mate whenever the black king has been pulled to f7. That is also why White does not fear an f2 sac here.} / d5 {Kairos's choice for Black.} 3. e3 / c6 4. Bd3 {!? The Trojan Trap.} / Bg4 {The natural move, attacking the queen. It is playable, but now Black has to be very careful.} 5. Qxg4 {!! White gives the queen for the bishop that guarded f5.} / Nxg4 6. Bf5 {Prepares a travel to f7.} / Nf6 {? 6... Qd7 was the move.} 7. (0T7)Bf5>>x(0T5)f7~ (>L1) {! The bishop lands on f7 two turns back.} / (1T5)Kxf7 {?? The losing move. 7... Kd7 still holds.} 8. (1T6)Qxg4 {On the new timeline White's queen is still there, and she takes the bishop. 8. Nf5 at once is even faster.} / (1T6)Qc8 9. (1T7)Qxc8 / (0T7)Qd8>x(1T7)c8 10. (1T8)Nf5 (0T8)Nf5 {!! A knight on f5 on both timelines, and Black has no defence.}
+1. Nf3 / Nf6 2. Nd4 / d5 3. e3 / c6 4. c4 {!? White makes a mess in the centre and defends f2 with threats. Risky in the long run: the f-file stays weak.}
+
+## Mongolian Attack against 2... c5 and 2... e6 | normal | w
+1. Nf3 / Nf6 2. Nd4 / c5 {Hits the knight and wins time.} 3. c3 {!? Leaves the knight there. White still wants the f7 sac.} / cxd4 {?! Greedy.} 4. Qb3 {!} / Qb6 {? Black offers the queens, but it does not work.} 5. Qc4 {!} / e6 {??} 6. (0T6)Qc4>>x(0T3)f7~ (>L1) {!!} / (1T3)Kxf7 7. (1T4)Nf5 {!! On the board where the queen landed, the knight is still on d4, and it jumps to f5. Mate cannot be stopped.}
+1. Nf3 / Nf6 2. Nd4 / c5 3. Nf5 {?! The Zigzag: the knight has now moved three times. It annoys Black's pawns, but Black is better with good play.} / e6 4. e3 {The knight may be taken: the e-file would open on Black's king.} / g6
+1. Nf3 / Nf6 2. Nd4 / c5 3. Nf5 / g6 {The Zigzag Gambit.} 4. Nd6+ {White gives the knight to wreck the pawns.} / exd6 {=+ The e-file is a real weakness, but Black is a piece up.}
+1. Nf3 / Nf6 2. Nd4 / e6 {Solid: f7 is hard to reach and Black gets quick play against f2.} 3. e3 / c5 4. Nf3 {The knight goes home to guard f2. White has lost time.}
+1. Nf3 / Nf6 2. Nd4 / e6 3. c3 {White insists on the f7 sac.} / c5 4. Qb3 / Qa5 {! The parallel defence: if White's queen travels, Black's queen travels too.}
+
+## Digolian Attack: 2. Na3 c6 | normal | w
+> The Mongolian with two knights. White gives time for traps.
+1. Nf3 / Nf6 2. Na3 {!? The knight goes to the centre by way of c4 or b5.} / c6 {Plans Qb6 and an f2 sac.} 3. Nc4 {Covers b6.} / d5 4. Nce5 {Hard to chase away, and it looks at f7.} / Be6 {! Best. Black guards f7 and is fine.} 5. e3 {Next Ng5 can bother the bishop.}
+1. Nf3 / Nf6 2. Na3 / c6 3. Nc4 / d5 4. Nce5 / Nbd7 {? Chases the knight but blocks the bishop that guarded f5.} 5. Nxf7 {! @f7 } / Kxf7 {?? The king may not take.} 6. (0T6)Nf3>>(0T5)f5~ {!! The other knight jumps one turn back to f5, and mate cannot be stopped.}
+1. Nf3 / Nf6 2. Na3 / c6 3. Nc4 / d5 4. Nce5 / Bf5 {? Looks natural, but f7 falls here too.} 5. Nxf7 {!} / Kxf7 {?? The same knight jump wins. Black had to move the queen instead.}
+1. Nf3 / Nf6 2. Na3 / c6 3. Nc4 / d5 4. Nce5 / Qb6 {Threatens Qxf2 and then a knight jump to f4.} 5. e3 {! Closes the diagonal and develops.}
+1. Nf3 / Nf6 2. Na3 / c6 3. Nc4 / d5 4. Nce5 / Bg4 5. Nxg4 / Nxg4 {= White lost time with the knight, Black has a softer f-file.}
+
+## Digolian Attack: 2... d5 and 2... e6 | normal | b
+> The good answers for Black, and one trap to know.
+1. Nf3 / Nf6 2. Na3 / d5 {! Kairos's first choice.} 3. Nb5 {Heads for d4.} / c5 {! Digolian Denied: the knight does not get d4, and Black takes the space.} 4. c4 {White breaks at the pawn chain.} / Nc6 {=}
+1. Nf3 / Nf6 2. Na3 / d5 3. Nb5 / c6 {Also good.} 4. Nbd4 {From here the knight guards f2 and looks at e6.} / Bg4 {Fine, but the next moves need care.} 5. e3 / e6 {Natural.} 6. h3 / Bh5 {? Walks into the trap. 6... Bxf3 was right.} 7. Nxe6 {!} / fxe6 8. Ne5 {!! White leaves the queen hanging.} / Bxd1 9. Kxd1 / Bd6 {?? Black had to see it coming: 9... Qa5 was needed.} 10. (0T10)Ne5>>x(0T8)e6 {!! Mate. The knight travels two turns back and lands on e6, next to the king.}
+1. Nf3 / Nf6 2. Na3 / e6 {Solid and slow. Black can take on a3 to damage the pawns, or just build up. White's tricks on e6 and f7 are gone.}
+
+## e3 structures | normal | w
+> 1. Nf3 Nf6 2. e3. A flexible setup that can turn into almost anything. The c1 bishop usually goes to b2.
+1. Nf3 / Nf6 2. e3 / d5 3. c4 {! The Inverse Sarp's: the same ideas as Black's, with an extra move. Be ready for ...d4, which breaks the pawns in front of the king.} / c6 {=}
+1. Nf3 / Nf6 2. e3 / d5 3. h3 {Stops Bg4 before it comes. A bit slow.}
+1. Nf3 / Nf6 2. e3 / d5 3. Nd4 {?! Goes into the Mongolian by another road.} / c6
+1. Nf3 / Nf6 2. e3 / c5 {Invites 3. c4 and a Symmetrical English.} 3. b3 {The bishop goes to b2 and looks at f6.} / d5 {! Takes the centre. Black can answer Bb2 with d4 and shut the bishop out.}
+1. Nf3 / Nf6 2. e3 / c5 3. b3 / Nc6 4. Bb2 / b6 {? Too slow.} 5. Ng5 {! 5. Bxf6 at once is strong too.} / e6 {??} 6. Bxf6 {! 6. Nxf7 wins as well. The knight that guarded h5 and f7 is gone.} / Qxf6 7. Qh5 / g6 8. (0T8)Qh5>>x(0T6)f7~ (>L1) {!! The queen lands on f7 two turns ago.}
+1. Nf3 / Nf6 2. e3 / c5 3. Bd3 {Guards c2, but the bishop is easy to hit from b4 or e5.}
+1. Nf3 / Nf6 2. e3 / e6 {The most flexible reply. Either side can still choose any structure.}
+1. Nf3 / Nf6 2. e3 / c6 {Asks whether White has seen the f2 sac.} 3. Bc4 {!? A trick that looks like a mistake.} / d5 {! =+ The right answer: hit the bishop and gain a move.}
+1. Nf3 / Nf6 2. e3 / c6 3. Bc4 / Qb6 {??} 4. Bxf7+ {!!} / Kxf7 {?? The king may not take, 4... Kd8 is forced.} 5. (0T5)Nf3>>(0T4)f5~ (>L1) {!! The knight jumps back to f5 and Black is lost.}
+
+## 1. e3 Nf6 2. Nf3: the f-file race | normal | w
+> The same moves in the other order. Now the f-file is the open door to f2, so the games are wilder.
+1. e3 / Nf6 2. Nf3 / e6 {Black plans to move the knight and the f-pawn, and then travel to f2 with the bishop.} 3. b3 {! Ready to trade that bishop.} / Ng4 4. Ba3 {! It has to be now.} / f5 5. Bxf8 {+= No bishop, no travel.}
+1. e3 / Nf6 2. Nf3 / e6 3. c3 {!? White wants Qb3 and a travel of its own first. The guide no longer recommends it. Kairos does not mind it.} / c5 {! Tones Defense: Black makes room for Qa5.} 4. Qb3 / Qa5 {! If White travels now, Black travels too, and Black's attack arrives first.}
+1. e3 / Nf6 2. Nf3 / Ng4 {?! A tricky try. With good play White comes out ahead.} 3. Ng5 {!} / f5 {Opens the bishop's road to f2.} 4. Qxg4 {The guide's line. Kairos prefers the calm 4. Bb5.} / fxg4 5. Nf7 {! Blocks the way.} / e6 6. Nxd8 / Kxd8 7. a3 / Na6 8. f4 {!? Threatens a travel to f7. Black has to give the knight to stop it.}
+
+## The Trojan's Trap | normal | w
+> 1. e3 Nf6 2. Nf3 d5 3. Bd3 c6 4. Ng5. White offers the queen. If Black gets through it, Black is winning; most people do not.
+1. e3 / Nf6 2. Nf3 / d5 3. Bd3 / c6 4. Ng5 {!? Uncovers the queen's view of g4 and h5.} / Bg4 {The move White is waiting for. It is playable, if Black knows what comes.} 5. Qxg4 {!!} / Nxg4 6. Bf5 {! Hits the knight, and eyes f7 on the earlier boards.} / Nf6 {?? 6... Qd7 was the only good move.} 7. (0T7)Bf5>>x(0T5)f7~ (>L1) {!!} / (1T5)Kd7 8. (1T6)Qxg4 / (1T6)Nxg4 9. (1T7)Bxd5 {! Another check, and this one decides.} / (0T7)Ng4 (1T7)cxd5 10. (0T8)Ne6 (1T8)Nf7 {!! Mate, with a knight on each timeline.}
+1. e3 / Nf6 2. Nf3 / d5 3. Bd3 / c6 4. Ng5 / Bg4 5. Qxg4 / Nxg4 6. Bf5 / Qc7 {A better try, but still not 6... Qd7.} 7. Nxf7 / Nxe3 {? 7... Qd7 holds on.} 8. fxe3 / Nd7 9. (0T9)Bf5>>x(0T7)f7~ (>L1) {!!} / (1T7)Kd8 10. (1T8)Ne6 {!! The king on d8 is caught.}
+1. e3 / Nf6 2. Nf3 / d5 3. Bd3 / c6 4. b3 {The quiet way.} / Bg4 5. h3 / Bh5 6. g4 {!? Chases the bishop to a better square and opens White's own king.} / Bg6
+
+## Magic Wall: 1. e3 Nf6 2. b4 | normal | w
+> White opens lines for the queen and both bishops as fast as possible. Black aims at e3 and f2.
+1. e3 / Nf6 2. b4 {!? The b2 square is for the bishop.} / e6 {The main line. Do not grab the b4 pawn: the time it costs can lose the game.} 3. Bb2 / d5 {= Black builds a centre. Later White covers f2 with Qf3 or with Nh3 and Nf4. ...Qe7 is a useful move: the queen should be the one to take back on f6.}
+1. e3 / Nf6 2. b4 / d5 {Playable.} 3. Bb2 / c6 {? Now something other than the queen has to take back on f6. 3... Bg4 was good.} 4. Bxf6 {! The trap: the f-pawn has lost its guard.} / h5
+1. e3 / Nf6 2. b4 / Ng4 {? Too early.} 3. Qxg4 {! White just takes it.} / f5 4. Qxf5 / g6 {+- Black has no attack for the knight.}
+1. e3 / Nf6 2. b4 / e6 3. Bb2 / Nd5 {? Lets the queen in.} 4. Qh5 {! @h5>f7 @h5>d5 It hits f7 and d5 together.} / g6 5. Qxd5 {+- A free knight.}
+1. e3 / Nf6 2. b4 / e6 3. c3 {?! The wrong order.} / Ng4 {! Now the jump works: the knight goes for e3 and the queen for h4.}
+
+## Atonal Attack: 1. e4 | normal | w
+> High risk, high reward. White breaks the opening rules to get active pieces. If Black settles down, Black is better in the long run.
+1. e4 / Nf6 {! The safe reply: it closes the f7 sac.} 2. d4 / d5 {! The main line. Black closes the diagonal and hits e4.} 3. c3 / c6 4. Bg5 {White wants Bxf6 and then Qh5. Kairos prefers 4. Nf3.} / Bg4 {= Hits the queen and develops. 4... Ng4 is sharper and may be stronger.}
+1. e4 / Nf6 2. d4 / d5 3. c3 / c6 4. e5 {?! The Hindemith Variation. Taking space looks natural, but White gets into trouble.} / Bf5 {!} 5. Be3 / (0T5)Bf5>>(0T2)f2 {! The bishop travels three turns back to f2.}
+1. e4 / Nf6 2. d4 / Nxe4 {?? The free pawn. A blunder, says the guide, and Kairos agrees.} 3. Qf3 {! Hits the knight and f7. Kairos finds 3. Qh5 stronger still.} / c6 {?? The slip.} 4. Qxf7+ {!!} / Kxf7 5. Bc4+ {!} / d5 6. Bxd5+ / Qxd5 7. Bf4 {!! Mate. White has given the queen and a bishop for it.}
+1. e4 / Nf6 2. d4 / Nxe4 3. Qf3 / Nf6 {! The only move.} 4. Qb3 {The queen swings over with the f7 sac in mind. White has a strong attack for the pawn.}
+1. e4 / Nf6 2. d4 / c6 {?! Harmless.} 3. c3 {The diagonal is closed again and White has a free hand.}
+1. e4 / Nf6 2. d4 / e6 {Aims at White's open lines right away.} 3. Bg5 {Pins the knight, so that it cannot jump to g4. Kairos likes 3. Nc3 here.} / c5 4. b4 {! Stops Qa5, which would be mate. White will lose a pawn or two and attack on the kingside.}
+1. e4 / Nf6 2. d4 / e6 3. Bg5 / h6 4. Bh4 / g5 {The bishop goes to g3 next and guards f2.}
+
+=== 5D opening traps: your turn | Openings, Tactics, Exercises
+> Eight interactive lessons. Find the winning action on the board; there is a hint if you are stuck. The traps come from the T0 Openings Guide v3 by Theory Gang. The two opening studies explain the ideas behind them.
+
+## 1. The bishop is blocked | lesson | b
+start: 1. Nf3 / Nf6 2. d4 / d5 3. Bd2 / c6 4. c3
+{White just played 4. c3 and shut in the bishop that was guarding the king through the past. Black to move: mate in one. |h Which black piece can reach the diagonal to e1? Remember that it runs through earlier boards as well. |d White has time to repair the diagonal after that.}
+1. Nf3 / Nf6 2. d4 / d5 3. Bd2 / c6 4. c3 / Qa5# {!! Right. On this board the pawn on c3 is in the way, but one board back it is not, and the queen checks the king there.}
+
+## 2. The knight loop | lesson | b
+start: 1. Nf3 / Nf6 2. c4 / e6 3. c5 / Bxc5 4. Qb3
+{White hopes to travel to f7 with the queen. Black is faster. |h The white king is the only guard of f2. |d Too slow. White's queen is ready to travel to f7.}
+1. Nf3 / Nf6 2. c4 / e6 3. c5 / Bxc5 4. Qb3 / Bxf2+ {! The king is pulled out.} 5. Kxf2 {White takes. Now finish it. |h A knight that jumps one turn back moves two squares on the board. |d That lets the king go home. Look for a check that comes from the past.} / (0T5)Nf6>>(0T4)f4* {!! The knight lands on f4 one turn ago with a check White cannot answer.}
+
+## 3. The bishop on c4 is bait | lesson | w
+start: 1. Nf3 / Nf6 2. e3 / c6 3. Bc4 / Qb6
+{Black wants to sacrifice on f2. You go first. |h Give something up to pull the king out. |d Black gets the travel to f2 in. Look for a forcing action.}
+1. Nf3 / Nf6 2. e3 / c6 3. Bc4 / Qb6 4. Bxf7+ {! A check that has to be answered.} / Kxf7 {The king took the bishop. |h Which piece attacks f7 from f5, one turn ago? |d The king gets away after that.} 5. (0T5)Nf3>>(0T4)f5~ (>L1) {!! The knight jumps from f3 to f5 on the board before, and there is no defence.}
+
+## 4. Two knights | lesson | w
+start: 1. Nf3 / Nf6 2. Na3 / c6 3. Nc4 / d5 4. Nce5 / Nbd7
+{Black attacks your knight on e5, but the bishop on c8 no longer guards f5. |h f7 is guarded only by the king. |d Black takes on e5 or gets settled. There is something stronger.}
+1. Nf3 / Nf6 2. Na3 / c6 3. Nc4 / d5 4. Nce5 / Nbd7 5. Nxf7 {! Forks the queen and the rook, and the king may not take.} / Kxf7 {It took anyway. Punish it. |h You have another knight. |d The king walks away. Use the past.} 6. (0T6)Nf3>>(0T5)f5~ {!! The bishop on c8 is shut in, so nobody can take on f5, and mate follows.}
+1. Nf3 / Nf6 2. Na3 / c6 3. Nc4 / d5 4. Nce5 / Nbd7 5. Nxd7 {? A fair trade, but you had more.}
+
+## 5. The queen lands on f7 | lesson | w
+start: 1. Nf3 / Nf6 2. Nd4 / c5 3. c3 / cxd4 4. Qb3 / Qb6 5. Qc4 / e6
+{Black closed the diagonal to f7 on this board. |h It is still open on an earlier board. |d On this board f7 is safe now. Look at the boards before.}
+1. Nf3 / Nf6 2. Nd4 / c5 3. c3 / cxd4 4. Qb3 / Qb6 5. Qc4 / e6 6. (0T6)Qc4>>x(0T3)f7~ (>L1) {!! Three turns back the way is open.} / (1T3)Kxf7 {The king takes on the new timeline. |h On this board the white knight is still on d4. |d You are a queen down there, so the next action has to finish it.} 7. (1T4)Nf5 {!! Now nothing helps Black.}
+
+## 6. The natural reply that loses | lesson | w
+start: 1. e4 / d5 2. Qh5 / Nf6 3. Bb5+ / c6 4. Bxc6+ / bxc6
+{Black can take your queen on h5. |h She does not have to stay on this board. |d The knight takes the queen. Use her first.}
+1. e4 / d5 2. Qh5 / Nf6 3. Bb5+ / c6 4. Bxc6+ / bxc6 5. (0T5)Qh5>>(0T3)f7 {!! The queen travels to f7 two turns ago. After 1. e4 d5 2. Qh5 Black has to play 2... Nh6 instead.}
+
+## 7. The poisoned pawn | lesson | w
+start: 1. e4 / Nf6 2. d4 / Nxe4 3. Qf3 / c6
+{Black took on e4 and played 3... c6. White has a forced mate, and it starts with a big sacrifice. |h The queen and the f7 square. |d Good players look at every check first. There is a stronger one.}
+1. e4 / Nf6 2. d4 / Nxe4 3. Qf3 / c6 4. Qxf7+ {!!} / Kxf7 {|h Another check, with the bishop. |d Keep the king running: it has to be a check.} 5. Bc4+ {!} / d5 {|h The bishop can go on. |d Keep checking.} 6. Bxd5+ {!} / Qxd5 {The queen took. One more action. |h Bring the last bishop out. |d There is a mate in one.} 7. Bf4 {!! Mate, with a queen and a bishop less. The bishop covers the king's last squares.}
+
+## 8. The bishop on b2 | lesson | w
+start: 1. Nf3 / Nf6 2. e3 / c5 3. b3 / Nc6 4. Bb2 / b6 5. Ng5 / e6 6. Bxf6 / Qxf6
+{Your bishop took the knight on f6, the piece that guarded h5 and f7. What is the follow-up? |h Your queen has a new square. |d Bring the queen towards f7.}
+1. Nf3 / Nf6 2. e3 / c5 3. b3 / Nc6 4. Bb2 / b6 5. Ng5 / e6 6. Bxf6 / Qxf6 7. Qh5 {! Threatens f7 here and in the past.} / g6 {Black attacks the queen and guards nothing in the past. |h Two turns ago. |d The queen is attacked, and she has something better to do than run away.} 8. (0T8)Qh5>>x(0T6)f7~ (>L1) {!! She lands on f7 two turns ago, and the knight on g5 backs her up.}

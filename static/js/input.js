@@ -236,7 +236,7 @@ export class MoveInput {
     this.draft.push(mv);
     this.deselect();
     // Playing a move clears the user's marks (as lichess), unless they linger.
-    if (!prefs.lingeringMarks) this.board.clearMarks();
+    if (!prefs.lingeringMarks && !this.board.keepMarks) this.board.clearMarks();
     const v = this.refresh();
     sounds.action(v.draftSan?.[this.draft.length - 1] || '', { check: false });
     // A lone action (nothing else left to play) submits itself.

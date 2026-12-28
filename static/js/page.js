@@ -42,10 +42,16 @@ function kairosPage(hash) {
   if (head === 'variants' && id === 'online' && color) params.set('online', kairosId(color));
   else if (head === 'variants' && id === 'saved' && color != null) params.set('saved', color);
   else if (head === 'variants' && id) params.set('variant', id);
+  // #/study: the studies; #/study/<id>[/<chapter>]: one, on the analysis board.
+  if (head === 'study' && id) {
+    params.set('study', kairosId(id));
+    if (color) params.set('chapter', kairosId(color));
+  }
   // #/admin: fair play's cases (admins); #/admin/<case id>: one case.
   if (head === 'admin' && id) params.set('case', id);
   const pages = ['home', 'puzzles', 'analysis', 'editor', 'games', 'rules', 'openings', 'practice', 'tutorial', 'player', 'admin', 'variants'];
   let name = head === '4p' ? 'variants' : pages.includes(head) ? head : head === 'game' && id ? 'game' : head === 'players' || head === 'leaderboard' ? 'community' : 'home';
+  if (head === 'study') name = id ? 'analysis' : 'studies';
   if (head === 'puzzles' && (id === 'themes' || (!id && !params.get('new') && !params.get('mistakes')))) name = 'puzzlethemes';
   return { name, params };
 }
@@ -59,7 +65,8 @@ function kairosShow(name) {
   const toggle = (sel, hidden) => { const e = $(sel); if (e) e.classList.toggle('hidden', hidden); };
   // An online game is part of Play.
   const navRoute = name === 'game' ? 'home' : name === 'puzzlethemes' ? 'puzzles'
-    : name === 'community' ? (/^#\/leaderboard/.test(location.hash) ? 'leaderboard' : 'players') : name;
+    : name === 'community' ? (/^#\/leaderboard/.test(location.hash) ? 'leaderboard' : 'players')
+    : name === 'analysis' && /^#\/study\//.test(location.hash) ? 'studies' : name;
   document.querySelectorAll('.site-nav a').forEach((a) => a.classList.toggle('on', a.dataset.route === navRoute));
   document.querySelectorAll('.nav-group').forEach((g) => g.classList.toggle('on', !!g.querySelector(`a[data-route="${navRoute}"]`)));
   toggle('#workspace', !KAIROS_BOARD_PAGES.includes(name));
@@ -76,6 +83,7 @@ function kairosShow(name) {
   toggle('#admin', name !== 'admin');
   toggle('#variants', name !== 'variants');
   toggle('#community', name !== 'community');
+  toggle('#studies', name !== 'studies');
   toggle('#side-analysis', name !== 'analysis');
   toggle('#side-play', name !== 'play');
   toggle('#side-editor', name !== 'editor');

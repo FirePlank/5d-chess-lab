@@ -14,6 +14,7 @@ const THEMES = [['system', 'Device theme'], ['light', 'Light'], ['dark', 'Dark']
 const BOARDS = [['brown', 'Brown'], ['blue', 'Blue'], ['green', 'Green'], ['classic', 'Classic']];
 /** How often the signed-in player's incoming challenges are fetched while the page is visible. */
 const CHALLENGE_POLL_MS = 12000;
+const INVITE_POLL_MS = 60000;
 
 let opts = null; // {themePref(), setTheme(pref), setBoard(name), openSettings(), openHelp(), editProfile()}
 let open = null; // {drop, button} of the open menu
@@ -123,12 +124,24 @@ let incoming = [];
 let seen = null; // ids already announced (null until the first fetch: no sound for what was there)
 let pollTimer = null;
 
+/** Studies you were invited to and have not opened; asked for less often than the challenges. */
+let invites = [];
+let invitesAt = 0;
+async function pollInvites(force = false) {
+  if (!account.profile) { invites = []; return; }
+  if (!force && Date.now() - invitesAt < INVITE_POLL_MS) return;
+  invitesAt = Date.now();
+  try { invites = (await query('study_invites')) || []; } catch (e) { return; }
+  renderIncoming();
+}
+
 async function pollChallenges() {
   clearTimeout(pollTimer);
   if (!account.profile) { setIncoming([]); return; }
   if (document.visibilityState === 'visible') {
     try {
       setIncoming(await query('challenges_incoming'));
+      pollInvites();
     } catch (e) { /* offline: try again later */ }
   }
   pollTimer = setTimeout(pollChallenges, CHALLENGE_POLL_MS);
@@ -142,10 +155,16 @@ function setIncoming(list) {
     sounds.play('start');
     toast(`${fresh[0].owner_name} challenges you to a game`);
   }
+  renderIncoming();
+}
+
+/** The menu's button: how many challenges and invitations wait. */
+function renderIncoming() {
   $('#hdr-challenges').classList.toggle('hidden', !account.profile);
   const n = $('#btn-challenges-count');
-  n.textContent = incoming.length ? String(incoming.length) : '';
-  n.classList.toggle('hidden', !incoming.length);
+  const total = incoming.length + invites.length;
+  n.textContent = total ? String(total) : '';
+  n.classList.toggle('hidden', !total);
   $('#btn-challenges').title = incoming.length ? `${incoming.length} challenge${incoming.length === 1 ? '' : 's'}` : 'Challenges';
   if (open && open.drop === $('#challenge-drop')) renderChallenges();
 }
@@ -174,6 +193,10 @@ function challengeProps(c, tc) {
 
 function renderChallenges() {
   const d = $('#challenge-drop');
+  const studies = invites.length ? [el('h3', { class: 'challenge-head', text: 'Study invitations' }), ...invites.map((s) => el('div', { class: 'challenge-item' },
+    el('div', { class: 'challenge-who' }, el('strong', { text: s.name })), el('div', { class: 'challenge-props muted', text: `${s.by} invites you to this study` }),
+    el('div', { class: 'challenge-btns' }, el('a', { class: 'btn sm primary', href: `#/study/${s.id}`, text: 'Open' }))))] : [];
+  if (!incoming.length && studies.length) { d.replaceChildren(...studies); return; }
   if (!incoming.length) {
     d.replaceChildren(el('div', { class: 'challenge-empty' }, svg('i-swords'), el('p', { text: 'No challenges.' }),
       el('small', { class: 'muted', text: 'Challenge someone from their profile.' })));
@@ -221,9 +244,12 @@ export function initHeader(o) {
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) { close(); e.stopPropagation(); } }, true);
   window.addEventListener('hashchange', close);
+  window.addEventListener('study-opened', () => { if (invites.length) pollInvites(true); });
   account.onChange(() => {
     renderAccountButton();
     seen = null;
+    invites = [];
+    invitesAt = 0;
     pollChallenges();
   });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && account.profile) pollChallenges(); });

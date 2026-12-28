@@ -145,7 +145,7 @@ export class PlayerPage {
     const challenge = el('button', { type: 'button', class: 'btn primary pl-challenge', onclick: () => this.challenge() },
       svg('i-swords'), 'Challenge to a game');
     const edit = el('button', { type: 'button', class: 'btn', onclick: () => openProfileEditor() }, svg('i-edit'), 'Edit profile');
-    $('#pl-actions').replaceChildren(...[me ? edit : challenge, me ? null : profileControls(p, () => this.load())].filter(Boolean));
+    $('#pl-actions').replaceChildren(...[me ? edit : challenge, el('a', { class: 'btn', href: me ? '#/study?kind=mine' : `#/study?by=${encodeURIComponent(p.user_id)}`, text: 'Studies' }), me ? null : profileControls(p, () => this.load())].filter(Boolean));
     // The facts.
     const facts = [];
     if (p.bio) facts.push(el('p', { class: 'pl-bio', text: p.bio }));

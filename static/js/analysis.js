@@ -86,12 +86,14 @@ export class Analysis {
     this.autoplay = null;
     this.lastEmit = 0;
     this.pending = null;
+    // The study shown (study.js, loaded with the first one), its chapter being this board's tree.
+    this.study = null;
     this.source = {
       mode: 'analysis',
       rules: null,
       node: () => this.cur,
-      canMove: () => true,
-      submit: async (moves) => this.play(moves),
+      canMove: () => !this.inStudy || this.study.lesson.canMove(),
+      submit: async (moves) => (this.inStudy && this.study.lesson.playing ? this.study.lesson.play(moves) : this.play(moves)),
       onView: (v, draft) => this.onView(v, draft),
     };
   }
@@ -127,6 +129,12 @@ export class Analysis {
       this.loadedKey = null;
     }
     this.board.setOverlay({ readonly: false });
+    if (params.get('study')) {
+      this.loadedKey = null;
+      this.openStudy(params.get('study'), params.get('chapter'));
+      return;
+    }
+    this.leaveStudy();
     this.applyFlip();
     if (this.pendingRecord) {
       const { text, ply } = this.pendingRecord;
@@ -190,8 +198,36 @@ export class Analysis {
     if (params.get('review') === '1' && !this.review) this.startReview(this.reviewLevel);
   }
 
+  // ---------------------------------------------------------------- studies
+  get inStudy() { return !!(this.study && this.study.on && this.study.ready); }
+
+  async openStudy(id, chapter) {
+    const want = this.studyWanted = {};
+    if (!this.study) {
+      try {
+        const { Study } = await import('./study.js');
+        this.study ||= new Study(this);
+      } catch (e) { toast('Could not load the study: ' + e.message, { error: true }); return; }
+    }
+    if (this.active && this.studyWanted === want) this.study.open(id, chapter);
+  }
+
+  /** Off the study (another board, another page): what was made is saved on the way. */
+  leaveStudy() {
+    this.studyWanted = null;
+    if (this.study) this.study.close();
+  }
+
+  studyKey(e) {
+    if (!this.inStudy) return false;
+    // In a lesson only its own keys work: the arrows would show the answer.
+    if (this.study.lesson.playing) return this.study.lesson.key(e) || /^(Arrow|Home|End)/.test(e.key) || 'eElL'.includes(e.key);
+    return this.study.key(e);
+  }
+
   /** A new standard board from White's side, as the Analysis tab opens. */
   fresh() {
+    this.leaveStudy();
     // A rule variant's board: a new board of that variant, from its usual start.
     if (this.rulesId) {
       this.rulesKey = null;
@@ -208,6 +244,7 @@ export class Analysis {
 
   deactivate() {
     this.active = false;
+    this.leaveStudy();
     this.leaveRules();
     this.stopAutoplay();
     // A review needs every core: it stops when you leave (a kept one comes back with the game).
@@ -422,6 +459,7 @@ export class Analysis {
       this.engineCard.querySelector('#engine-toggle').disabled = false;
     }
     $('#btn-edit').classList.toggle('hidden', on);
+    $('#btn-study').classList.toggle('hidden', on);
     $('#btn-clear').classList.toggle('hidden', !on);
     $('#load-position').closest('label').classList.toggle('hidden', on);
     const help = $('#load-help');
@@ -600,6 +638,7 @@ export class Analysis {
     this.renderBook();
     this.renderReview();
     this.renderLapseArrow();
+    if (this.study && this.study.on) this.study.shown();
     const canPlay = !isOver(v);
     $('#btn-play-position').disabled = !canPlay;
     $('#btn-play-position').title = canPlay ? 'Play on from the position shown: against the computer, a friend or online' : 'The game is already over here';
@@ -612,7 +651,7 @@ export class Analysis {
   renderBook() {
     const box = $('#book-hint');
     // A rule variant's board is shown (its engine card has this box): variants have no book.
-    if (this.rulesId) { box.classList.add('hidden'); return; }
+    if (this.rulesId || (this.study && this.study.on && this.study.bookOff)) { box.classList.add('hidden'); return; }
     let moves = [], opening = null;
     try { ({ moves, opening } = this.rules.call({ cmd: 'book', node: this.cur })); } catch (e) { /* No theory here. */ }
     renderOpening($('#analysis-opening'), opening, openingLink(this.tree, opening, this.variants));
@@ -680,7 +719,8 @@ export class Analysis {
     const n = this.node(id);
     const j = this.judgmentAt(id);
     const cell = el('div', { class: cls + (n.book ? ' book' : '') + (j ? ` review-${j.kind}` : '') + (id === this.cur ? ' cur' : ''), dataset: { id }, title: n.lan + (n.book ? '  (book)' : '') + (j ? `  (${LAPSE[j.kind].name.toLowerCase()})` : '') });
-    cell.append(moveText(n) || n.lan);
+    cell.append(moveText(n) || n.lan, ...(this.inStudy ? this.study.glyphsEl(id) : []));
+    if (this.inStudy && this.study.concealed(id)) cell.classList.add('concealed');
     if (j) cell.append(el('span', { class: 'review-glyph', text: LAPSE[j.kind].glyph }));
     const s = this.reviewScoreAt(id) || this.cache.get(id) || this.recordedScoreAt(id);
     if (s) cell.append(el('span', { class: 'mv-eval', text: fmtScore(s) }));
@@ -693,6 +733,20 @@ export class Analysis {
     const ml = this.mainline();
     // Empty only with no actions at all (a forced first action leaves the main line empty but
     // is shown as a variation below).
+    const st = this.inStudy ? this.study : null;
+    // A study's "Hide next moves": the main line up to the furthest action seen.
+    const cut = st ? ml.findIndex((id) => id && st.concealed(id) === 'hide') : -1;
+    if (cut > 0) ml.length = cut;
+    const notes = (id) => {
+      const n = this.node(id), own = n.comments.length ? [el('div', { class: 'mv-comment', text: n.comments.join(' ') })] : [];
+      return st ? st.commentsEl(id) : own;
+    };
+    if (st) for (const c of notes(0)) frag.append(el('div', { class: 'mv-row' }, c));
+    if (st && !this.node(0).children.length) {
+      morph(box, frag);
+      if (!frag.childNodes.length && !box.childNodes.length) box.append(el('div', { class: 'moves-empty', text: st.canWrite ? 'No actions yet. Make a move on the board: it is saved in the chapter.' : 'No actions yet.' }));
+      return;
+    }
     if (!this.node(0).children.length) {
       box.replaceChildren(el('div', { class: 'moves-empty', text: 'No actions yet. Make a move on the board, load a game, or open one from the Games tab.' }));
       if (this.node(0).comments.length) box.prepend(el('div', { class: 'mv-comment', text: this.node(0).comments.join(' ') }));
@@ -714,7 +768,7 @@ export class Analysis {
       }
       row.append(this.moveCell(n.id));
       if (black) row = null;
-      if (n.comments.length) { closeRow(); frag.append(el('div', { class: 'mv-row' }, el('div', { class: 'mv-comment', text: n.comments.join(' ') }))); }
+      for (const c of notes(n.id)) { closeRow(); frag.append(el('div', { class: 'mv-row' }, c)); }
       const advice = this.adviceEl(n.id);
       if (advice) { closeRow(); frag.append(el('div', { class: 'mv-row' }, advice)); }
       const parent = this.node(n.parent);
@@ -726,7 +780,8 @@ export class Analysis {
     closeRow();
     // The main line ends before a forced variation: all of the last action's continuations
     // are variations.
-    for (const v of this.node(ml[ml.length - 1]).children) frag.append(el('div', { class: 'mv-row' }, this.variationEl(v)));
+    if (cut > 0) frag.append(el('div', { class: 'moves-empty', text: 'The next actions are hidden: play on, or step forward.' }));
+    else for (const v of this.node(ml[ml.length - 1]).children) frag.append(el('div', { class: 'mv-row' }, this.variationEl(v)));
     // In place: the engine re-renders this every quarter second, and a rebuilt list stops a finger's scroll.
     morph(box, frag);
     // Follow the current action only when it changes: a re-render for new engine scores must not
@@ -758,7 +813,8 @@ export class Analysis {
         const { num, black } = this.moveNumber(n);
         const label = !black ? `${num}. ` : first ? `${num}… ` : '';
         first = false;
-        wrap.append(el('span', { class: 'vmv' + (c === this.cur ? ' cur' : ''), dataset: { id: c }, text: label + (moveText(n) || n.lan) }));
+        wrap.append(el('span', { class: 'vmv' + (c === this.cur ? ' cur' : ''), dataset: { id: c } }, label + (moveText(n) || n.lan), ...(this.inStudy ? this.study.glyphsEl(c) : [])));
+        if (this.inStudy) { const notes = this.study.commentsEl(c, 'vcomment'); wrap.append(...notes); if (notes.length) first = true; }
         const kids = n.children;
         for (const alt of kids.slice(1)) {
           wrap.append('(');
@@ -823,7 +879,7 @@ export class Analysis {
     }
     if (this.suppressed && !this.playing()) this.suppressed = false;
     // A game review has every core: live analysis waits for it.
-    if (!this.engineOn || this.suppressed || !this.tree || this.reviewRunning()) {
+    if (!this.engineOn || this.suppressed || !this.tree || this.reviewRunning() || (this.study && this.study.on && this.study.engineOff)) {
       this.engine.stop();
       this.searching = null;
       this.renderEngine();
@@ -1787,6 +1843,7 @@ export class Analysis {
     // Export dialog.
     $('#btn-export').onclick = () => this.openExport();
     $('#btn-save').onclick = () => this.openSave();
+    $('#btn-study').onclick = () => import('./study-forms.js').then((m) => m.saveToStudy(this.app)).catch((e) => toast(e.message, { error: true }));
     $('#btn-clear').onclick = () => { const t = this.hosted(); if (t) t.resetAnalysis(); };
     $('#btn-play-position').onclick = () => {
       const t = this.hosted();
@@ -1817,6 +1874,7 @@ export class Analysis {
       if (this.app.route !== 'analysis' || typing(e) || document.querySelector('dialog[open]')) return;
       const text = (e.clipboardData && e.clipboardData.getData('text')) || '';
       if (!text.trim()) return;
+      if (this.study && this.study.on) { e.preventDefault(); if (this.inStudy) this.study.newChapter(text); return; }
       if (this.rulesId) {
         const t = this.hosted();
         if (!t) return;
@@ -2032,6 +2090,7 @@ export class Analysis {
       promote: parent.children[0] !== id ? () => this.promoteNode(id, true) : null,
       mainLine: !this.isMainLine(id) ? () => this.promoteNode(id, false) : null,
       force: parent.children[0] === id && !this.forced.has(id) ? () => { this.forced.add(id); this.afterTreeEdit(id); } : null,
+      extra: this.inStudy ? this.study.menuItems(id) : [],
       remove: () => this.deleteNode(id),
     }, x, y);
   }
@@ -2073,6 +2132,7 @@ export class Analysis {
   }
 
   openLoad(text) {
+    if (this.study && this.study.on) { if (this.inStudy) this.study.newChapter(text || null); return; }
     $('#load-error').classList.add('hidden');
     if (text != null) $('#load-text').value = text;
     this.updatePick();
@@ -2106,6 +2166,7 @@ export class Analysis {
   }
 
   openExport() {
+    if (this.inStudy) { this.study.openPane('share'); return; }
     this.fillExport(this.exportKind || 'pgn');
     $('#dlg-export').showModal();
   }

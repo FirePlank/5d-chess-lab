@@ -219,6 +219,7 @@ export class MultiverseView {
     // The user's markers (as 5dcol): squares and arrows, by board (l, v) and square, kept
     // until a new game; `pendingArrow` is a Ctrl+right-clicked square awaiting its end.
     this.marks = { squares: new Map(), arrows: new Map() };
+    this.keepMarks = false; // a study keeps its drawings: clicks and moves leave them
     this.pendingArrow = null;
     this.markDrag = null;
     this.colors = {};
@@ -1123,14 +1124,14 @@ export class MultiverseView {
             if (boards.length) this.showBoards(boards, true);
           }
           this.redraw();
-        } else if (this.hasMarks() && !prefs.lingeringMarks) {
+        } else if (this.hasMarks() && !prefs.lingeringMarks && !this.keepMarks) {
           // A single left click (not a drag: that pans) clears the marks, and only that, as
           // on lichess: it does not also select a piece.
           this.clearMarks();
         } else {
           const sq = this.pick(e.offsetX, e.offsetY);
           // Lingering marks stay through clicks on the boards; a click on empty space clears them.
-          if (!sq && this.hasMarks()) this.clearMarks();
+          if (!sq && this.hasMarks()) { this.clearMarks(); this.drawnByHand(); }
           if (this.onSquare) this.onSquare(sq, e);
         }
       }
@@ -2131,6 +2132,7 @@ export class MultiverseView {
     else this.marks.squares.set(key, { l: sq.l, v: sq.v, x: sq.x, y: sq.y });
     this.redraw();
     this.marksChanged();
+    this.drawnByHand();
   }
 
   /** Toggle the arrow from square `a` to square `b`. */
@@ -2140,6 +2142,12 @@ export class MultiverseView {
     else this.marks.arrows.set(key, { from: { l: a.l, v: a.v, x: a.x, y: a.y }, to: { l: b.l, v: b.v, x: b.x, y: b.y } });
     this.redraw();
     this.marksChanged();
+    this.drawnByHand();
+  }
+
+  /** Tell `onDrawn` (a study) that the user drew or cleared markers. */
+  drawnByHand() {
+    if (this.onDrawn) this.onDrawn();
   }
 
   /** The markers drawn, as plain data ({squares: [...], arrows: [...]}): what a stream shows. */

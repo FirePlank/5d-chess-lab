@@ -67,6 +67,7 @@
       <div class="nav-drop">
         <a href="#/tutorial" data-route="tutorial">Tutorial</a>
         <a href="#/practice" data-route="practice">Checkmate practice</a>
+        <a href="#/study" data-route="studies">Studies</a>
         <a href="#/openings" data-route="openings">Openings</a>
         <a href="#/rules" data-route="rules">Rules</a>
       </div>
@@ -292,6 +293,8 @@
         <div class="row"><a class="btn primary" href="#/puzzles/themes">Puzzle themes</a><button type="button" class="btn" id="pz-empty-retry">Try again</button></div>
       </div>
     </section>
+    <!-- A study: its chapters, members and chat (study.js). -->
+    <aside class="study-side hidden" id="study-side" aria-label="Study"></aside>
     <div class="board-area" id="board-area">
       <div class="vr-host-area" id="vr-host-area"></div>
       <canvas id="board" tabindex="0" aria-label="Multiverse board"></canvas>
@@ -406,6 +409,7 @@
 
         <div class="panel moves-panel">
           <div class="opening-label hidden" id="analysis-opening" aria-label="Opening"></div>
+          <div class="study-pinned hidden" id="study-pinned"></div>
           <div class="moves" id="moves" tabindex="0" aria-label="Actions"></div>
           <div class="graph-wrap" id="graph-wrap"><canvas id="graph" aria-label="Evaluation graph"></canvas></div>
           <div class="controls" role="toolbar" aria-label="Navigate">
@@ -416,6 +420,10 @@
             <button class="ctrl" id="nav-last" title="Last (End)" aria-label="Last"><svg><use href="#i-last"/></svg></button>
           </div>
         </div>
+
+        <!-- A study: a lesson being played, and the comments, glyphs, tags and share. -->
+        <div class="panel study-lesson hidden" id="study-lesson" aria-live="polite"></div>
+        <div class="panel study-tools hidden" id="study-tools"></div>
 
         <div class="panel review-card hidden" id="review-card" aria-label="Game review">
           <div class="review-start" id="review-start">
@@ -436,6 +444,7 @@
         <div class="side-links">
           <button class="link-btn continue-btn" id="btn-play-position" title="Play on from the position shown"><svg><use href="#i-play"/></svg>Continue from here</button>
           <button class="link-btn" id="btn-save" title="Save this game and its analysis to Your games"><svg><use href="#i-save"/></svg>Save</button>
+          <button class="link-btn" id="btn-study" title="Save to a study: chapters and comments, kept online and shared as you like"><svg><use href="#i-book"/></svg>Study</button>
           <details class="analysis-actions" id="analysis-actions">
             <summary class="link-btn" aria-label="More analysis actions">More <span aria-hidden="true">···</span></summary>
             <div class="analysis-actions-list" aria-label="Analysis actions">
@@ -816,6 +825,24 @@
     </div>
   </section>
   <!-- ============================== Community: every player, and the leaderboard (community.js) -->
+  <!-- Studies: the list (studies.js). One study opens on the analysis board. -->
+  <section class="player-page studies hidden" id="studies">
+    <div class="ss-wrap">
+      <nav class="ss-nav" aria-label="Studies"><div id="studies-nav"></div><div id="studies-topics"></div></nav>
+      <div class="ss-main">
+        <header class="ss-head">
+          <h1 id="studies-title">All studies</h1>
+          <select class="input ss-kind" id="studies-kind" aria-label="Which studies"></select>
+          <input class="input ss-search" id="studies-search" type="search" placeholder="Search studies" aria-label="Search studies" maxlength="100">
+          <select class="input" id="studies-order" aria-label="Order"></select>
+          <button class="btn primary" type="button" id="studies-new"><svg aria-hidden="true"><use href="#i-plus"/></svg>New study</button>
+        </header>
+        <div class="ss-list" id="studies-list"></div>
+        <p class="panel ss-empty hidden" id="studies-empty"></p>
+        <button class="btn hidden ss-more" type="button" id="studies-more">Show more</button>
+      </div>
+    </div>
+  </section>
   <section class="player-page community hidden" id="community">
     <div class="cm-wrap">
       <header class="cm-head">
@@ -1337,6 +1364,13 @@
       <tr><td>Double-click a board</td><td>Zoom to that board</td></tr>
       <tr><td>Click a piece, then a square</td><td>Move; play every board you must, then submit</td></tr>
     </table>
+    <h3 class="keys-head">Studies</h3>
+    <table class="keys">
+      <tr><td><kbd>C</kbd> <kbd>G</kbd></td><td>Comment on this action / its glyphs</td></tr>
+      <tr><td><kbd>1</kbd>–<kbd>8</kbd></td><td>Give the action a glyph: !, ?, !!, ??, !?, ?!, only move, zugzwang; with Shift, the position</td></tr>
+      <tr><td><kbd>B</kbd> <kbd>N</kbd></td><td>Previous / next chapter</td></tr>
+      <tr><td><kbd>Shift</kbd>+<kbd>N</kbd> <kbd>E</kbd> <kbd>H</kbd></td><td>New chapter, edit this chapter, edit the study</td></tr>
+    </table>
     <h3 class="keys-head">Board editor</h3>
     <table class="keys">
       <tr><td><kbd>K</kbd> <kbd>Q</kbd> <kbd>R</kbd> <kbd>B</kbd> <kbd>N</kbd> <kbd>P</kbd> …</td><td>Place that piece: a letter for Black, Shift+letter for White (also U D S W C Y)</td></tr>
@@ -1383,6 +1417,75 @@
       <button class="btn hidden" id="save-copy" value="copy">Save as new</button>
       <button class="btn primary" id="save-go" value="default">Save</button>
     </div>
+  </form>
+</dialog>
+
+<datalist id="study-players"></datalist>
+
+<!-- Studies: a study's name and settings, a chapter, and adding the analysis board to one (study-forms.js). -->
+<dialog class="modal" id="dlg-study">
+  <form method="dialog" class="modal-body">
+    <h2 id="study-form-title">Create a study</h2>
+    <label class="field"><span>Name</span><input class="input" id="study-name" maxlength="100" required></label>
+    <div class="field"><span>Who can see it</span>
+      <div class="st-vischoice" role="radiogroup" aria-label="Who can see it">
+        <label><input type="radio" name="study-visibility" value="public"><svg aria-hidden="true"><use href="#i-globe"/></svg><span><b>Public</b><small>Listed for everyone</small></span></label>
+        <label><input type="radio" name="study-visibility" value="unlisted"><svg aria-hidden="true"><use href="#i-link"/></svg><span><b>Unlisted</b><small>Whoever has the link</small></span></label>
+        <label><input type="radio" name="study-visibility" value="private"><svg aria-hidden="true"><use href="#i-lock"/></svg><span><b>Invite only</b><small>Only its members</small></span></label>
+      </div>
+    </div>
+    <label class="field"><span>Pinned comment</span><textarea class="input" id="study-description" rows="2" maxlength="4000"></textarea></label>
+    <details class="st-more" id="study-more"><summary>More settings</summary>
+      <div class="field-row"><label class="field"><span>Allow cloning</span><select class="input" id="study-cloneable"></select></label><label class="field"><span>Share and export</span><select class="input" id="study-shareable"></select></label></div>
+      <div class="field-row"><label class="field"><span>Computer analysis</span><select class="input" id="study-computer"></select></label><label class="field"><span>Opening book</span><select class="input" id="study-book"></select></label></div>
+      <div class="field-row"><label class="field"><span>Chat</span><select class="input" id="study-chat"></select></label><label class="field"><span>Enable sync</span><select class="input" id="study-sticky"><option value="yes">Yes: everyone on the same position</option><option value="no">No: people browse freely</option></select></label></div>
+    </details>
+    <div class="field hidden" id="study-sure"><span id="study-sure-text"></span><input class="input" id="study-sure-name" autocomplete="off" aria-labelledby="study-sure-text"></div>
+    <p class="st-error hidden" role="alert"></p>
+    <div class="modal-actions">
+      <button class="btn danger hidden st-left" id="study-delete" type="button">Delete study</button>
+      <button class="btn" value="cancel">Cancel</button>
+      <button class="btn primary" id="study-go" value="default">Next</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="modal" id="dlg-chapter">
+  <form method="dialog" class="modal-body">
+    <h2 id="chapter-title">New chapter</h2>
+    <label class="field"><span>Name</span><input class="input" id="chapter-name" maxlength="80" required></label>
+    <div id="chapter-new">
+      <div class="seg" id="chapter-tabs" role="tablist"><button type="button" role="tab" data-v="empty">Empty</button><button type="button" role="tab" data-v="game">Game or position</button></div>
+      <div id="chapter-empty" class="field"><span>Start position</span><div class="variant-selector" id="chapter-variant"></div></div>
+      <div id="chapter-game">
+        <label class="field"><span>5dpgn, 5DUCI, or a link to a game on this site (several games make a chapter each)</span><textarea class="input" id="chapter-text" rows="6" spellcheck="false"></textarea></label>
+        <div class="field-row"><label class="field"><span>From a file</span><input type="file" id="chapter-file"></label><label class="field"><span>From Your games</span><select class="input" id="chapter-games"></select></label></div>
+      </div>
+    </div>
+    <div class="field-row">
+      <label class="field"><span>Seen from</span><select class="input" id="chapter-side"><option value="w">White</option><option value="b">Black</option></select></label>
+      <label class="field"><span>Analysis mode</span><select class="input" id="chapter-mode"><option value="normal">Normal analysis</option><option value="conceal">Hide next moves</option><option value="lesson">Interactive lesson</option></select></label>
+    </div>
+    <div id="chapter-old">
+      <label class="field"><span>Pinned chapter comment</span><textarea class="input" id="chapter-description" rows="2" maxlength="4000"></textarea></label>
+      <div class="st-btns"><button class="btn sm" type="button" id="chapter-clear-notes">Clear annotations</button><button class="btn sm" type="button" id="chapter-clear-lines">Clear variations</button><button class="btn sm danger" type="button" id="chapter-delete">Delete chapter</button></div>
+    </div>
+    <p class="st-error hidden" role="alert"></p>
+    <div class="modal-actions">
+      <button class="btn" value="cancel">Cancel</button>
+      <button class="btn primary" id="chapter-go" value="default">Create chapter</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="modal confirm" id="dlg-study-pick">
+  <form method="dialog" class="modal-body">
+    <h2>Save to a study</h2>
+    <button class="btn primary st-wide" type="button" id="study-pick-new">Create a new study</button>
+    <p class="muted st-or">or add a chapter to</p>
+    <div class="st-picks" id="study-pick-list"></div>
+    <p class="st-error hidden" role="alert"></p>
+    <div class="modal-actions"><button class="btn" value="cancel">Cancel</button></div>
   </form>
 </dialog>
 
@@ -1459,6 +1562,14 @@
     <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2A6.5 6.5 0 0 1 21.5 20"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
     <symbol id="i-cpu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5S3.5 15.6 3.5 9.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.5 2.4c0 6.2-8.5 11.1-8.5 11.1Z"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L12 5.6"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></symbol>
+    <symbol id="i-comment" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8.5 8.5 0 0 1-12.4 7.6L3 21l1.4-5.6A8.5 8.5 0 1 1 21 12Z"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9Z"/><circle cx="8" cy="8" r="1.3"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M8 3h8l-1 7 3 3v2H6v-2l3-3Z"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M4 20h16"/></symbol>
     <symbol id="i-sparkle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></symbol>
   </defs>
 </svg>

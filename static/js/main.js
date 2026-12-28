@@ -19,6 +19,7 @@ import { PlayerPage, openProfileEditor } from './player.js';
 import { AdminPage, refreshAdminBadge } from './admin.js';
 import { initHeader } from './header.js';
 import { CommunityPage } from './community.js';
+import { StudiesPage } from './studies.js';
 import { Home } from './home.js';
 import { OnlineGame } from './online.js';
 import { VariantsPage } from './variants/page.js';
@@ -72,6 +73,7 @@ const PAGE_TITLES = {
   practice: `Checkmate practice · ${SITE_TITLE}`, tutorial: `Learn 5D chess · ${SITE_TITLE}`, puzzles: `Puzzles · ${SITE_TITLE}`,
   puzzlethemes: `Puzzles · ${SITE_TITLE}`, player: `Player · ${SITE_TITLE}`, community: `Community · ${SITE_TITLE}`,
   admin: `Admin · ${SITE_TITLE}`, variants: `Rule variants · ${SITE_TITLE}`,
+  studies: `Studies · ${SITE_TITLE}`,
 };
 
 function route() {
@@ -182,6 +184,8 @@ function bindKeys() {
     // A rule variant's board on the Analysis page takes its own keys (variants/page.js).
     if (app.route === 'analysis' && app.pages.analysis.rulesId) return;
     const k = e.key;
+    // A study's own keys (chapters, comments, glyphs) come before the board's.
+    if (app.route === 'analysis' && app.pages.analysis.studyKey(e)) { e.preventDefault(); return; }
     // The editor's keys come first: its piece letters include P (pawn).
     if (app.route === 'editor' && app.pages.editor.key(e)) { e.preventDefault(); return; }
     let handled = true;
@@ -300,7 +304,8 @@ async function main() {
   showBuild();
   // The Analysis tab, clicked while already on Analysis, starts over with a new board too.
   document.querySelector('.site-nav a[data-route="analysis"]').addEventListener('click', (e) => {
-    if (app.route !== 'analysis') return;
+    // From a study the link just leaves it, and Back returns to it.
+    if (app.route !== 'analysis' || (app.pages.analysis.study && app.pages.analysis.study.on)) return;
     e.preventDefault();
     app.pages.analysis.fresh();
     toast('New board');
@@ -316,7 +321,7 @@ async function main() {
   setInterval(() => { if (!document.hidden) refreshAdminBadge(); }, 5 * 60 * 1000);
   app.server = await serverInfo();
   if (app.server) setBuiltEngine({ version: app.server.version, sha: app.server.engine, url: `https://github.com/FirePlank/5d-chess-engine/commit/${app.server.engine}` });
-  app.pages = { analysis: new Analysis(app), play: new Play(app), editor: new Editor(app), games: new Games(app), openings: new Openings(app), practice: new Practice(app), tutorial: new Tutorial(app), player: new PlayerPage(app), admin: new AdminPage(app), community: new CommunityPage(app), home: new Home(app), game: new OnlineGame(app), puzzles: new Puzzles(app), puzzlethemes: new PuzzleThemes(app), variants: new VariantsPage(app), rules: rulesPage() };
+  app.pages = { studies: new StudiesPage(app), analysis: new Analysis(app), play: new Play(app), editor: new Editor(app), games: new Games(app), openings: new Openings(app), practice: new Practice(app), tutorial: new Tutorial(app), player: new PlayerPage(app), admin: new AdminPage(app), community: new CommunityPage(app), home: new Home(app), game: new OnlineGame(app), puzzles: new Puzzles(app), puzzlethemes: new PuzzleThemes(app), variants: new VariantsPage(app), rules: rulesPage() };
   try {
     await app.pages.analysis.init();
     setRules(app.pages.analysis.rules);
