@@ -1,12 +1,16 @@
-// The list of studies (#/study), after lichess's: everyone's public ones and your own, those you
+// The list of studies (./study), after lichess's: everyone's public ones and your own, those you
 // belong to and those you liked; searched, sorted, by topic.
 import { query, report } from './net.js';
 import { account, openSignIn } from './account.js';
 import { ago } from './player.js';
 import { createStudy } from './study-forms.js';
 import { $, el, svg, debounce } from './util.js';
+import { address, goTo } from './nav.js';
 
 const KINDS = [['all', 'All studies'], ['mine', 'My studies'], ['member', 'Studies I joined'], ['public', 'My public studies'], ['private', 'My private studies'], ['likes', 'My favourite studies']];
+// Admins only: what others keep private or unlisted, to look at (study.js opens it read-only).
+const CLOSED = ['closed', 'Closed studies (admin)'];
+const kinds = () => (account.profile && account.profile.admin ? [...KINDS, CLOSED] : KINDS);
 const ORDERS = [['hot', 'Hot'], ['updated', 'Recently updated'], ['newest', 'Newest'], ['oldest', 'Oldest'], ['popular', 'Most popular'], ['name', 'Alphabetical']];
 const VISIBILITY = { unlisted: ['i-link', 'Unlisted: whoever has the link'], private: ['i-lock', 'Invite only'] };
 
@@ -20,32 +24,32 @@ export class StudiesPage {
     $('#studies-search').addEventListener('input', debounce((e) => this.go({ q: $('#studies-search').value.trim() || null }), 350));
     $('#studies-kind').onchange = (e) => this.go({ kind: e.target.value, topic: null, by: null });
     $('#studies-more').onclick = () => this.load(this.page + 1);
-    account.onChange(() => { if (this.on) this.load(); });
+    account.onChange(() => { if (this.on) this.activate(kairosPage(address()).params); });
   }
 
   href(o) {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries({ ...this.state, ...o })) if (v && !(k === 'kind' && v === 'all')) p.set(k, v);
     const qs = p.toString();
-    return `#/study${qs ? `?${qs}` : ''}`;
+    return `./study${qs ? `?${qs}` : ''}`;
   }
   go(o) {
     const href = this.href(o);
     // Typing in the search does not fill the back button's history.
     if ('q' in o) { history.replaceState(null, '', href); this.activate(kairosPage(href).params); }
-    else location.hash = href;
+    else goTo(href);
   }
 
   activate(params) {
     this.on = true;
     const get = (k) => params.get(k);
-    const kind = KINDS.some(([k]) => k === get('kind')) ? get('kind') : 'all';
+    const kind = kinds().some(([k]) => k === get('kind')) ? get('kind') : 'all';
     this.state = { kind, order: get('order'), q: get('q'), topic: get('topic'), by: get('by') };
     $('#studies-search').value !== (this.state.q || '') && document.activeElement !== $('#studies-search') && ($('#studies-search').value = this.state.q || '');
     $('#studies-order').value = this.state.order || (kind === 'all' ? 'hot' : 'updated');
-    $('#studies-kind').replaceChildren(...KINDS.map(([v, text]) => el('option', { value: v, text, selected: v === kind })));
-    $('#studies-nav').replaceChildren(...KINDS.map(([k, text]) => el('a', { href: `#/study${k === 'all' ? '' : `?kind=${k}`}`, class: k === kind && !this.state.topic && !this.state.by ? 'on' : '', text })));
-    $('#studies-title').textContent = this.state.topic ? this.state.topic : this.state.by ? 'Studies' : KINDS.find(([k]) => k === kind)[1];
+    $('#studies-kind').replaceChildren(...kinds().map(([v, text]) => el('option', { value: v, text, selected: v === kind })));
+    $('#studies-nav').replaceChildren(...kinds().map(([k, text]) => el('a', { href: `./study${k === 'all' ? '' : `?kind=${k}`}`, class: k === kind && !this.state.topic && !this.state.by ? 'on' : '', text })));
+    $('#studies-title').textContent = this.state.topic ? this.state.topic : this.state.by ? 'Studies' : kinds().find(([k]) => k === kind)[1];
     this.load();
     this.topics();
   }
@@ -54,7 +58,7 @@ export class StudiesPage {
   async topics() {
     let list;
     try { list = await query('study_popular_topics'); } catch (e) { return; }
-    $('#studies-topics').replaceChildren(...(list.length ? [el('h2', { text: 'Topics' }), el('div', { class: 'st-topics' }, ...list.map((t) => el('a', { class: `st-topic${t === this.state.topic ? ' on' : ''}`, href: t === this.state.topic ? '#/study' : `#/study?topic=${encodeURIComponent(t)}`, text: t })))] : []));
+    $('#studies-topics').replaceChildren(...(list.length ? [el('h2', { text: 'Topics' }), el('div', { class: 'st-topics' }, ...list.map((t) => el('a', { class: `st-topic${t === this.state.topic ? ' on' : ''}`, href: t === this.state.topic ? './study' : `./study?topic=${encodeURIComponent(t)}`, text: t })))] : []));
   }
 
   async load(page = 1) {
@@ -82,7 +86,7 @@ export class StudiesPage {
 
   card(x) {
     const vis = VISIBILITY[x.visibility];
-    return el('a', { class: 'sc', href: `#/study/${x.id}` },
+    return el('a', { class: 'sc', href: `./study/${x.id}` },
       el('div', { class: 'sc-head' }, svg('i-book', 'sc-icon'), el('div', {},
         el('h2', {}, vis ? el('span', { class: 'sc-vis', title: vis[1] }, svg(vis[0])) : null, x.name, x.new ? el('span', { class: 'sc-new', text: 'New' }) : null),
         el('p', { class: 'muted' }, el('span', { class: `sc-likes${x.liked ? ' on' : ''}` }, svg('i-heart'), String(x.likes)), ` • ${x.owner.name} • ${ago(x.updated_at)}`))),

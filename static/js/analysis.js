@@ -26,6 +26,7 @@ import { summarize, LAPSE, judgmentText } from './review-stats.js';
 import { showStatus, isOver } from './game-status.js';
 import { drawEvalGraph } from './eval-graph.js';
 import { renderReviewSummary } from './review-summary.js';
+import { address, goTo, ROUTE, shareUrl } from './nav.js';
 
 const THROTTLE_MS = 70;
 /** "Go deeper" searches the current position to this depth. */
@@ -144,7 +145,7 @@ export class Analysis {
       return;
     }
     if (params.get('online')) {
-      // #/analysis/<id>[/b]: a finished online game, from Black's side with /b (as
+      // ./analysis/<id>[/b]: a finished online game, from Black's side with /b (as
       // infinitechess.org's /analysis/<id>/<w|b>).
       const key = `online:${params.get('online')}:${params.get('color') || ''}`;
       if (this.loadedKey !== key) {
@@ -153,7 +154,7 @@ export class Analysis {
         return;
       }
     } else if (params.get('puzzle')) {
-      // #/analysis/puzzle/<id>[/b]: a puzzle, its solution as the main line, from the solver's side.
+      // ./analysis/puzzle/<id>[/b]: a puzzle, its solution as the main line, from the solver's side.
       const key = `puzzle:${params.get('puzzle')}`;
       if (this.loadedKey !== key) {
         this.loadedKey = key;
@@ -187,7 +188,7 @@ export class Analysis {
         return;
       }
     } else {
-      // Plain #/analysis (the tab, a link to it): a fresh board, whatever was done here or on
+      // Plain ./analysis (the tab, a link to it): a fresh board, whatever was done here or on
       // the other pages before.
       this.fresh();
       return;
@@ -378,7 +379,7 @@ export class Analysis {
       onChange: (name) => this.pickVariant(name),
     });
     // The rules: standard 5D, or a rule variant (Atomic, Duck, Hex...), whose board the variants
-    // page puts here (#/analysis?rules=<id>); its start positions then fill the position picker.
+    // page puts here (./analysis?rules=<id>); its start positions then fill the position picker.
     this.rulesList = [{ id: 'standard', name: 'Standard 5D', label: 'Standard' }];
     this.rulesPicker = new VariantPicker($('#rules-selector'), {
       variants: this.rulesList, flat: true, value: 'Standard 5D',
@@ -387,7 +388,7 @@ export class Analysis {
         if (!r) return;
         // Another variant starts a new board, as another position does in standard 5D.
         this.app.pages.variants.keepAnalysis(null);
-        location.hash = r.id === 'standard' ? '#/analysis' : `#/analysis?rules=${r.id}`;
+        goTo(r.id === 'standard' ? './analysis' : `./analysis?rules=${r.id}`);
       },
     });
     loadAll().then((all) => {
@@ -428,7 +429,7 @@ export class Analysis {
       const host = { area: $('#vr-host-area'), side: $('#vr-host-side'), engineCard: (this.engineCard ||= $('#engine-card')), reviewCard: (this.reviewCard ||= $('#review-card')), reviewLevel: () => this.reviewLevel, setReviewLevel: (id) => this.setReviewLevel(id), sync: (t) => this.syncRuled(t), load: () => this.openLoad() };
       const v = await variants.hostAnalysis(id, host, { game: game != null ? +game : null, record, fresh });
       if (v === undefined || this.rulesKey !== key) return;
-      if (!v) { toast('That variant has no analysis board', { error: true }); location.replace('#/analysis'); return; }
+      if (!v) { toast('That variant has no analysis board', { error: true }); goTo('./analysis', { replace: true }); return; }
       this.rulesVariant = v;
       this.renderRulesPositions();
     }
@@ -472,7 +473,7 @@ export class Analysis {
   openRuled(text) {
     const id = textVariant(text);
     if (!id) return false;
-    history.replaceState(null, '', `#/analysis?rules=${encodeURIComponent(id)}`);
+    history.replaceState(null, '', `./analysis?rules=${encodeURIComponent(id)}`);
     this.enterRules(id, { record: text });
     return true;
   }
@@ -526,7 +527,7 @@ export class Analysis {
       this.stopAutoplay();
       this.loadedKey = null;
       this.newGame(name);
-      if (location.hash !== '#/analysis') history.replaceState(null, '', '#/analysis');
+      if (address() !== './analysis') history.replaceState(null, '', './analysis');
     } catch (err) {
       toast(err.message, { error: true });
     }
@@ -708,7 +709,7 @@ export class Analysis {
     if (m.name) pills.unshift(el('span', { class: 'game-name', text: m.name }));
     if (m.source && m.source.file) {
       const { file, index, count } = m.source;
-      const nav = (d) => () => { location.hash = `#/analysis?file=${encodeURIComponent(file)}&index=${index + d}`; };
+      const nav = (d) => () => { goTo(`./analysis?file=${encodeURIComponent(file)}&index=${index + d}`); };
       if (index > 0) pills.push(el('span', { class: 'sep' }, el('button', { text: '‹ previous', onclick: nav(-1) })));
       if (index + 1 < count) pills.push(el('span', { class: 'sep' }, el('button', { text: 'next game ›', onclick: nav(1) })));
     }
@@ -1507,7 +1508,7 @@ export class Analysis {
   // lines) to a stream overlay's room (cast.js; the room is the broadcast control panel's, from
   // this browser's storage, or one pasted in).
   // The button shows only in a browser that has a room: one where the control panel was opened,
-  // or one that came from the panel's "Open the Analysis board" link (#/analysis?cast=<room>,
+  // or one that came from the panel's "Open the Analysis board" link (./analysis#cast=<room>,
   // which also works on another computer).
   bindCast() {
     this.cast = null;
@@ -1521,12 +1522,12 @@ export class Analysis {
     this.renderCast();
   }
 
-  /** `#/analysis?cast=<room>` (the control panel's link): remember the room and start casting. */
+  /** `./analysis#cast=<room>` (the control panel's link): remember the room and start casting. */
   castFromLink(params) {
     const room = params.get('cast');
     if (!validRoom(room)) return;
     store('castRoom', room);
-    history.replaceState(null, '', '#/analysis');
+    history.replaceState(null, '', './analysis');
     if (!this.cast || this.cast.room !== room) this.setCast(true);
   }
 
@@ -1576,7 +1577,7 @@ export class Analysis {
     const tick = (now) => {
       requestAnimationFrame(tick);
       const b = this.board;
-      if (!this.cast || !b.w || !b.view || !location.hash.startsWith('#/analysis') || now - at < 80) return;
+      if (!this.cast || !b.w || !b.view || !address().startsWith('./analysis') || now - at < 80) return;
       const c = { x: b.cam.x, y: b.cam.y, s: b.cam.s, w: b.w, h: b.h, flipped: b.flipped };
       const same = last && Math.abs(last.x - c.x) < 1e-3 && Math.abs(last.y - c.y) < 1e-3 && Math.abs(last.s / c.s - 1) < 1e-3 && last.w === c.w && last.h === c.h;
       if (same && !this.castCamUser) return;
@@ -1733,11 +1734,11 @@ export class Analysis {
     $('#dlg-engine').showModal();
   }
 
-  /** A pairing link from the desktop app (#/analysis?engine=<id>&name=…&threads=…&hash=…). */
+  /** A pairing link from the desktop app (./analysis?engine=<id>&name=…&threads=…&hash=…). */
   async engineFromLink(params) {
     const e = engineFromParams(params);
     if (!e) return;
-    history.replaceState(null, '', '#/analysis');
+    history.replaceState(null, '', './analysis');
     const known = externalEngines().find((x) => x.id === e.id);
     if (!known) {
       const mem = e.maxHash >= 1024 ? `${Math.round(e.maxHash / 1024)} GB` : `${e.maxHash} MB`;
@@ -1831,7 +1832,7 @@ export class Analysis {
         this.loadedKey = null;
         this.load(text, $('#load-position').value.trim());
         dlg.close();
-        if (location.hash !== '#/analysis') history.replaceState(null, '', '#/analysis');
+        if (address() !== './analysis') history.replaceState(null, '', './analysis');
       } catch (err) {
         const box = $('#load-error');
         box.textContent = err.message;
@@ -1859,7 +1860,7 @@ export class Analysis {
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && actions.open) { actions.open = false; actions.querySelector('summary').focus(); }
     });
-    window.addEventListener('hashchange', () => { actions.open = false; });
+    window.addEventListener(ROUTE, () => { actions.open = false; });
     $('#save-go').onclick = (e) => { e.preventDefault(); this.saveAnalysis(false); };
     $('#save-copy').onclick = (e) => { e.preventDefault(); this.saveAnalysis(true); };
     $$('#export-kind button').forEach((b) => (b.onclick = () => this.fillExport(b.dataset.v)));
@@ -1887,7 +1888,7 @@ export class Analysis {
       try {
         this.loadedKey = null;
         this.load(text);
-        if (location.hash !== '#/analysis') history.replaceState(null, '', '#/analysis');
+        if (address() !== './analysis') history.replaceState(null, '', './analysis');
       } catch (err) {
         console.warn('paste:', err.message);
         toast('The clipboard holds no game or position Kairos can read', { error: true, ms: 4000 });
@@ -1913,7 +1914,7 @@ export class Analysis {
       const f = e.dataTransfer.files[0];
       const text = f ? await f.text() : e.dataTransfer.getData('text');
       if (!text) return;
-      if (this.app.route !== 'analysis') location.hash = '#/analysis';
+      if (this.app.route !== 'analysis') goTo('./analysis');
       this.openLoad(text);
     });
   }
@@ -2005,7 +2006,7 @@ export class Analysis {
       this.meta.white = rec.white;
       this.meta.black = rec.black;
       this.loadedKey = 'game:' + id;
-      history.replaceState(null, '', `#/analysis?game=${id}`);
+      history.replaceState(null, '', `./analysis?game=${id}`);
       $('#dlg-save').close();
       this.renderGameCard();
       toast(existing ? 'Updated in Your games' : 'Saved to Your games');
@@ -2027,7 +2028,7 @@ export class Analysis {
       return this.newGame('Standard - Turn Zero', { quiet: true });
     }
     // A rule variant's game: on its own board, here.
-    if (g.rules) { location.replace(`#/analysis?rules=${encodeURIComponent(g.rules)}&game=${id}`); return; }
+    if (g.rules) { goTo(`./analysis?rules=${encodeURIComponent(g.rules)}&game=${id}`, { replace: true }); return; }
     const prepare = (r) => {
       if (g.tree) this.applyTree(0, g.tree);
       Object.assign(this.meta, { name: g.name || null, white: g.white || this.meta.white, black: g.black || this.meta.black });
@@ -2186,7 +2187,7 @@ export class Analysis {
       const r = this.rules.call({ cmd: 'export', node: this.cur, headers });
       if (kind === 'pgn') text = r.pgn;
       else if (kind === 'uci') text = 'position ' + r.uci;
-      else text = `${location.origin}${location.pathname}#/analysis?uci=${encodeURIComponent(r.uci)}`;
+      else text = shareUrl(`./analysis#uci=${encodeURIComponent(r.uci)}`);
     } catch (e) { text = e.message; }
     $('#export-text').value = text;
   }

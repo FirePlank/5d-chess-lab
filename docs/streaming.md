@@ -9,7 +9,7 @@ Matchup, Break, Ending). You drive it from a control panel.
 | --- | --- |
 | `broadcast.html` | **Control panel**: you click here during the stream |
 | `overlay.html?room=…` | **Overlay**: what viewers see. Goes into OBS. Never click in it |
-| `#/analysis` + **Cast** button | Optional source: the board you enter moves on yourself |
+| `/analysis` + **Cast** button | Optional source: the board you enter moves on yourself |
 
 Live: <https://fireplank.github.io/5d-chess-lab/broadcast.html>
 
@@ -47,7 +47,7 @@ browser: open the Analysis board in your normal browser from the panel's link (s
 
 Pick one under **Board source**:
 
-- **Online game**: the game is played on 5D Chess Lab. Paste the game link (`…#/game/abc123`)
+- **Online game**: the game is played on 5D Chess Lab. Paste the game link (`…/game/abc123`)
   and click **Follow**. Moves, clocks, names and ratings come in by themselves. Kairos analyses every
   position (three lines) in the panel's browser tab, so keep that tab open. With *Show the result
   when the game ends*, the result banner comes up by itself.

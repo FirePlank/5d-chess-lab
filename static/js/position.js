@@ -11,7 +11,7 @@ export function positionFromView(view) {
  * game options with that start.
  */
 export function playHref(app, position, mode = 'computer') {
-  return `#/?play=${mode}&position=${encodeURIComponent(position)}`;
+  return `./#play=${mode}&position=${encodeURIComponent(position)}`;
 }
 
 /** "Continue from here" (as lichess): ask how to play on from `position`, then go there. */

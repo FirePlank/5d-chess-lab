@@ -1,4 +1,4 @@
-// A study on the analysis board (#/study/<id>[/<chapter>]), after lichess's: chapters, members,
+// A study on the analysis board (./study/<id>[/<chapter>]), after lichess's: chapters, members,
 // comments, glyphs, drawings and variations, kept on the server as they are made and shown to
 // everyone who has the study open (docs/STUDIES.md).
 //
@@ -15,6 +15,7 @@ import { $, el, svg, toast, confirmDialog, store, debounce } from './util.js';
 import { GLYPHS, actionId, applyOps, below, buildTree, diffTrees, glyphName, glyphSymbol, toggleGlyph, withNotes, writePgn } from './study-tree.js';
 import { openStudyForm, openChapterForm, rich, spareRules } from './study-forms.js';
 import { Lesson } from './study-lesson.js';
+import { address, goTo, shareUrl } from './nav.js';
 
 /** Everyone in sync follows this soon after the last step (a held arrow key is one jump). */
 const GOTO_MS = 200;
@@ -93,7 +94,7 @@ export class Study {
       this.host.replaceChildren(el('div', { class: 'panel st-loading' }, el('p', { text: e.network ? 'You are disconnected.' : e.message }),
         el('div', { class: 'row' }, account.profile ? null : el('button', { class: 'btn primary', type: 'button', text: 'Sign in', onclick: openSignIn }),
           el('button', { class: 'btn', type: 'button', text: 'Try again', onclick: () => { this.close(); this.open(id, chapter); } }),
-          el('a', { class: 'btn', href: '#/study', text: 'All studies' }))));
+          el('a', { class: 'btn', href: './study', text: 'All studies' }))));
       return;
     }
     if (this.run !== run) return;
@@ -173,8 +174,8 @@ export class Study {
 
   /** The address and the title follow the chapter shown. */
   address() {
-    const href = `#/study/${this.s.id}/${this.chapter.id}`;
-    if (location.hash !== href) history.replaceState(null, '', href);
+    const href = `./study/${this.s.id}/${this.chapter.id}`;
+    if (address() !== href) history.replaceState(null, '', href);
     document.title = `${this.s.name}: ${this.chapter.name} · 5D Chess Lab`;
   }
 
@@ -258,7 +259,7 @@ export class Study {
     else if (m.k === 'gone') {
       this.queue = [];
       toast('This study was deleted.', { error: true, ms: 5000 });
-      location.hash = '#/study';
+      goTo('./study');
     }
   }
 
@@ -632,12 +633,12 @@ export class Study {
   renderHead() {
     if (!this.head) return;
     const s = this.s, [icon, label] = VISIBILITY[s.visibility];
-    const like = el('button', { type: 'button', class: `st-like${s.liked ? ' on' : ''}`, title: s.liked ? 'Unlike' : 'Like', 'aria-pressed': String(!!s.liked), onclick: () => this.like() }, svg('i-heart'), String(s.likes));
+    const like = el('button', { type: 'button', class: `st-like${s.liked ? ' on' : ''}`, title: s.look ? 'Likes' : s.liked ? 'Unlike' : 'Like', disabled: !!s.look, 'aria-pressed': String(!!s.liked), onclick: () => this.like() }, svg('i-heart'), String(s.likes));
     this.head.replaceChildren(
-      el('div', { class: 'st-title' }, el('a', { class: 'icon-btn sm', href: '#/study', title: 'All studies', 'aria-label': 'All studies' }, svg('i-chevron-left')), el('h1', { text: s.name }),
+      el('div', { class: 'st-title' }, el('a', { class: 'icon-btn sm', href: './study', title: 'All studies', 'aria-label': 'All studies' }, svg('i-chevron-left')), el('h1', { text: s.name }),
         this.isOwner ? el('button', { type: 'button', class: 'icon-btn sm', title: 'Edit study (Shift+H)', 'aria-label': 'Edit study', onclick: () => this.editStudy() }, svg('i-gear')) : null),
-      el('div', { class: 'st-meta' }, like, el('span', { class: 'st-vis', title: label }, svg(icon), label), el('a', { href: profileHref(s.owner.id), text: s.owner.name })),
-      s.source ? el('div', { class: 'st-meta' }, 'Cloned from ', el('a', { href: `#/study/${s.source.id}`, text: s.source.name })) : '');
+      el('div', { class: 'st-meta' }, like, el('span', { class: 'st-vis', title: label }, svg(icon), label), el('a', { href: profileHref(s.owner.id), text: s.owner.name }), s.look ? el('span', { class: 'st-look', text: 'Admin view · read only' }) : ''),
+      s.source ? el('div', { class: 'st-meta' }, 'Cloned from ', el('a', { href: `./study/${s.source.id}`, text: s.source.name })) : '');
   }
 
   async like() {
@@ -653,7 +654,7 @@ export class Study {
     const rows = this.s.chapters.map((c, i) => {
       const row = el('div', { class: `st-ch${c.id === this.chapter.id ? ' on' : ''}`, dataset: { id: c.id } },
         el('span', { class: 'st-n', text: String(i + 1) }),
-        el('a', { class: 'st-name', href: `#/study/${this.s.id}/${c.id}`, title: c.name, text: c.name, draggable: 'false' }),
+        el('a', { class: 'st-name', href: `./study/${this.s.id}/${c.id}`, title: c.name, text: c.name, draggable: 'false' }),
         c.result && c.result !== '*' ? el('span', { class: 'st-res', text: c.result.replace('1/2-1/2', '½-½') }) : null,
         c.mode === 'lesson' ? svg('i-puzzle', 'st-mode') : null,
         w ? el('button', { type: 'button', class: 'icon-btn sm', title: 'Edit chapter', 'aria-label': `Edit ${c.name}`, onclick: () => this.editChapter(c.id) }, svg('i-gear')) : null);
@@ -755,7 +756,7 @@ export class Study {
   async kick(m) {
     const me = m.id === this.s.me;
     if (!await confirmDialog(me ? 'Leave this study?' : `Take ${m.name} out of the study?`, { ok: me ? 'Leave' : 'Kick', danger: true })) return;
-    try { await query('study_kick', { p_id: this.s.id, p_user: m.id }); if (me) location.hash = '#/study'; } catch (e) { report(e); }
+    try { await query('study_kick', { p_id: this.s.id, p_user: m.id }); if (me) goTo('./study'); } catch (e) { report(e); }
   }
 
   // ---------------------------------------------------------------- chat
@@ -909,7 +910,7 @@ export class Study {
     const rows = [...new Set([...(w ? usual : []), ...Object.keys(c.tags)])].map((k) => el('label', { class: 'st-tag' }, el('span', { text: k }),
       w ? k === 'Result' ? el('select', { class: 'input sm', onchange: (e) => save(k, e.target.value) }, ...['', '1-0', '0-1', '1/2-1/2', '*'].map((r) => el('option', { value: r, text: r || '–', selected: (c.tags.Result || '') === r })))
         : el('input', { class: 'input sm', maxlength: 140, value: c.tags[k] || '', onchange: (e) => save(k, e.target.value) }) : el('span', { text: c.tags[k] })));
-    const topics = this.s.topics.map((t) => el('a', { class: 'st-topic', href: `#/study?topic=${encodeURIComponent(t)}`, text: t }));
+    const topics = this.s.topics.map((t) => el('a', { class: 'st-topic', href: `./study?topic=${encodeURIComponent(t)}`, text: t }));
     const edit = w ? el('input', { class: 'input sm', value: this.s.topics.join(', '), maxlength: 600, placeholder: 'Openings, Branching, Checkmates', 'aria-label': 'Topics, separated by commas',
       onchange: async (e) => { try { await query('study_describe', { p_id: this.s.id, p_topics: e.target.value.split(',').map((t) => t.trim()).filter(Boolean) }); } catch (err) { report(err); } } }) : null;
     return [...rows, w || topics.length ? el('div', { class: 'st-tag' }, el('span', { text: 'Topics' }), edit || el('div', { class: 'st-topics' }, ...topics)) : null,
@@ -917,13 +918,13 @@ export class Study {
   }
 
   sharePane() {
-    const s = this.s, base = `${location.origin}${location.pathname}`;
+    const s = this.s, link = `./study/${s.id}`;
     const field = (label, value) => {
       const i = el('input', { class: 'input sm', readonly: true, value, onclick: (e) => e.target.select() });
       return el('label', { class: 'st-tag' }, el('span', { text: label }), el('span', { class: 'st-copy' }, i, el('button', { type: 'button', class: 'icon-btn sm', title: 'Copy', 'aria-label': `Copy the ${label.toLowerCase()} link`, onclick: () => this.copy(value) }, svg('i-copy'))));
     };
     const btn = (icon, text, onclick) => el('button', { type: 'button', class: 'btn sm', onclick }, svg(icon), text);
-    const out = [field('Study', `${base}#/study/${s.id}`), field('Chapter', `${base}#/study/${s.id}/${this.chapter.id}`)];
+    const out = [field('Study', shareUrl(link)), field('Chapter', shareUrl(`${link}/${this.chapter.id}`))];
     if (s.visibility === 'private') out.push(el('p', { class: 'muted st-why', text: 'Invite only: the links work for the study\'s members.' }));
     out.push(el('div', { class: 'st-btns' },
       s.can.clone ? btn('i-copy', 'Clone', () => this.clone()) : null,
@@ -955,7 +956,7 @@ export class Study {
   async clone() {
     if (!account.profile) { openSignIn(); return; }
     if (!await confirmDialog('Clone this study?', { text: 'You get a private copy of it, which you own.', ok: 'Clone' })) return;
-    try { const r = await query('study_clone', { p_id: this.s.id }); location.hash = `#/study/${r.id}`; toast('The study was cloned'); } catch (e) { report(e); }
+    try { const r = await query('study_clone', { p_id: this.s.id }); goTo(`./study/${r.id}`); toast('The study was cloned'); } catch (e) { report(e); }
   }
 
   moveName(n) {
@@ -966,7 +967,7 @@ export class Study {
   // ---------------------------------------------------------------- forms
   editStudy() {
     openStudyForm({ study: this.s, save: async (v) => { await query('study_edit', { p_id: this.s.id, p_study: v }); if (v.description !== (this.s.description || '')) await query('study_describe', { p_id: this.s.id, p_text: v.description }); },
-      remove: async () => { await query('study_delete', { p_id: this.s.id }); location.hash = '#/study'; } });
+      remove: async () => { await query('study_delete', { p_id: this.s.id }); goTo('./study'); } });
   }
 
   newChapter(text = null) {

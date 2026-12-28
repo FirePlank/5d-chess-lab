@@ -36,7 +36,7 @@ const PAGES = [
   ['practice', '#/practice'], ['puzzles', '#/puzzles'], ['themes', '#/puzzles/themes'], ['tutorial', '#/tutorial'], ['lesson', '#/tutorial/jurassic'],
   ['variants', '#/variants'], ['studies', '#/study'], ['practice-live', '#/practice', `document.querySelector('#practice-groups .checkmate').click()`],
   ['player', '#/player/26866761-4757-4638-aee0-f3f7e637b8c2'], ['menu', '#/', `document.getElementById('nav-toggle').click()`, null, true],
-  ...['play', 'tutorial', 'variants', 'rules', 'analysis', 'privacy.html', 'terms.html', 'broadcast.html'].map((x) => ['static-' + x.replace('.html', ''), x.includes('.') ? x : x + '/index.html']), ['games', '#/games'], ['leaderboard', '#/leaderboard'], ['players', '#/players'], ['rules', '#/rules'],
+  ...['guide/play', 'guide/tutorial', 'guide/variants', 'guide/rules', 'guide/analysis', 'privacy.html', 'terms.html', 'broadcast.html'].map((x) => ['static-' + x.replace('.html', ''), x.includes('.') ? x : x + '/index.html']), ['games', '#/games'], ['leaderboard', '#/leaderboard'], ['players', '#/players'], ['rules', '#/rules'],
   ...(GAME ? Object.entries(STATES).map(([k, js]) => ['game-' + k, '#/game/' + GAME, js]) : []),
   ...['duck', 'fog', 'atomic', 'crazyhouse', 'spell', 'hex', 'cube', 'four', 'drawback'].flatMap((v) => [['analysis-' + v, '#/analysis?rules=' + v], ['local-' + v, '#/variants/local', null, v]]),
   ...['dlg-engine', 'dlg-load', 'dlg-export', 'dlg-game-setup', 'dlg-account', 'dlg-profile', 'dlg-settings', 'dlg-help', 'dlg-edit', 'dlg-save', 'dlg-confirm', 'dlg-continue', 'dlg-study', 'dlg-chapter', 'dlg-study-pick'].map((d) => ['modal-' + d.slice(4), '#/analysis', dialog(d)]),

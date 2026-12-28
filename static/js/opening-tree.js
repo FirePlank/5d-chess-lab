@@ -28,7 +28,7 @@ export class OpeningTree {
 export function openingUrl(variant, moves = []) {
   const params = new URLSearchParams({ variant });
   if (moves.length) params.set('moves', JSON.stringify(moves));
-  return '#/openings?' + params;
+  return './openings?' + params;
 }
 
 /** Probe positions directly, without replacing the explorer's selected game. */

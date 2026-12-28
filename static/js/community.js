@@ -1,4 +1,4 @@
-// The Community pages (#/players, #/leaderboard), after lichess's player lists: every player (the
+// The Community pages (./players, ./leaderboard), after lichess's player lists: every player (the
 // site is small enough to show them all), those on the site now first as cards, then everyone,
 // searchable and sorted by when they were last active, rating, games or joining; and the
 // leaderboard, the top three on a podium and the rest ranked, with each rating's change over its
@@ -7,6 +7,7 @@ import { query, report } from './net.js';
 import { account, profileHref, ratingText } from './account.js';
 import { ago } from './player.js';
 import { $, $$, el, svg, initial } from './util.js';
+import { goTo } from './nav.js';
 
 const REFRESH_MS = 30000;
 
@@ -36,7 +37,7 @@ export class CommunityPage {
       $(body).addEventListener('click', (e) => {
         if (e.target.closest('a')) return;
         const tr = e.target.closest('tr[data-id]');
-        if (tr) location.hash = profileHref(tr.dataset.id);
+        if (tr) goTo(profileHref(tr.dataset.id));
       });
     }
   }

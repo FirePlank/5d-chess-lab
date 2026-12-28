@@ -14,6 +14,7 @@ import { saveGame } from './history.js';
 import { lanText } from './input.js';
 import { $, $$, el, toast, fmtClock, store, confirmDialog, onWindow, scrollIntoBox } from './util.js';
 import { showStatus, isOver } from './game-status.js';
+import { goTo } from './nav.js';
 
 /**
  * Time controls (seconds; base in minutes). `tl` is a simple delay per active timeline: each
@@ -196,7 +197,7 @@ export class Play {
     // A position from the board editor: offered as the game's start.
     if (params && params.get('position')) {
       this.setCustom(params.get('position'));
-      history.replaceState(null, '', '#/play');
+      history.replaceState(null, '', './play');
       if (this.state && this.state.game && !this.state.game.over && this.state.you) toast('Finish or resign this game to play from another position');
       else this.wantSetup = true;
     }
@@ -646,7 +647,7 @@ export class Play {
     const g = this.state && this.state.game;
     if (!g) return;
     const uci = g.start + (g.moves.length ? ' moves ' + g.moves.map((m) => m + ' submit').join(' ') : '');
-    location.hash = `#/analysis?uci=${encodeURIComponent(uci)}`;
+    goTo(`./analysis#uci=${encodeURIComponent(uci)}`);
   }
 
   goto(id) {

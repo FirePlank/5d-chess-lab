@@ -39,7 +39,7 @@ export function validRoom(r) { return typeof r === 'string' && /^[A-Za-z0-9]{6,3
 
 /** The overlay's address for `room` (absolute, for OBS). */
 export function overlayUrl(room) {
-  return new URL(`overlay.html?room=${encodeURIComponent(room)}`, location.href).href;
+  return new URL(`overlay.html?room=${encodeURIComponent(room)}`, document.baseURI).href;
 }
 
 export class CastLink {

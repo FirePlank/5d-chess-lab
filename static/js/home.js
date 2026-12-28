@@ -12,6 +12,7 @@ import { tcLabel, tcText, speed, clockText, gameLabel, gameText } from './tc.js'
 import { account, ratingText } from './account.js';
 import { loadAll } from './variants/registry.js';
 import { $, el, toast, store } from './util.js';
+import { goTo } from './nav.js';
 
 const TAGLINES = [
   'Chess with multiverse time travel', 'Every move a new timeline', 'Checkmate across time',
@@ -117,7 +118,7 @@ export class Home {
     // A position handed over from the editor or the analysis board: play it against Kairos.
     const position = params && params.get('position');
     if (params && params.get('play')) {
-      history.replaceState(null, '', '#/');
+      history.replaceState(null, '', './');
       this.setup.open(params.get('play'), { position, onCreated: (mode, r) => this.created(mode, r) });
     }
   }
@@ -171,7 +172,7 @@ export class Home {
         store('variantMyRoom', null);
         if (mine && mine.status === 'playing' && this.active) {
           sounds.play('start');
-          location.hash = `#/variants/online/${mine.id}`;
+          goTo(`./variants/online/${mine.id}`);
           return;
         }
       }
@@ -235,20 +236,20 @@ export class Home {
     this.ingame = a || null;
     if (a && fresh && a.navigate_tab === tab && this.active) {
       sounds.play('start');
-      location.hash = `#/game/${a.game_id}`;
+      goTo(`./game/${a.game_id}`);
       return;
     }
     $('#lobby-ingame').classList.toggle('hidden', !a);
-    if (a) $('#lobby-rejoin').href = `#/game/${a.game_id}`;
+    if (a) $('#lobby-rejoin').href = `./game/${a.game_id}`;
     for (const id of ['#btn-create-game', '#btn-challenge-friend', '#btn-play-ai']) $(id).disabled = !!a;
     if (a && this.setup.dialog.open) this.setup.dialog.close();
   }
 
   async created(mode, r) {
-    if (mode === 'friend') location.hash = `#/game/${r.id}`;
+    if (mode === 'friend') goTo(`./game/${r.id}`);
     else if (mode === 'computer') {
       sounds.play('start');
-      location.hash = `#/game/${r.id}`;
+      goTo(`./game/${r.id}`);
     } else {
       // Our seek is in the lobby: stay here (the page tells the server we are) until accepted.
       setPresence('lobby');
@@ -323,7 +324,7 @@ export class Home {
         r.base_ms ? el('span', { class: 'speed', text: speed(tc) }) : null, r.base_ms ? tcLabel(tc) : '∞'));
       const go = async () => {
         try {
-          if (mine && waits) { location.hash = `#/variants/online/${r.id}`; return; }
+          if (mine && waits) { goTo(`./variants/online/${r.id}`); return; }
           if (mine) {
             await rpc('variant_leave', { p_id: r.id });
             store('variantMyRoom', null);
@@ -333,11 +334,11 @@ export class Home {
           if (this.ingame) return toast("You're already in a game.");
           await rpc('variant_join', { p_tab: tab, p_id: r.id, p_seat: null });
           if (!waits) sounds.play('start');
-          location.hash = `#/variants/online/${r.id}`;
+          goTo(`./variants/online/${r.id}`);
         } catch (e) { report(e); this.loadRooms(); }
       };
       row.onclick = go;
-      row.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
+      row.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goTo(); } };
       $('#seek-rows').append(row);
     }
     this.pulsed = new Set(rows.map((s) => s.id));
@@ -358,7 +359,7 @@ export class Home {
         const r = await rpc('seek_accept', { p_tab: tab, p_id: s.id });
         if (r && r.id) {
           sounds.play('start');
-          location.hash = `#/game/${r.id}`;
+          goTo(`./game/${r.id}`);
         }
       }
     } catch (e) {
@@ -448,7 +449,7 @@ export class Home {
     const meta = [name, r.start && r.start !== 'Standard' ? r.start.replace(/^Standard - /, '') : null, r.mode === 'teams' ? 'Teams' : null,
       r.base_ms ? tcLabel(tc) : 'Unlimited', `${r.ply} turn${r.ply === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
     const top = seats.length > 2 ? [0, 1] : [1], bottom = seats.length > 2 ? [2, 3] : [0];
-    const card = el('a', { class: 'featured-card', href: `#/variants/online/${r.id}`, dataset: { variant: r.id }, title: `${name} · watch` },
+    const card = el('a', { class: 'featured-card', href: `./variants/online/${r.id}`, dataset: { variant: r.id }, title: `${name} · watch` },
       ...top.map(bar), board, ...bottom.map(bar), el('div', { class: 'fg-meta', text: meta }));
     if (v) this.variantBoard(r, v, board);
     return card;
@@ -488,7 +489,7 @@ export class Home {
       board.classList.add('fg-board');
     } catch (e) { /* the card shows no board */ }
     const result = g.result ? el('div', { class: 'fg-result', text: g.result === '*' ? 'Aborted' : g.result.replace('1/2-1/2', '½-½') }) : null;
-    return el('a', { class: 'featured-card', href: `#/game/${g.id}`, dataset: { id: g.id }, title: `${g.variant} · ${gameText(g)}` },
+    return el('a', { class: 'featured-card', href: `./game/${g.id}`, dataset: { id: g.id }, title: `${g.variant} · ${gameText(g)}` },
       bar(2), board, bar(1), el('div', { class: 'fg-meta', text: `${g.variant.replace(/^Standard - /, '')} · ${gameLabel(g)} · ${g.ply} action${g.ply === 1 ? '' : 's'}` }), result);
   }
 

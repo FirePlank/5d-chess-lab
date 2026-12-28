@@ -21,7 +21,7 @@
   } catch (e) { /* storage off: the site says sign-in failed */ }
   var back = null;
   try { back = sessionStorage.getItem('kairos.authReturn'); } catch (e) { /* ignore */ }
-  location.replace('./' + (back || '#/'));
+  location.replace(back || './');
 })();
 </script>
 </body>

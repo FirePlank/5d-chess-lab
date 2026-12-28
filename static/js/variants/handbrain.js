@@ -19,6 +19,7 @@ import { sounds } from '../sound.js';
 import { el, parseLan, confirmDialog } from '../util.js';
 import { edge, rpc, report, serverNow } from '../net.js';
 import { roomPanel, roomFacts, seatCard, pieceImg } from './room-ui.js';
+import { address, goTo, shareUrl } from '../nav.js';
 
 const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟', u: '♟', d: '♟', s: '♛', c: '♚' };
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -384,7 +385,7 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
         const names = this.constructor.names(this.v, this.online.row);
         const headers = [['White', names[0]], ['Black', names[1]]];
         const r = this.kr.call({ cmd: 'export', node: this.krNodes[this.krNodes.length - 1], headers });
-        location.hash = '#/analysis?uci=' + encodeURIComponent(r.pgn);
+        goTo('./analysis#uci=' + encodeURIComponent(r.pgn));
       } catch (e) { report(e); }
     }
 
@@ -639,10 +640,10 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
       this.dom.room.replaceChildren(...roomPanel({
         title: this.v.meta.name, state: ready ? 'ready' : 'waiting', note, filled: taken, total: 4,
         facts: roomFacts(r, { start: r.start ? r.start.name.replace(/^Standard - /, '') : 'Standard', clock }),
-        link: location.href,
+        link: shareUrl(address()),
         groups: [0, 1].map((side) => ({ name: `${side ? 'Black' : 'White'} team`, color: roles[side * 2].color, cards: [card(side * 2), card(side * 2 + 1)] })),
         start: owner ? { ready: ready && swapFrom == null, onclick: () => this.start() } : null,
-        leave: o.seat >= 0 ? () => rpc('variant_leave', { p_id: r.id }).then(() => { location.hash = '#/variants'; }, report) : null,
+        leave: o.seat >= 0 ? () => rpc('variant_leave', { p_id: r.id }).then(() => { goTo('./variants'); }, report) : null,
       }));
     }
 

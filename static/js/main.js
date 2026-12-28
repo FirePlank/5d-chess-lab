@@ -30,6 +30,7 @@ import { setRules } from './static-api.js';
 import { moveText, notationSettings, setNotation } from './notation.js';
 import { prefs, setPref, togglePerspective, boardViewTitle } from './prefs.js';
 import { $, toast, store, bindDialogDismiss } from './util.js';
+import { address, cleanAddress, initNav, ROUTE } from './nav.js';
 
 /** Saved analysis-engine settings over the defaults. */
 export function engineSettings() {
@@ -77,9 +78,10 @@ const PAGE_TITLES = {
 };
 
 function route() {
+  cleanAddress();
   // The page and its sections: page.js (also run before the app loads, from the document).
-  const { name, params } = kairosPage(location.hash);
-  if (name === 'puzzlethemes' && !location.hash.startsWith('#/puzzles/themes')) history.replaceState(null, '', '#/puzzles/themes');
+  const { name, params } = kairosPage(address());
+  if (name === 'puzzlethemes' && !address().startsWith('./puzzles/themes')) history.replaceState(null, '', './puzzles/themes');
   if (app.route !== name) {
     const prev = app.pages[app.route];
     if (prev && prev.deactivate && !failedPages.has(app.route) && activatedPages.has(app.route)) prev.deactivate();
@@ -310,7 +312,7 @@ async function main() {
     app.pages.analysis.fresh();
     toast('New board');
     const rules = app.pages.analysis.rulesId;
-    history.replaceState(null, '', rules ? `#/analysis?rules=${encodeURIComponent(rules)}` : '#/analysis');
+    history.replaceState(null, '', rules ? `./analysis?rules=${encodeURIComponent(rules)}` : './analysis');
   });
 
   // The account first: back from a sign-in, it puts the address back (at once) before the
@@ -341,7 +343,8 @@ async function main() {
       reportCrash({ message: `${name} page: ${e.message || e}`, stage: 'start' }, { notify: false });
     }
   }
-  window.addEventListener('hashchange', route);
+  initNav();
+  window.addEventListener(ROUTE, route);
   route();
   // Warm up the engine worker in the background.
   app.engine.start().catch((e) => console.warn('engine:', e));

@@ -53,5 +53,7 @@ json.dump({
     'engine': {'version': engine_version, 'sha': engine, 'url': f'https://github.com/FirePlank/5d-chess-engine/commit/{engine}'} if engine else None,
 }, open(out, 'w'))
 PY
+# The app at its addresses (/analysis, /game/<id>), under the site's root.
+"${PYTHON:-python3}" scripts/route_pages.py "$out" "${SITE_BASE:-/5d-chess-lab/}"
 touch "$out/.nojekyll"
 echo "site in $out (Kairos $engine_version, engine ${engine:0:7})"

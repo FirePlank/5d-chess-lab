@@ -1,7 +1,7 @@
-// Puzzles, after lichess's puzzle trainer. #/puzzles/themes (where the Puzzles tab goes) is the
+// Puzzles, after lichess's puzzle trainer. ./puzzles/themes (where the Puzzles tab goes) is the
 // dashboard: your rating, the themes with what is left in each, the filters, and your latest
-// puzzles. #/puzzles?new=1 opens a puzzle at once (around your puzzle rating, in the chosen
-// theme and rating range, one you have not played); #/puzzles/<id> is that puzzle.
+// puzzles. ./puzzles?new=1 opens a puzzle at once (around your puzzle rating, in the chosen
+// theme and rating range, one you have not played); ./puzzles/<id> is that puzzle.
 //
 // The puzzles are Kairos's (puzzlegen's site export, in public.puzzles). Each solver step says
 // how its answers are judged: "keys" (an action with all the key moves is right, if it still
@@ -15,7 +15,7 @@
 // beats it until you try again, and stays in the move list; the first one loses the puzzle
 // (rated once, as lichess), and you can still finish it. An action that keeps the result but is
 // not the best (a slower mate) costs nothing: the player looks for the better one. The puzzles
-// lost at first can be practised again (#/puzzles?mistakes=1) until solved without a hint. A hint shows the
+// lost at first can be practised again (./puzzles?mistakes=1) until solved without a hint. A hint shows the
 // square to move from (a second one the move) and makes the round unrated; the solution plays
 // the line out on the board.
 import { Rules } from './kairos.js';
@@ -26,6 +26,7 @@ import { rpc, query, sb } from './net.js';
 import { $, el, toast, store, parseLan, onWindow, scrollIntoBox } from './util.js';
 import { showStatus } from './game-status.js';
 import { account } from './account.js';
+import { address } from './nav.js';
 
 /** The themes (puzzlegen's tags): name, description, group. */
 export const THEMES = {
@@ -275,9 +276,9 @@ export class Puzzles {
       const p = await (this.mistakes ? this.nextMistake() : this.fetchNext(f));
       if (!p) return this.empty(f);
       this.load(p);
-      const url = `#/puzzles/${p.id}`;
+      const url = `./puzzles/${p.id}`;
       if (replace) history.replaceState(null, '', url);
-      else if (location.hash !== url) history.pushState(null, '', url);
+      else if (address() !== url) history.pushState(null, '', url);
     } catch (e) {
       this.unavailable(e);
     }
@@ -939,7 +940,7 @@ export class Puzzles {
     const rounds = puzzleSession();
     const cur = this.s && this.s.p.id;
     $('#pz-session').replaceChildren(...rounds.map((r) => el('a', {
-      class: 'pz-chip ' + (r.win ? 'win' : 'loss') + (r.id === cur ? ' cur' : ''), href: `#/puzzles/${r.id}`, dataset: { id: r.id },
+      class: 'pz-chip ' + (r.win ? 'win' : 'loss') + (r.id === cur ? ' cur' : ''), href: `./puzzles/${r.id}`, dataset: { id: r.id },
       title: `Puzzle ${r.id}: ${r.win ? 'solved' : 'failed'}`,
       text: r.diff == null ? (r.win ? '✓' : '✗') : `${r.diff > 0 ? '+' : ''}${r.diff}`,
     })));
@@ -992,15 +993,15 @@ export class Puzzles {
     // Votes: once the round is saved.
     $('#pz-vote').classList.toggle('hidden', !(over && sent && sent.first != null));
     for (const [id, v] of [['#pz-up', 1], ['#pz-down', -1]]) $(id).setAttribute('aria-pressed', String(s.vote === v));
-    $('#pz-analyse').href = `#/analysis/puzzle/${p.id}${p.side === 'black' ? '/b' : ''}`;
+    $('#pz-analyse').href = `./analysis/puzzle/${p.id}${p.side === 'black' ? '/b' : ''}`;
     // The puzzle: its rating and themes once it is over (as lichess hides them while solving).
     const a = $('#pz-id');
     a.textContent = `#${p.id}`;
-    a.href = `#/puzzles/${p.id}`;
+    a.href = `./puzzles/${p.id}`;
     $('#pz-rating').textContent = over ? String(Math.round(p.rating)) : 'hidden';
     $('#pz-plays').textContent = `Played ${p.plays} time${p.plays === 1 ? '' : 's'}`;
     $('#pz-themes').replaceChildren(...(over ? p.themes.filter((t) => THEMES[t]).map((t) => el('a', {
-      class: 'pz-theme-chip', href: '#/puzzles?new=1', title: themeDesc(t), text: themeName(t),
+      class: 'pz-theme-chip', href: './puzzles?new=1', title: themeDesc(t), text: themeName(t),
       onclick: () => setPuzzleFilter({ theme: t, min: null, max: null }),
     })) : [el('span', { class: 'muted', text: 'Themes are shown once the puzzle is over.' })]));
     this.board.setOverlay({ readonly: !this.myTurn() });
@@ -1057,7 +1058,7 @@ export class Puzzles {
   }
 }
 
-/** The dashboard (#/puzzles/themes): rating, filters, themes with what is left, history. */
+/** The dashboard (./puzzles/themes): rating, filters, themes with what is left, history. */
 export class PuzzleThemes {
   constructor(app) {
     this.app = app;
@@ -1122,7 +1123,7 @@ export class PuzzleThemes {
     if (admin) try { list = await query('admin_puzzle_votes'); } catch (e) { /* not shown */ }
     $('#pzh-votes-box').classList.toggle('hidden', !list.length);
     $('#pzh-votes').replaceChildren(...list.map((v) => el('a', {
-      class: 'pzh-vote', href: `#/puzzles/${v.id}`, title: `Rated ${v.rating}, played ${v.plays} time${v.plays === 1 ? '' : 's'}`,
+      class: 'pzh-vote', href: `./puzzles/${v.id}`, title: `Rated ${v.rating}, played ${v.plays} time${v.plays === 1 ? '' : 's'}`,
     }, el('span', { text: `#${v.id}` }), el('span', { class: 'down' }, svgUse('i-thumb-down'), String(v.down)), el('span', { class: 'up' }, svgUse('i-thumb-up'), String(v.up)))));
   }
 
@@ -1168,7 +1169,7 @@ export class PuzzleThemes {
       const count = f.replay ? `${total} puzzle${total === 1 ? '' : 's'}` : `${left} new`;
       return el('a', {
         class: 'pzh-theme' + ((f.theme || null) === (theme || null) ? ' on' : '') + (!f.replay && left === 0 && d ? ' done' : ''),
-        href: '#/puzzles?new=1', dataset: { theme: theme || '' },
+        href: './puzzles?new=1', dataset: { theme: theme || '' },
       },
       el('span', { class: 'pzh-theme-name', text: themeName(theme) }),
       el('span', { class: 'pzh-theme-desc', text: themeDesc(theme) }),
@@ -1185,7 +1186,7 @@ export class PuzzleThemes {
     const recent = d ? d.recent : [];
     $('#pzh-history-box').classList.toggle('hidden', !recent.length);
     $('#pzh-history').replaceChildren(...recent.map((r) => el('a', {
-      class: 'pz-chip ' + (r.win ? 'win' : 'loss'), href: `#/puzzles/${r.id}`,
+      class: 'pz-chip ' + (r.win ? 'win' : 'loss'), href: `./puzzles/${r.id}`,
       title: `Puzzle ${r.id} (rated ${r.rating}): ${r.win ? 'solved' : 'failed'}${r.rated ? '' : ', unrated'} · ${new Date(r.at).toLocaleString()}`,
       text: r.diff == null ? (r.win ? '✓' : '✗') : `${r.diff > 0 ? '+' : ''}${r.diff}`,
     })));

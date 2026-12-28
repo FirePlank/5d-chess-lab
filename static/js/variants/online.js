@@ -19,6 +19,7 @@ import { refreshChallenges } from '../header.js';
 import { showRules } from './table.js';
 import { variantPreview } from './previews.js';
 import { enginePlays } from './engine.js';
+import { address, goTo, shareUrl } from '../nav.js';
 
 /** As the standard game (online.js): a block that just appeared ignores clicks this long. */
 const GRACE_MS = 667;
@@ -89,7 +90,7 @@ export class OnlineVariants {
         el('span', { class: 'muted', text: r.base_ms ? `${r.base_ms / 60000}+${r.inc_ms / 1000}${r.delay_ms ? (r.tl_delay ? ` · ${r.delay_ms / 1000}s/TL` : ` d${r.delay_ms / 1000}`) : ''}` : 'Unlimited' }),
         el('span', { class: 'muted', text: open ? `${taken}/${r.seats} players` : `playing · turn ${r.ply}` }),
         open ? el('button', { class: 'btn sm primary', type: 'button', text: 'Join', onclick: () => this.join(r.id) })
-          : el('a', { class: 'btn sm', href: `#/variants/online/${r.id}`, text: 'Watch' }));
+          : el('a', { class: 'btn sm', href: `./variants/online/${r.id}`, text: 'Watch' }));
     }));
   }
 
@@ -97,7 +98,7 @@ export class OnlineVariants {
     try {
       await rpc('variant_join', { p_tab: tab, p_id: id, p_seat: seat });
     } catch (e) { report(e); return false; }
-    if (location.hash !== `#/variants/online/${id}`) location.hash = `#/variants/online/${id}`;
+    if (address() !== `./variants/online/${id}`) goTo(`./variants/online/${id}`);
     return true;
   }
 
@@ -108,9 +109,9 @@ export class OnlineVariants {
     const c = sb();
     if (!c) { this.deps.toast('Online play is not available here', { error: true }); return; }
     const { data: row } = await rowById('variant_games', id);
-    if (!row) { this.deps.toast('That game is gone', { error: true }); location.hash = '#/variants'; return; }
+    if (!row) { this.deps.toast('That game is gone', { error: true }); goTo('./variants'); return; }
     const v = await loadVariant(row.variant);
-    if (!v) { this.deps.toast('That variant could not be loaded', { error: true }); location.hash = '#/variants'; return; }
+    if (!v) { this.deps.toast('That variant could not be loaded', { error: true }); goTo('./variants'); return; }
     const me = await pid;
     let view = null;
     if (row.hidden && row.status !== 'open') {
@@ -120,22 +121,22 @@ export class OnlineVariants {
     if (v.meta.drawbacks) {
       try { row._drawbacks = await edge('variant_drawbacks', { id }); } catch (e) { report(e); }
     }
-    if (location.hash !== `#/variants/online/${id}`) return; // left while loading
+    if (address() !== `./variants/online/${id}`) return; // left while loading
     this.page.root.replaceChildren();
     const OnlineTable = onlineTable(this.deps);
     // Bughouse: a board's link opens its match; a match under way shows the player's board.
-    if (row.match) { location.hash = `#/variants/online/${row.match}`; return; }
+    if (row.match) { goTo(`./variants/online/${row.match}`); return; }
     if (row.boards) {
       const { data: rows } = await variantRows(row.boards);
-      if (!rows || rows.length !== 2) { this.deps.toast('That game is gone', { error: true }); location.hash = '#/variants'; return; }
+      if (!rows || rows.length !== 2) { this.deps.toast('That game is gone', { error: true }); goTo('./variants'); return; }
       rows.sort((a, b) => a.board - b.board);
       const Bug = await bughouseTable(OnlineTable, this.deps);
-      if (location.hash !== `#/variants/online/${id}`) return;
+      if (address() !== `./variants/online/${id}`) return;
       this.page.game = new Bug(this.page, v, row, me, rows);
       return;
     }
     const Table = v.meta.roles ? await handBrainTable(OnlineTable, this.deps) : OnlineTable;
-    if (location.hash !== `#/variants/online/${id}`) return;
+    if (address() !== `./variants/online/${id}`) return;
     this.page.game = new Table(this.page, v, row, me, view);
   }
 }
@@ -353,7 +354,7 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
       const view = gameView(this.online.id);
       if (view) setGameView(id, { mode: view.mode, peeks: 0 });
       sounds.play('start');
-      location.hash = `#/variants/online/${id}`;
+      goTo(`./variants/online/${id}`);
     }
 
     /** "You are watching this game" and the like, for a click that can't move (the standard game's). */
@@ -942,7 +943,7 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
       }, (e) => { report(e); this.refresh(); });
     }
 
-    go(i) {
+    goTo(i) {
       if (this.hidden && !this.revealed) return; // a hidden game's past is the players' secret
       super.go(i);
     }
@@ -1206,7 +1207,7 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
       }
     }
 
-    link() { return `${location.origin}${location.pathname}#/variants/online/${this.online.id}`; }
+    link() { return shareUrl(`./variants/online/${this.online.id}`); }
 
     async copyLink() {
       const label = this.dom.ticketLink;
@@ -1218,7 +1219,7 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
 
     cancelRoom() {
       this.cancelled = true;
-      rpc('variant_leave', { p_id: this.online.id }).then(() => { location.hash = '#/'; }, (e) => { this.cancelled = false; report(e); });
+      rpc('variant_leave', { p_id: this.online.id }).then(() => { goTo('./'); }, (e) => { this.cancelled = false; report(e); });
     }
 
     async acceptRoom() {
@@ -1237,7 +1238,7 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
         await query('challenge_decline', { p_id: this.online.id });
         refreshChallenges();
         toast('Challenge declined.');
-        location.hash = '#/';
+        goTo('./');
       } catch (e) { this.cancelled = false; report(e); }
     }
 
@@ -1246,7 +1247,7 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
       const o = this.online, r = o.row;
       if (this.stopped || this.cancelled || r.status !== 'open') return;
       toast(o.seat >= 0 && r.to_user ? `${r.to_name} declined your challenge.` : 'The challenge was cancelled.');
-      location.hash = '#/';
+      goTo('./');
     }
 
     renderRoom() {
@@ -1288,9 +1289,9 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
           clock: r.base_ms ? `${r.base_ms / 60000}+${r.inc_ms / 1000}${r.delay_ms ? ` · ${r.delay_ms / 1000}s${r.tl_delay ? '/TL' : ' delay'}` : ''}` : 'Unlimited',
           extra: levels ? [['i-flag', `Drawbacks: ${levels.map((l, i) => `${this.rs.seats[i].name} ${LV[l]}`).join(', ')}`, 'Each side\'s drawback level; the drawbacks are dealt when the game starts']] : [],
         }),
-        link: location.href, groups,
+        link: shareUrl(address()), groups,
         start: ownerStarts && owner ? { ready: !open, onclick: () => rpc('variant_room_start', { p_id: r.id }).then(() => this.refresh(), report) } : null,
-        leave: o.seat >= 0 ? () => rpc('variant_leave', { p_id: r.id }).then(() => { location.hash = '#/variants'; }, report) : null,
+        leave: o.seat >= 0 ? () => rpc('variant_leave', { p_id: r.id }).then(() => { goTo('./variants'); }, report) : null,
       }));
     }
 

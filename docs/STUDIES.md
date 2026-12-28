@@ -12,6 +12,9 @@ as it is made and shown live to everyone who has the study open.
 | unlisted (new studies) | same | same | same | read, with the link |
 | invite only (`private`) | same | same | same | nothing |
 
+Admins can open every study and list the closed ones (`?kind=closed`), to look only: `study_look` is
+asked by `study_load` alone, so in an invite-only study they can't edit, like, clone, export or chat.
+
 Only the owner invites, changes roles, removes people, edits the settings and deletes the study.
 Settings say who may use the engine, the book, cloning, export and the chat. Limits: 64 chapters,
 30 members, and a size limit on a chapter's tree. All of this is checked in the database functions

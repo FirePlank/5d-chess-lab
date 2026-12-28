@@ -4,7 +4,7 @@
 // the CPU's own vector instructions, which the browser's WebAssembly build cannot.
 //
 // The page and the app meet on a Supabase Realtime channel, `xeng-<id>`. The id is a random
-// secret the app made; the app hands it over in a pairing link (#/analysis?engine=<id>&...), and
+// secret the app made; the app hands it over in a pairing link (./analysis?engine=<id>&...), and
 // this browser keeps its engines in localStorage. The app's presence on the channel says it is
 // running; messages (broadcast event `m`) are, from a page:
 //   {t: 'go', sid, id, position, depth, movetime, multiPv, threads, hash, newGame,

@@ -1,4 +1,5 @@
 import { el } from './util.js';
+import { ROUTE } from './nav.js';
 
 const DESCRIPTIONS = {
   Standard: '8×8, the main game',
@@ -54,7 +55,7 @@ export class VariantPicker {
         this.button.focus();
       }
     });
-    window.addEventListener('hashchange', () => this.close());
+    window.addEventListener(ROUTE, () => this.close());
   }
 
   setValue(value) {

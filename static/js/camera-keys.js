@@ -1,4 +1,6 @@
 // Hold WASD to move the viewport at a consistent screen speed, at any zoom.
+import { ROUTE } from './nav.js';
+
 export function bindCameraKeys(board, active) {
   const held = new Set();
   let frame = null, previous = 0, fast = false;
@@ -38,7 +40,7 @@ export function bindCameraKeys(board, active) {
     if (!held.size) stop();
   });
   window.addEventListener('blur', stop);
-  window.addEventListener('hashchange', stop);
+  window.addEventListener(ROUTE, stop);
   document.addEventListener('visibilitychange', stop);
   document.addEventListener('focusin', (event) => { if (typing(event.target)) stop(); });
 }

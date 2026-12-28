@@ -1,7 +1,7 @@
-// Writes the site's crawlable landing pages (static/<page>/index.html) and sitemap.xml.
+// Writes the site's text pages (static/guide/<page>/index.html, and static/engine/) and sitemap.xml.
 //
-// The app itself is one page with #/ routes, which search engines treat as a single URL. These
-// pages are plain HTML at real addresses, one topic each, that link into the app. Edit the text
+// They are plain HTML, one topic each, that search engines read without running the app, and link
+// into it. The app has the short addresses (/analysis; scripts/route_pages.py). Edit the text
 // here and run `node scripts/gen-info-pages.mjs`; the tutorial's lesson list is read from
 // static/js/lessons.js, so rerun it when lessons change.
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -13,12 +13,16 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'static');
 const BASE = 'https://fireplank.github.io/5d-chess-lab/';
 const SITE = '5D Chess Lab';
 const IMAGE = `${BASE}og-image.png`;
+/** A page's folder, and the way back to the site's root from it (UP in a body stands for that). */
+const dir = (p) => (p.slug === 'engine' ? 'engine' : `guide/${p.slug}`);
+const up = (p) => (p.slug === 'engine' ? '../' : '../../');
+const UP = '@up@';
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const lessonList = LEVELS.map((lv) => `<h2>${esc(lv.name)}</h2>\n<p>${esc(lv.blurb)}</p>\n${CATEGORIES.filter((c) => c.level === lv.key).map((c) => {
   const ls = LESSONS.filter((l) => (l.category || 'multiverse') === c.key);
   if (!ls.length) return '';
-  return `<h3>${esc(c.name)}</h3>\n<p>${esc(c.blurb)}</p>\n<ul>\n${ls.map((l) => `  <li><a href="../#/tutorial/${l.id}"><b>${esc(l.title)}</b></a>: ${esc(l.blurb)}</li>`).join('\n')}\n</ul>`;
+  return `<h3>${esc(c.name)}</h3>\n<p>${esc(c.blurb)}</p>\n<ul>\n${ls.map((l) => `  <li><a href="${UP}tutorial/${l.id}"><b>${esc(l.title)}</b></a>: ${esc(l.blurb)}</li>`).join('\n')}\n</ul>`;
 }).join('\n')}`).join('\n');
 
 const PAGES = [
@@ -27,7 +31,7 @@ const PAGES = [
     nav: 'Play',
     title: 'Play 5D chess online: the lobby, friends and the Kairos engine',
     description: 'Play 5D Chess With Multiverse Time Travel online: join a game in the lobby, challenge a friend with a link, or play the Kairos engine at eight strength levels. Free, in your browser.',
-    cta: ['Open the lobby', '../#/'],
+    cta: ['Open the lobby', ''],
     body: `
 <h1>Play 5D chess online</h1>
 <p class="lead">${SITE} runs <a href="https://en.wikipedia.org/wiki/5D_Chess_with_Multiverse_Time_Travel">5D Chess With Multiverse Time Travel</a> in your browser. There is nothing to download, and you can play three ways.</p>
@@ -40,31 +44,31 @@ const PAGES = [
 <p>Challenge a friend makes a private game and a link to send them. It is not listed in the lobby, but anyone who has the link can open it and watch.</p>
 
 <h2>Against Kairos</h2>
-<p><a href="../engine/">Kairos</a> is the engine behind the site. It plays at eight strength levels, on any variant or from any position you set up, and runs in your browser.</p>
+<p><a href="${UP}engine/">Kairos</a> is the engine behind the site. It plays at eight strength levels, on any variant or from any position you set up, and runs in your browser.</p>
 
 <h2>New to 5D chess?</h2>
-<p>Take the <a href="../tutorial/">interactive tutorial</a> first, or read the <a href="../rules/">rules</a>. There are also <a href="../variants/">rule variants</a> such as 4-player 5D chess, Atomic and Duck.</p>`,
+<p>Take the <a href="${UP}guide/tutorial/">interactive tutorial</a> first, or read the <a href="${UP}guide/rules/">rules</a>. There are also <a href="${UP}guide/variants/">rule variants</a> such as 4-player 5D chess, Atomic and Duck.</p>`,
   },
   {
     slug: 'tutorial',
     nav: 'Learn',
     title: 'Learn 5D chess: a free interactive tutorial',
     description: `Learn 5D Chess With Multiverse Time Travel by playing: ${LESSONS.length} short interactive lessons on timelines, time travel, every piece, check and checkmate, and the tactics players use.`,
-    cta: ['Start the tutorial', '../#/tutorial'],
+    cta: ['Start the tutorial', 'tutorial'],
     body: `
 <h1>Learn 5D chess</h1>
 <p class="lead">The tutorial teaches 5D chess by playing it. There are ${LESSONS.length} short lessons. Each step is one short message and one thing to do on a real board: make a move, click a board, or answer a question.</p>
 <p>A wrong move is explained and taken back, and hints are there when you ask for them. Your progress and stars are saved in your browser, so you can leave and come back.</p>
 ${lessonList}
 <h2>After the tutorial</h2>
-<p>Practise checkmates, solve <a href="../#/puzzles/themes">puzzles</a>, or <a href="../play/">play a game</a>. The full <a href="../rules/">rules</a> are on one page.</p>`,
+<p>Practise checkmates, solve <a href="${UP}puzzles/themes">puzzles</a>, or <a href="${UP}guide/play/">play a game</a>. The full <a href="${UP}guide/rules/">rules</a> are on one page.</p>`,
   },
   {
     slug: 'rules',
     nav: 'Rules',
     title: '5D chess rules: turns, timelines, check and checkmate',
     description: 'The rules of 5D Chess With Multiverse Time Travel as 5D Chess Lab plays them: the present, actions, new timelines, check across time, checkmate and the exiled-kings stalemate rule.',
-    cta: ['Learn by playing', '../#/tutorial'],
+    cta: ['Learn by playing', 'tutorial'],
     body: `
 <h1>5D chess rules</h1>
 <p class="lead">5D chess is chess played across many boards at once. Every move makes a new board, a piece can move into the past, and doing so branches a new timeline. These are the rules ${SITE} and Kairos play by: the original game, with the community tournament standard for stalemate.</p>
@@ -127,7 +131,7 @@ ${lessonList}
     nav: 'Analysis',
     title: '5D chess analysis board with an engine and game review',
     description: 'Analyse 5D chess in your browser: load 5DPGN, 5DFEN or 5DUCI, step through every timeline on one board, see live engine lines, build variations and run a computer review of a whole game.',
-    cta: ['Open the analysis board', '../#/analysis'],
+    cta: ['Open the analysis board', 'analysis'],
     body: `
 <h1>5D chess analysis board</h1>
 <p class="lead">One board for every timeline of a game, with the Kairos engine running beside it. Everything runs in your browser.</p>
@@ -144,14 +148,14 @@ ${lessonList}
 
 <h2>More engine power</h2>
 <p>The engine in the browser is limited to WebAssembly and part of your processor. The <a href="https://github.com/FirePlank/5d-chess-lab-engine">5D Chess Lab Engine</a> app runs Kairos natively instead, using every core and as much memory as you give it, and connects to the analysis board.</p>
-<p>Read more about the engine on the <a href="../engine/">Kairos page</a>.</p>`,
+<p>Read more about the engine on the <a href="${UP}engine/">Kairos page</a>.</p>`,
   },
   {
     slug: 'engine',
     nav: 'Engine',
     title: 'Kairos: an open-source 5D chess engine in Rust',
     description: 'Kairos is an open-source engine for 5D Chess With Multiverse Time Travel, written in Rust. Play it or analyse with it in your browser, or run it natively with the 5DUCI protocol.',
-    cta: ['Play Kairos', '../#/'],
+    cta: ['Play Kairos', ''],
     body: `
 <h1>Kairos, a 5D chess engine</h1>
 <p class="lead">Kairos is the engine behind ${SITE}: a Rust program that plays <a href="https://en.wikipedia.org/wiki/5D_Chess_with_Multiverse_Time_Travel">5D Chess With Multiverse Time Travel</a>. It is open source under the GPL-3.0.</p>
@@ -160,7 +164,7 @@ ${lessonList}
 <ul>
   <li>The full 5D rules on boards up to 8×8: time travel, branching timelines, the present, odd and even timeline layouts, all the fairy pieces, castling and en passant.</li>
   <li>Every variant of the original game, and from any position you give it.</li>
-  <li>Some of the site's <a href="../variants/">rule variants</a>, such as Atomic, Duck and Hex.</li>
+  <li>Some of the site's <a href="${UP}guide/variants/">rule variants</a>, such as Atomic, Duck and Hex.</li>
 </ul>
 
 <h2>How it works</h2>
@@ -174,7 +178,7 @@ ${lessonList}
 
 <h2>Where to use it</h2>
 <ul>
-  <li><b>In your browser:</b> ${SITE} compiles Kairos to WebAssembly. <a href="../play/">Play it</a> or <a href="../analysis/">analyse with it</a>.</li>
+  <li><b>In your browser:</b> ${SITE} compiles Kairos to WebAssembly. <a href="${UP}guide/play/">Play it</a> or <a href="${UP}guide/analysis/">analyse with it</a>.</li>
   <li><b>On your computer:</b> ready-made builds for Windows, macOS and Linux are on the <a href="https://github.com/FirePlank/5d-chess-engine/releases/latest">releases page</a>, and the 5D Chess Lab Engine app connects them to the analysis board.</li>
   <li><b>Source code:</b> <a href="https://github.com/FirePlank/5d-chess-engine">github.com/FirePlank/5d-chess-engine</a>.</li>
 </ul>`,
@@ -184,7 +188,7 @@ ${lessonList}
     nav: 'Variants',
     title: '5D chess variants: 4-player, Duck, Fog of war, Atomic and more',
     description: 'Rule variants of 5D chess you can play online: 4-player free-for-all and teams, Duck, Fog of war, Atomic, Crazyhouse, Hex, Actual 5D Chess, Hand and Brain, Bughouse and Spell.',
-    cta: ['Browse the variants', '../#/variants'],
+    cta: ['Browse the variants', 'variants'],
     body: `
 <h1>5D chess variants</h1>
 <p class="lead">Besides the original game's start positions (Standard, Turn Zero, Princess, Two Timelines, Very Small and more), ${SITE} has variants that change the rules. All of them can be played online, and some can be played against Kairos.</p>
@@ -201,13 +205,12 @@ ${lessonList}
   <li><b>Spell 5D:</b> 5D chess with a spellbook: freeze, seal timelines, blink, burn and call echoes from the past.</li>
   <li><b>Drawback 5D:</b> each side has a secret drawback, a rule only they must keep. No check: capture the king.</li>
 </ul>
-<p>Each variant has a rules summary on its card. New to 5D chess? Read the <a href="../rules/">standard rules</a> first.</p>`,
+<p>Each variant has a rules summary on its card. New to 5D chess? Read the <a href="${UP}guide/rules/">standard rules</a> first.</p>`,
   },
 ];
 
-const css = '../css/app.css';
 const head = (p) => {
-  const url = `${BASE}${p.slug}/`;
+  const url = `${BASE}${dir(p)}/`;
   const ld = [{
     '@context': 'https://schema.org', '@type': 'WebPage', '@id': `${url}#page`, url, name: p.title, description: p.description,
     inLanguage: 'en', isPartOf: { '@id': `${BASE}#website` }, primaryImageOfPage: { '@type': 'ImageObject', url: IMAGE },
@@ -238,16 +241,16 @@ const head = (p) => {
 <meta name="twitter:title" content="${esc(p.title)}">
 <meta name="twitter:description" content="${esc(p.description)}">
 <meta name="twitter:image" content="${IMAGE}">
-<link rel="icon" href="../favicon.svg" type="image/svg+xml">
-<link rel="icon" href="../icons/favicon-48.png" sizes="48x48" type="image/png">
-<link rel="apple-touch-icon" href="../apple-touch-icon.png">
-<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="${up(p)}favicon.svg" type="image/svg+xml">
+<link rel="icon" href="${up(p)}icons/favicon-48.png" sizes="48x48" type="image/png">
+<link rel="apple-touch-icon" href="${up(p)}apple-touch-icon.png">
+<link rel="manifest" href="${up(p)}manifest.webmanifest">
 <script>
   // The site's saved theme (the page reads fine without it).
   try { let t = localStorage.getItem('kairos.theme'); if (t === 'system') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
 </script>
-<link rel="stylesheet" href="${css}">
-<link rel="stylesheet" href="../css/info.css">
+<link rel="stylesheet" href="${up(p)}css/app.css">
+<link rel="stylesheet" href="${up(p)}css/info.css">
 <script type="application/ld+json">${JSON.stringify(ld)}</script>
 </head>`;
 };
@@ -255,25 +258,27 @@ const head = (p) => {
 const page = (p) => `${head(p)}
 <body class="info">
 <header class="info-head">
-  <a class="info-logo" href="../" aria-label="${SITE} home"><span class="logo-5d">5D</span> Chess Lab</a>
+  <a class="info-logo" href="${up(p)}" aria-label="${SITE} home"><span class="logo-5d">5D</span> Chess Lab</a>
   <nav aria-label="Sections">
-${PAGES.map((q) => `    <a href="../${q.slug}/"${q.slug === p.slug ? ' aria-current="page"' : ''}>${q.nav}</a>`).join('\n')}
+${PAGES.map((q) => `    <a href="${up(p)}${dir(q)}/"${q.slug === p.slug ? ' aria-current="page"' : ''}>${q.nav}</a>`).join('\n')}
   </nav>
 </header>
-<main class="info-main">${p.body}
-<p class="info-cta"><a class="btn primary" href="${p.cta[1]}">${p.cta[0]}</a></p>
+<main class="info-main">${p.body.replaceAll(UP, up(p))}
+<p class="info-cta"><a class="btn primary" href="${up(p)}${p.cta[1]}">${p.cta[0]}</a></p>
 </main>
 <footer class="info-foot">
-  <a href="../">${SITE}</a><span aria-hidden="true">·</span><a href="../privacy.html">Privacy</a><span aria-hidden="true">·</span><a href="../terms.html">Terms</a><span aria-hidden="true">·</span><a href="https://github.com/FirePlank/5d-chess-lab">Source</a>
+  <a href="${up(p)}">${SITE}</a><span aria-hidden="true">·</span><a href="${up(p)}privacy.html">Privacy</a><span aria-hidden="true">·</span><a href="${up(p)}terms.html">Terms</a><span aria-hidden="true">·</span><a href="https://github.com/FirePlank/5d-chess-lab">Source</a>
 </footer>
 </body>
 </html>
 `;
 
 for (const p of PAGES) {
-  mkdirSync(join(root, p.slug), { recursive: true });
-  writeFileSync(join(root, p.slug, 'index.html'), page(p));
+  mkdirSync(join(root, dir(p)), { recursive: true });
+  writeFileSync(join(root, dir(p), 'index.html'), page(p));
 }
-const urls = [BASE, ...PAGES.map((p) => `${BASE}${p.slug}/`), `${BASE}privacy.html`, `${BASE}terms.html`];
+// The app's own pages, as scripts/route_pages.py writes them.
+const APP = ['play', 'analysis', 'tutorial', 'rules', 'puzzles', 'variants', 'openings', 'study', 'players', 'leaderboard', 'editor', 'practice'];
+const urls = [BASE, ...APP.map((x) => BASE + x), ...PAGES.map((p) => `${BASE}${dir(p)}/`), `${BASE}privacy.html`, `${BASE}terms.html`];
 writeFileSync(join(root, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${u}</loc></url>`).join('\n')}\n</urlset>\n`);
 console.log(`${PAGES.length} pages and sitemap.xml in static/`);

@@ -8,6 +8,7 @@ import { query, report } from './net.js';
 import { sounds } from './sound.js';
 import { tcLabel } from './tc.js';
 import { $, el, toast, svg, initial } from './util.js';
+import { goTo, ROUTE } from './nav.js';
 
 const THEMES = [['system', 'Device theme'], ['light', 'Light'], ['dark', 'Dark']];
 // Classic: the 5D Chess app's look for the boards and the game page (board-classic.js).
@@ -107,8 +108,8 @@ function renderDasher() {
       el('span', { class: 'dasher-who' }, el('strong', { text: p.name }), el('small', { text: `${ratingText(p.rating, p.provisional)} · Profile` }))),
     item('i-edit', 'Edit profile', { onclick: () => { close(); opts.editProfile(); } }),
     item('i-gear', 'Preferences', { onclick: () => { close(); opts.openSettings(); } }),
-    p.admin ? item('i-shield', 'Fair play', { href: '#/admin' }) : null,
-    p.admin ? item('i-eye', 'Game log', { href: '#/admin?view=games' }) : null,
+    p.admin ? item('i-shield', 'Fair play', { href: './admin' }) : null,
+    p.admin ? item('i-eye', 'Game log', { href: './admin?view=games' }) : null,
     item('i-power', 'Sign out', { class: 'dasher-item signout', onclick: () => { close(); signOut(); } })) : null;
   d.replaceChildren(...[links,
     el('div', { class: 'dasher-subs' },
@@ -195,7 +196,7 @@ function renderChallenges() {
   const d = $('#challenge-drop');
   const studies = invites.length ? [el('h3', { class: 'challenge-head', text: 'Study invitations' }), ...invites.map((s) => el('div', { class: 'challenge-item' },
     el('div', { class: 'challenge-who' }, el('strong', { text: s.name })), el('div', { class: 'challenge-props muted', text: `${s.by} invites you to this study` }),
-    el('div', { class: 'challenge-btns' }, el('a', { class: 'btn sm primary', href: `#/study/${s.id}`, text: 'Open' }))))] : [];
+    el('div', { class: 'challenge-btns' }, el('a', { class: 'btn sm primary', href: `./study/${s.id}`, text: 'Open' }))))] : [];
   if (!incoming.length && studies.length) { d.replaceChildren(...studies); return; }
   if (!incoming.length) {
     d.replaceChildren(el('div', { class: 'challenge-empty' }, svg('i-swords'), el('p', { text: 'No challenges.' }),
@@ -212,15 +213,15 @@ function renderChallenges() {
       // In a game: Accept waits until it is over (leaving the game for the challenge's page would
       // forfeit time); Decline works.
       c.ingame ? el('div', { class: 'challenge-busy' }, 'Finish your game first. ',
-        el('a', { href: `#/game/${c.ingame}`, text: 'Back to it', onclick: () => close() })) : null,
+        el('a', { href: `./game/${c.ingame}`, text: 'Back to it', onclick: () => close() })) : null,
       el('div', { class: 'challenge-btns' },
         el('button', { type: 'button', class: 'btn sm primary', disabled: !!c.ingame, title: c.ingame ? 'Finish your game first' : null,
           onclick: () => {
             // It stays listed until the server has accepted it (the game page refreshes the list).
             close();
             // A rule variant's challenge: its room's ticket, accepted at once (variants/online.js).
-            if (c.rules) { sessionStorage.setItem('variantAccept', c.id); location.hash = `#/variants/online/${c.id}`; return; }
-            location.hash = `#/game/${c.id}?accept=1`;
+            if (c.rules) { sessionStorage.setItem('variantAccept', c.id); goTo(`./variants/online/${c.id}`); return; }
+            goTo(`./game/${c.id}?accept=1`);
           } }, svg('i-check'), 'Accept'),
         el('button', { type: 'button', class: 'btn sm', onclick: async (e) => {
           e.stopPropagation();
@@ -243,7 +244,7 @@ export function initHeader(o) {
     if (open && !open.drop.contains(e.target) && !open.button.contains(e.target)) close();
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) { close(); e.stopPropagation(); } }, true);
-  window.addEventListener('hashchange', close);
+  window.addEventListener(ROUTE, close);
   window.addEventListener('study-opened', () => { if (invites.length) pollInvites(true); });
   account.onChange(() => {
     renderAccountButton();

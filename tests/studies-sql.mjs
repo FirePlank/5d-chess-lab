@@ -203,6 +203,21 @@ assert.notEqual((await as('alice', 'study_load', { p_id: id })).feed, f1);
 await fails(as('bob', 'study_load', { p_id: id }), /private/);
 await fails(as('alice', 'study_kick', { p_id: id, p_user: U.alice }), /can't leave/);
 
+// An admin looks at a private study and changes nothing in it.
+{
+  const l = await as('admin', 'study_load', { p_id: id });
+  assert.equal(l.look, true); assert.equal(l.role, null);
+  assert.deepEqual([l.can.computer, l.can.clone, l.can.share, l.can.chat], [true, false, false, false]);
+  assert.equal((await as('alice', 'study_load', { p_id: id })).look, false);
+  for (const [f, x] of [['study_op', { p_chapter: l.chapter.id, p_ops: [{ t: 'comment', i: 'r', text: 'x' }] }], ['study_edit', { p_study: { name: 'x' } }], ['study_describe', { p_text: 'x' }], ['study_like', { p_on: true }],
+    ['study_say', { p_text: 'x' }], ['study_clone', {}], ['study_export', {}], ['study_goto', { p_chapter: l.chapter.id, p_node: 'r' }], ['study_chapter_delete', { p_chapter: l.chapter.id }], ['study_invite', { p_name: 'Bob' }]]) {
+    await assert.rejects(as('admin', f, { p_id: id, ...x }), undefined, f);
+  }
+  assert.equal(JSON.stringify((await as('alice', 'study_load', { p_id: id })).chapter), JSON.stringify(l.chapter));
+  const has = async (who, kind, x = {}) => (await as(who, 'study_list', { p_kind: kind, ...x })).items.some((y) => y.id === id);
+  assert.deepEqual([await has('admin', 'closed'), await has('admin', 'by', { p_user: U.alice }), await has('admin', 'all'), await has('bob', 'closed'), await has('bob', 'by', { p_user: U.alice })], [true, true, false, false, false]);
+  await fails(as('bob', 'study_load', { p_id: id }), /private/);
+}
 // An admin deletes a public study, not a private one; the owner any of theirs.
 await fails(as('admin', 'study_delete', { p_id: id }), /owner/);
 await as('admin', 'study_delete', { p_id: c2.id });

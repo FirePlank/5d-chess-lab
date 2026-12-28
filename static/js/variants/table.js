@@ -1,5 +1,5 @@
 // The game table every rule variant game is played on: a game on the variants page
-// (#/variants/local), an online one (online.js, bughouse.js, handbrain.js), and the variant's board
+// (./variants/local), an online one (online.js, bughouse.js, handbrain.js), and the variant's board
 // on the Analysis page, with the standard pages' panels and controls (page.js mounts it).
 import * as R from './core/rules.js';
 import { VariantBoard } from './board.js';
@@ -18,8 +18,9 @@ import { drawEvalGraph, graphIndexAt } from '../eval-graph.js';
 import { VariantReview } from './review.js';
 import { pieceImg } from './room-ui.js';
 import { LAPSE } from '../review-stats.js';
+import { address, goTo, shareUrl } from '../nav.js';
 
-export const CURRENT = 'variantCurrent'; // the game played on this page (#/variants/local)
+export const CURRENT = 'variantCurrent'; // the game played on this page (./variants/local)
 export const RULES_SEEN = 'variantRulesSeen';
 
 export const seatRot = (n, s) => Math.round((s * 4) / n) % 4;
@@ -413,7 +414,7 @@ export class Table {
     // Game review (the standard game's): the game on the analysis board, reviewed at once.
     d.review = act('i-sparkle', 'Review', () => this.analyse({ review: true }));
     d.review.title = 'Game review: Kairos judges every action';
-    d.newLink = el('a', { class: 'ctrl-text', href: '#/', title: 'Back to the lobby' }, svg('i-plus'), el('span', { text: 'New game' }));
+    d.newLink = el('a', { class: 'ctrl-text', href: './', title: 'Back to the lobby' }, svg('i-plus'), el('span', { text: 'New game' }));
     d.spectating = el('span', { class: 'og-spectating hidden' }, svg('i-eye'), 'Spectating');
     d.tools = el('div', { class: 'vr-tools' });
     d.actions = el('div', { class: 'og-actions vr-actions' }, d.resign, d.claim, d.drawBtn, d.newGame, d.review, d.newLink, d.spectating);
@@ -727,8 +728,8 @@ export class Table {
       if (this.host) this.page.hostAnalysis(this.v.id, this.host);
       else this.page.mount(this.v, rec, { live: true });
     };
-    if (!this.rec.turns.length && !(this.tree && this.tree[0].children.length)) return go();
-    confirmDialog('Clear the board?', { text: 'The moves on the board are cleared.', ok: 'Clear' }).then((ok) => { if (ok) go(); });
+    if (!this.rec.turns.length && !(this.tree && this.tree[0].children.length)) return goTo();
+    confirmDialog('Clear the board?', { text: 'The moves on the board are cleared.', ok: 'Clear' }).then((ok) => { if (ok) goTo(); });
   }
 
   /** The camera on the boards of turn `t`: where its moves were played and the boards they made. */
@@ -752,14 +753,14 @@ export class Table {
         const kairos = (r) => ({ from: [r[0], (r[1] >> 1) + 1, r[2], r[3]], to: [r[4], (r[5] >> 1) + 1, r[6], r[7]] });
         for (const t of this.rec.turns) if (t.moves) node = kr.call({ cmd: 'play', node, moves: t.moves.map(kairos) }).node;
         const r = kr.call({ cmd: 'export', node, headers: [] });
-        location.hash = '#/analysis?uci=' + encodeURIComponent(r.pgn);
+        goTo('./analysis#uci=' + encodeURIComponent(r.pgn));
       } catch (e) { toast('This game could not be opened on the analysis board', { error: true }); console.warn(e); }
       return;
     }
     // The board turned to the side this player had (Black's game opens from Black's side).
     const viewSeat = this.online ? (this.online.seat >= 0 ? this.online.seat : null) : this.rec.engine ? 1 - this.rec.engine.seat : null;
     this.page.keepAnalysis(this.v.id, { ...analysisFrom(this.v, this.rec), viewSeat, review });
-    location.hash = `#/analysis?rules=${encodeURIComponent(this.v.id)}`;
+    goTo(`./analysis?rules=${encodeURIComponent(this.v.id)}`);
   }
 
   /**
@@ -964,7 +965,7 @@ export class Table {
   }
 
   // ---- stepping through the game
-  go(i) {
+  goTo(i) {
     if (this.analysis) {
       // The analysis board shows a node: the first, a turn of its line, or its line's end.
       let c = this.node;
@@ -1150,7 +1151,7 @@ export class Table {
     for (const a of dlg.querySelectorAll('a[data-mode]')) {
       const mode = a.dataset.mode;
       a.classList.toggle('hidden', mode === 'computer' ? !this.kairosPlays() : !atStart && !this.onlineFromHere());
-      a.href = location.hash;
+      a.href = address();
       a.onclick = (e) => { e.preventDefault(); dlg.close(); this.continueWith(mode); };
     }
     dlg.showModal();
@@ -1169,7 +1170,7 @@ export class Table {
     const names = this.rs.seats.map((s, i) => (i === seat ? 'You' : `Kairos · Level ${level}`));
     store(CURRENT, { variant: this.v.id, mode: this.rec.mode, start: this.rec.start, names, tc: null,
       turns: this.rec.turns.slice(), clocks: null, date: this.rec.date || Date.now(), engine: { seat: 1 - seat, level }, follow: false });
-    location.hash = '#/variants/local';
+    goTo('./variants/local');
   }
 
   /** The Save dialog (the standard one): a name and, two players, their names. */
@@ -1213,7 +1214,7 @@ export class Table {
       } else id = await saveGame({ ...g, started: Date.now(), ended: Date.now() });
       this.rec.saved = id;
       this.saveCurrent();
-      history.replaceState(null, '', `#/analysis?rules=${encodeURIComponent(this.v.id)}&game=${id}`);
+      history.replaceState(null, '', `./analysis?rules=${encodeURIComponent(this.v.id)}&game=${id}`);
       $('#dlg-save').close();
       this.render();
       toast(existing ? 'Updated in Your games' : 'Saved to Your games');
@@ -1231,7 +1232,7 @@ export class Table {
       if (kind === 'pgn') return toPgn(this.v, this.rs, this.snapshot());
       const uci = toUci(this.v, this.rec, this.rs);
       if (kind === 'uci') return uci;
-      return `${location.origin}${location.pathname}#/analysis?rules=${encodeURIComponent(this.v.id)}&record=${encodeURIComponent(uci)}`;
+      return shareUrl(`./analysis#rules=${encodeURIComponent(this.v.id)}&record=${encodeURIComponent(uci)}`);
     } catch (e) { return e.message; }
   }
 
@@ -1243,8 +1244,8 @@ export class Table {
     // replace the one read.
     this.stop();
     this.page.keepAnalysis(v.id, rec);
-    if (v.id !== this.v.id) { location.hash = `#/analysis?rules=${encodeURIComponent(v.id)}`; return; }
-    history.replaceState(null, '', `#/analysis?rules=${encodeURIComponent(v.id)}`);
+    if (v.id !== this.v.id) { goTo(`./analysis?rules=${encodeURIComponent(v.id)}`); return; }
+    history.replaceState(null, '', `./analysis?rules=${encodeURIComponent(v.id)}`);
     this.page.hostAnalysis(v.id, this.host);
   }
 

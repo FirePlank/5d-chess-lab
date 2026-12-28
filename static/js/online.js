@@ -1,4 +1,4 @@
-// An online game's page, #/game/<id> (after infinitechess.org's game and challenge pages). The
+// An online game's page, ./game/<id> (after infinitechess.org's game and challenge pages). The
 // same link is first a private challenge (its owner shares it; a friend accepts), then the game:
 // two people, or one against Kairos running in their browser (this page plays its actions); and
 // anyone else watches. The server keeps the clocks and decides every result; this page shows the
@@ -20,6 +20,7 @@ import { reportCrash } from './crash.js';
 import * as movesign from './movesign.js';
 import { $, el, toast, onWindow, store, confirmDialog, scrollIntoBox } from './util.js';
 import { showStatus } from './game-status.js';
+import { goTo, shareUrl } from './nav.js';
 
 /** An action block that appears ignores clicks this long (one meant for the block it replaced). */
 const GRACE_MS = 667;
@@ -141,7 +142,7 @@ export class OnlineGame {
       if (this.active && r.superseded && this.role && this.row && !this.superseded) {
         this.superseded = true;
         toast('Another window connected to the game.');
-        location.hash = '#/';
+        goTo('./');
       }
     });
     onConnection((on) => this.onConnection(on));
@@ -170,7 +171,7 @@ export class OnlineGame {
     }
     // Accept from the header's challenges: the challenge opens and is accepted at once.
     this.autoAccept = params.get('accept') === '1';
-    if (this.autoAccept) history.replaceState(null, '', `#/game/${id}`);
+    if (this.autoAccept) history.replaceState(null, '', `./game/${id}`);
     // Always (re)open: coming back to a game is a reconnect (the server closes our absence).
     await this.open(id);
     // Replay a completed game at the requested position, including the initial board.
@@ -313,7 +314,7 @@ export class OnlineGame {
     $('#challenge-visitor').classList.toggle('hidden', st.owner);
     $('#challenge-link').textContent = this.link();
     $('#challenge-ingame').classList.toggle('hidden', !st.ingame);
-    if (st.ingame) $('#challenge-rejoin').href = `#/game/${st.ingame.id}`;
+    if (st.ingame) $('#challenge-rejoin').href = `./game/${st.ingame.id}`;
     const mine = !s.to_user || (account.profile && account.profile.user_id === s.to_user);
     $('#challenge-accept').disabled = !!st.ingame || !mine;
     // A challenge to you can be declined here too.
@@ -343,7 +344,7 @@ export class OnlineGame {
 
   setChallengeIngame(a) {
     $('#challenge-ingame').classList.toggle('hidden', !a);
-    if (a) $('#challenge-rejoin').href = `#/game/${a.game_id}`;
+    if (a) $('#challenge-rejoin').href = `./game/${a.game_id}`;
     $('#challenge-accept').disabled = !!a;
   }
 
@@ -378,7 +379,7 @@ export class OnlineGame {
   }
 
   link() {
-    return `${location.origin}${location.pathname}#/game/${this.id}`;
+    return shareUrl(`./game/${this.id}`);
   }
 
   async copyLink() {
@@ -400,7 +401,7 @@ export class OnlineGame {
     this.challenge = null; // our own cancel: no "declined" when its seek goes
     try {
       await rpc('seek_cancel', { p_id: this.id });
-      location.hash = '#/';
+      goTo('./');
     } catch (e) { report(e); }
   }
 
@@ -413,7 +414,7 @@ export class OnlineGame {
       await query('challenge_decline', { p_id: id });
       refreshChallenges();
       toast('Challenge declined.');
-      location.hash = '#/';
+      goTo('./');
     } catch (e) {
       report(e);
       this.challenge = prev;
@@ -655,7 +656,7 @@ export class OnlineGame {
     }
     if (row.rematch_id && (!prev || !prev.rematch_id)) {
       sounds.play('start');
-      location.hash = `#/game/${row.rematch_id}`;
+      goTo(`./game/${row.rematch_id}`);
       return;
     }
     if (this.role && row.chat_count > this.chatSince) this.loadChat();
@@ -1000,7 +1001,7 @@ export class OnlineGame {
         const view = gameView(this.id);
         if (view) setGameView(r.id, { mode: view.mode, peeks: 0 });
         sounds.play('start');
-        location.hash = `#/game/${r.id}`;
+        goTo(`./game/${r.id}`);
       }
     } catch (e) {
       report(e);
@@ -1458,10 +1459,10 @@ export class OnlineGame {
       const lans = g.moves.map((m) => m.lan);
       $('#og-analysis').classList.toggle('hidden', !lans.length);
       // Short and shareable: the game's id, and /b for a game we played as Black.
-      $('#og-analysis').href = `#/analysis/${this.id}${this.role === 2 ? '/b' : ''}`;
+      $('#og-analysis').href = `./analysis/${this.id}${this.role === 2 ? '/b' : ''}`;
       // Game review: the same, reviewed at once (lichess's "Request a computer analysis").
       $('#og-review').classList.toggle('hidden', !lans.length);
-      $('#og-review').href = `#/analysis/${this.id}${this.role === 2 ? '/b' : ''}?review=1`;
+      $('#og-review').href = `./analysis/${this.id}${this.role === 2 ? '/b' : ''}?review=1`;
     }
     this.renderOpponent();
     if (!this.role || !this.live()) $('#og-self').classList.add('hidden');

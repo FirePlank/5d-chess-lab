@@ -63,7 +63,7 @@ function connect() {
   $('#open-overlay').href = url;
   // The Analysis board opened from here casts to this room at once (also on another computer:
   // copy the link).
-  $('#open-analysis').href = `./#/analysis?cast=${encodeURIComponent(room)}`;
+  $('#open-analysis').href = `./analysis#cast=${encodeURIComponent(room)}`;
   $('#preview-frame').src = url + '&preview=1';
   sendAll();
 }
@@ -321,7 +321,7 @@ const follow = {
 
 function parseGameId(text) {
   const t = (text || '').trim();
-  const m = /#\/(?:game|analysis)\/([A-Za-z0-9_-]+)/.exec(t) || /^([A-Za-z0-9_-]{4,64})$/.exec(t);
+  const m = /\/(?:game|analysis)(?:\?|%2F|\/)+([A-Za-z0-9_-]+)/i.exec(t) || /^([A-Za-z0-9_-]{4,64})$/.exec(t);
   return m ? m[1] : null;
 }
 
@@ -333,7 +333,7 @@ function followStatus(text, cls = '') {
 
 async function startFollow() {
   const id = parseGameId($('#follow-id').value);
-  if (!id) return toast('Paste a game link (…#/game/<id>) or its id', { error: true });
+  if (!id) return toast('Paste a game link (…/game/<id>) or its id', { error: true });
   stopFollow();
   follow.id = id;
   store('castFollow', $('#follow-id').value.trim());

@@ -7,6 +7,7 @@
 import { continueFrom } from './position.js';
 import { $, $$, el, toast, store } from './util.js';
 import { pieceImage } from './board.js';
+import { goTo } from './nav.js';
 
 const PIECES = ['K', 'Q', 'R', 'B', 'N', 'P', 'U', 'D', 'S', 'W', 'C', 'Y'];
 const NAMES = {
@@ -229,7 +230,7 @@ export class Editor {
     document.addEventListener('paste', (e) => this.onPaste(e));
     $('#btn-edit').onclick = () => {
       const v = this.app.pages.analysis.view;
-      location.hash = '#/editor?position=' + encodeURIComponent(v ? v.position : '');
+      goTo('./editor#position=' + encodeURIComponent(v ? v.position : ''));
     };
 
     const saved = store('editor');
@@ -259,7 +260,7 @@ export class Editor {
         this.selection.clear();
         this.commit();
       } else toast('Could not read that position', { error: true });
-      history.replaceState(null, '', '#/editor');
+      history.replaceState(null, '', './editor');
     }
     this.render();
     this.board.fit(false, true);
@@ -871,7 +872,7 @@ export class Editor {
   // ---------------------------------------------------------------- leaving the editor
   analyse() {
     if (!this.result || !this.result.valid) return;
-    location.hash = '#/analysis?uci=' + encodeURIComponent(this.m.text());
+    goTo('./analysis#uci=' + encodeURIComponent(this.m.text()));
   }
 
   play() {

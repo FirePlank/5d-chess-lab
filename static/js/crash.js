@@ -6,6 +6,7 @@
 import { query } from './net.js';
 import { browserPrint } from './fairplay.js';
 import { toast } from './util.js';
+import { address } from './nav.js';
 
 /** The same failure is reported once a minute at most from a page. */
 const REPEAT_MS = 60_000;
@@ -38,7 +39,7 @@ async function send(info, message) {
       p_message: message,
       p_context: {
         stage: info.stage || null,
-        page: location.hash.split('?')[0] || '#/',
+        page: address().split(/[?#]/)[0] || './',
         game: info.game || null,
         ply: info.ply ?? null,
         position: info.position ? String(info.position).slice(0, 4000) : null,

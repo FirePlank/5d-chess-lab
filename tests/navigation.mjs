@@ -86,3 +86,15 @@ for (const tail of ['', '\\', '%5C', '"', ')', '.', '%20', '**', '/']) {
   assert.equal(params.get('id'), 's5xgeY', `a link ending in "${tail}"`);
 }
 assert.equal(kairosPage('#/game/s5xgeY?ply=3').params.get('ply'), '3');
+
+// The forms an address is read in (nav.js): clean, the old one with #/, a shared link, data after #.
+const page = readFileSync(new URL('../static/js/page.js', import.meta.url), 'utf8');
+const read = (url) => {
+  const u = new URL(url, 'https://x.io/5d-chess-lab/');
+  return runInNewContext(`${page};kairosAt()`, { URL, URLSearchParams, document: { baseURI: 'https://x.io/5d-chess-lab/' }, location: u, decodeURIComponent });
+};
+for (const [url, want] of [['', './'], ['index.html', './'], ['analysis', './analysis'], ['analysis/', './analysis'], ['analysis.html', './analysis'], ['analysis?rules=hex', './analysis?rules=hex'],
+  ['game/s5xgeY', './game/s5xgeY'], ['#/game/s5xgeY', './game/s5xgeY'], ['game?/s5xgeY', './game/s5xgeY'], ['game/?/s5xgeY', './game/s5xgeY'], ['game?%2Fs5xgeY=', './game/s5xgeY'],
+  ['study?/a1/b2&fbclid=x', './study/a1/b2?fbclid=x'], ['analysis#uci=a%20b', './analysis#uci=a%20b'], ['#/analysis?uci=a', './analysis?uci=a']]) assert.equal(read(url), want, url);
+assert.equal(kairosPage('./analysis?rules=hex#record=a%20b').params.get('record'), 'a b');
+assert.equal(kairosPage('./analysis#uci=a%20b').params.get('uci'), 'a b');

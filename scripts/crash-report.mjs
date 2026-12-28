@@ -25,8 +25,8 @@ const code = (s, n) => `\`\`\`\n${clip(String(s).replace(/```/g, "'''"), n)}\n\`
 function embed(c) {
   const x = c.context || {};
   const fields = [
-    { name: 'Where', value: clip(`${x.stage || '?'} · ${x.page || '?'}${x.game ? ` · [game](${SITE}#/game/${x.game})` : ''}${x.ply != null ? ` · ply ${x.ply}` : ''}`, 1024), inline: false },
-    { name: 'Player', value: c.user ? `[${c.name || 'account'}](${SITE}#/player/${c.user})` : 'guest', inline: true },
+    { name: 'Where', value: clip(`${x.stage || '?'} · ${x.page || '?'}${x.game ? ` · [game](${SITE}game/${x.game})` : ''}${x.ply != null ? ` · ply ${x.ply}` : ''}`, 1024), inline: false },
+    { name: 'Player', value: c.user ? `[${c.name || 'account'}](${SITE}player/${c.user})` : 'guest', inline: true },
     { name: 'Engine', value: `${x.threads ?? '?'} threads · ${x.hashMb ?? '?'} MB · ${x.isolated ? 'isolated' : 'not isolated'}`, inline: true },
     { name: 'Build', value: x.build ? `[${x.build.slice(0, 7)}](https://github.com/FirePlank/5d-chess-lab/commit/${x.build})` : '?', inline: true },
     { name: 'Browser', value: clip(`${x.browser || '?'} · ${x.cores ?? '?'} cores · ${x.memory ?? '?'} GB`, 1024), inline: false },

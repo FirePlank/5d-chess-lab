@@ -64,7 +64,7 @@ as long as they haven't played a rated game yet.
 
 ## Profiles and the community
 
-A profile (`#/player/<id>`, after lichess's) shows the ratings, the rating history over a chosen
+A profile (`/player/<id>`, after lichess's) shows the ratings, the rating history over a chosen
 period, the bio, when the player joined and was last seen, and their activity (each day's games and
 puzzles) or games. Players edit their name (once every 30 days; their games follow) and bio, or
 close their account, from Edit profile; from another player's profile they send a challenge, which
@@ -75,7 +75,7 @@ signing out.
 
 ## Admins and fair play
 
-Admins review fair-play cases at `#/admin` and can make other accounts admins or ban them from
+Admins review fair-play cases at `/admin` and can make other accounts admins or ban them from
 their profile pages; the owner's account is an admin from its first sign-in. When a guest signs
 in, their games and puzzle history from that browser move into the account. Standard-rule games
 between people, including casual and private challenges and excluding checkmate practice,

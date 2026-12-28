@@ -11,6 +11,7 @@ import { resultText } from './online.js';
 import { account } from './account.js';
 import { tcLabel, gameLabel } from './tc.js';
 import { finishedRows, variantsById, seatOf, seatScore, opponentsOf, endingText, rowTc, migrateSaved } from './variants/records.js';
+import { goTo } from './nav.js';
 
 /** Your online games from the server (finished, with at least one action), newest first. */
 async function onlineGames() {
@@ -48,7 +49,7 @@ async function onlineVariantGames() {
     const level = r.engines ? r.engines.find((x) => x != null) : null;
     const two = r.names.length === 2;
     return {
-      id: `v:${r.id}`, href: `#/variants/online/${r.id}`, kind: 'online', started: Date.parse(r.created_at), ended: Date.parse(r.ended_at),
+      id: `v:${r.id}`, href: `./variants/online/${r.id}`, kind: 'online', started: Date.parse(r.created_at), ended: Date.parse(r.ended_at),
       variant: v ? v.meta.name : r.variant, white: two && seat === 1 ? others[0] : 'You', black: two && seat === 1 ? 'You' : others.join(', '),
       outcome: score == null ? { key: '', text: 'Aborted' } : score === 1 ? { key: 'win', text: 'Won' } : score === 0 ? { key: 'loss', text: 'Lost' } : { key: 'draw', text: 'Drawn' },
       reason: endingText(r.result), actions: r.boards ? '' : r.ply, timeControl: tcLabel(rowTc(r)),
@@ -72,7 +73,7 @@ export class Games {
       const id = +tr.dataset.id;
       if (act && act.dataset.act === 'delete') return this.remove(id);
       if (act && act.dataset.act === 'edit') return this.edit(id);
-      location.hash = tr.dataset.href || `#/analysis?game=${id}`;
+      goTo(tr.dataset.href || `./analysis?game=${id}`);
     });
     $('#games-export').onclick = () => this.exportAll();
     $('#games-clear').onclick = async () => {
@@ -138,7 +139,7 @@ export class Games {
       const online = g.kind === 'online';
       const actions = g.moves ? g.moves.length : g.actions;
       // A rule variant's game opens on its own board (the analysis board of its variant).
-      const href = online ? g.href || `#/game/${g.online}` : g.rules ? `#/analysis?rules=${encodeURIComponent(g.rules)}&game=${g.id}` : null;
+      const href = online ? g.href || `./game/${g.online}` : g.rules ? `./analysis?rules=${encodeURIComponent(g.rules)}&game=${g.id}` : null;
       return el('tr', { dataset: href ? { id: g.id, href } : { id: g.id }, title: online ? 'Open the game' : 'Open on the analysis board' },
         el('td', { class: 'date-cell', text: fmtDate(g.ended || g.started), title: saved ? (g.saved ? `Last saved ${fmtDate(g.saved)}` : '')
           : [g.started && g.ended ? `Started ${fmtDate(g.started)} · ended ${fmtDate(g.ended)}` : '', g.saved ? `analysis saved ${fmtDate(g.saved)}` : ''].filter(Boolean).join(' · ') }),

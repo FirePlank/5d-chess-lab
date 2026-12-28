@@ -13,6 +13,7 @@ import { LEVELS, LEVEL, reviewKey, loadReview, saveReview } from '../review.js';
 import { summarize, judgmentText } from '../review-stats.js';
 import { renderReviewSummary } from '../review-summary.js';
 import { el, toast, fmtScore } from '../util.js';
+import { goTo } from '../nav.js';
 
 /** Search time per position for each level (one engine): about Fast 10 s, Normal 30 s, Deep 90 s on 30 positions. */
 const LEVEL_MS = { fast: 300, normal: 1000, deep: 3000 };
@@ -163,7 +164,7 @@ export class VariantReview {
   changed(now = false) {
     clearTimeout(this.timer);
     const go = () => { if (!this.t.stopped) { this.t.render(); } };
-    if (now) go(); else this.timer = setTimeout(go, 150);
+    if (now) goTo(); else this.timer = setTimeout(go, 150);
   }
 
   // ---- what the board shows

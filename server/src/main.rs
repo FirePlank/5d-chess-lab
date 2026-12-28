@@ -206,6 +206,10 @@ fn serve_static(dir: &Path, req: &Request) -> Response {
     if p.is_dir() {
         p = p.join("index.html");
     }
+    // The app's own addresses (/analysis, /game/<id>) have no file: they are index.html.
+    if !p.is_file() && !rel.rsplit('/').next().unwrap_or("").contains('.') {
+        p = dir.join("index.html");
+    }
     serve_file(&p, req)
 }
 

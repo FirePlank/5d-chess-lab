@@ -7,6 +7,7 @@
 // Rated games need an account; everything else works as a guest.
 import { sb, rpc, forgetToken, report, SUPABASE_URL, SUPABASE_KEY } from './net.js';
 import { $, toast } from './util.js';
+import { address } from './nav.js';
 
 /** Where the page was when sign-in left for the provider (the redirect returns without a hash). */
 const RETURN_KEY = 'kairos.authReturn';
@@ -43,7 +44,7 @@ export function ratingText(rating, provisional) {
 }
 
 /** A profile page's address. */
-export function profileHref(userId) { return `#/player/${userId}`; }
+export function profileHref(userId) { return `./player/${userId}`; }
 
 export async function initAccount() {
   $('#acct-discord').onclick = () => signIn('discord');
@@ -55,7 +56,7 @@ export async function initAccount() {
   const back = (() => { try { return sessionStorage.getItem(RETURN_KEY); } catch (e) { return null; } })();
   if (/[?&](code|error)=/.test(location.search)) {
     const err = new URLSearchParams(location.search).get('error_description');
-    history.replaceState(null, '', location.pathname + (back || location.hash || '#/'));
+    history.replaceState(null, '', back || './');
     try { sessionStorage.removeItem(RETURN_KEY); } catch (e) { /* storage blocked (private mode) */ }
     if (err) toast('Sign-in failed: ' + err, { error: true, ms: 8000 });
   }
@@ -91,10 +92,10 @@ export async function refreshAccount() {
 }
 
 async function signIn(provider) {
-  try { sessionStorage.setItem(RETURN_KEY, location.hash || '#/'); } catch (e) { /* storage blocked (private mode) */ }
+  try { sessionStorage.setItem(RETURN_KEY, address()); } catch (e) { /* storage blocked (private mode) */ }
   const { error } = await sb().auth.signInWithOAuth({
     provider,
-    options: { redirectTo: location.origin + location.pathname },
+    options: { redirectTo: new URL('.', document.baseURI).href },
   });
   if (error) toast(`Could not sign in with ${PROVIDERS[provider]}: ${error.message}`, { error: true });
 }
@@ -106,7 +107,7 @@ function b64url(bytes) {
 
 /** Where Lichess sends the player back: lichess.html next to this page. */
 function lichessRedirect() {
-  return location.origin + location.pathname.replace(/[^/]*$/, '') + 'lichess.html';
+  return new URL('lichess.html', document.baseURI).href;
 }
 
 /** To lichess.org/oauth with a fresh PKCE verifier (the email:read scope: accounts link by email). */
@@ -115,7 +116,7 @@ async function signInLichess() {
   const state = b64url(crypto.getRandomValues(new Uint8Array(16)));
   const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
   try {
-    sessionStorage.setItem(RETURN_KEY, location.hash || '#/');
+    sessionStorage.setItem(RETURN_KEY, address());
     sessionStorage.setItem(LICHESS_KEY, JSON.stringify({ verifier, state }));
   } catch (e) {
     toast('Signing in needs the browser to keep this tab\'s storage.', { error: true });

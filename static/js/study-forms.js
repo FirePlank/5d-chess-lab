@@ -9,6 +9,7 @@ import { textVariant } from './variants/notation.js';
 import { listGames, recordLine } from './history.js';
 import { $, $$, el, svg, toast, confirmDialog } from './util.js';
 import { flatten } from './study-tree.js';
+import { goTo } from './nav.js';
 
 let shared = null;
 /** A rules core of the studies' own, to read and write games beside the one on the board. */
@@ -85,7 +86,7 @@ export function createStudy(app, chapters = null) {
   if (!account.profile) { openSignIn(); return; }
   const make = async (study, list) => {
     const r = await query('study_create', { p_study: study, p_chapters: list });
-    location.hash = `#/study/${r.id}/${r.chapter}`;
+    goTo(`./study/${r.id}/${r.chapter}`);
   };
   openStudyForm({
     ok: chapters ? 'Create' : null,
@@ -111,7 +112,7 @@ function splitGames(text) {
 export async function readChapters(text, n = 1) {
   let t = text.trim();
   if (!t) throw new Error('Paste a game or a position first.');
-  const link = /#\/(?:game|analysis)\/([0-9A-Za-z]{6})\b/.exec(t);
+  const link = /\/(?:game|analysis)(?:\?|\/)+([0-9A-Za-z]{6})\b/.exec(t);
   if (link && !/\s/.test(t)) {
     const { data, error } = await rowById('games', link[1]);
     if (error || !data) throw new Error(error ? 'You are disconnected.' : 'That game does not exist (or has not finished).');
@@ -231,7 +232,7 @@ export async function saveToStudy(app) {
     const b = el('button', { type: 'button', class: 'st-pick' }, svg('i-book'), el('span', { text: s.name }), s.owner ? el('small', { class: 'muted', text: s.owner }) : null);
     b.onclick = () => act(dlg, b, async () => {
       const r = await query('study_chapter_add', { p_id: s.id, p_chapters: [chapter.name === 'Chapter 1' ? { ...chapter, name: null } : chapter] });
-      location.hash = `#/study/${s.id}/${r.id}`;
+      goTo(`./study/${s.id}/${r.id}`);
     });
     return b;
   }));

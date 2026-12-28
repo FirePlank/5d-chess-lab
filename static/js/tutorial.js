@@ -12,6 +12,7 @@ import { Rules } from './kairos.js';
 import { sounds } from './sound.js';
 import { LESSONS, LEVELS, CATEGORIES, parseMoves, marksOf, onTarget, moveLan } from './lessons.js';
 import { $, el, toast, store } from './util.js';
+import { goTo } from './nav.js';
 
 const STORAGE_KEY = 'tutorial';
 const STAR = 'M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17l-5.9 3.3 1.3-6.5L2.5 9.3l6.6-.8z';
@@ -116,7 +117,7 @@ export class Tutorial {
     $('#tut-auto-hints').onchange = (e) => store('tutorialAutoHints', e.target.checked);
     $('#tut-lessons').addEventListener('click', (e) => {
       const b = e.target.closest('[data-lesson]');
-      if (b) location.hash = `#/tutorial/${b.dataset.lesson}`;
+      if (b) goTo(`./tutorial/${b.dataset.lesson}`);
     });
     this.renderList();
   }
@@ -243,7 +244,7 @@ export class Tutorial {
   }
 
   next() {
-    if (this.phase === 'complete') return this.graduates() ? (location.hash = '#/tutorial') : this.nextLesson();
+    if (this.phase === 'complete') return this.graduates() ? goTo('./tutorial') : this.nextLesson();
     if (this.phase !== 'done' && !(this.st.type === 'read' && this.phase === 'doing')) return;
     this.trail.push({ step: this.step, node: this.entryNode });
     if (this.step + 1 < this.cur.steps.length) this.enter(this.step + 1);
@@ -276,16 +277,16 @@ export class Tutorial {
       el('ul', { class: 'tut-recap' }, ...this.cur.recap.map((r) => el('li', { text: r }))),
       last ? el('div', { class: 'tut-grad' },
         el('p', { class: 'muted', text: 'Where to next:' }),
-        el('a', { class: 'btn block', href: '#/practice', text: 'Checkmate practice' }),
-        el('a', { class: 'btn block', href: '#/puzzles/themes', text: 'Puzzles' }),
-        el('a', { class: 'btn primary block', href: '#/play', text: 'Play the computer' }))
+        el('a', { class: 'btn block', href: './practice', text: 'Checkmate practice' }),
+        el('a', { class: 'btn block', href: './puzzles/themes', text: 'Puzzles' }),
+        el('a', { class: 'btn primary block', href: './play', text: 'Play the computer' }))
         : grad ? el('div', { class: 'tut-grad' },
           el('p', { class: 'muted', text: 'Those were the basics. The intermediate lessons can wait until you’ve played some games.' }),
-          el('a', { class: 'btn primary block', href: '#/play', text: 'Play the computer' }),
-          el('a', { class: 'btn block', href: '#/practice', text: 'Checkmate practice' }),
+          el('a', { class: 'btn primary block', href: './play', text: 'Play the computer' }),
+          el('a', { class: 'btn block', href: './practice', text: 'Checkmate practice' }),
           el('button', { type: 'button', class: 'btn block', onclick: () => this.nextLesson(), text: `Intermediate: ${LESSONS[this.lesson + 1].title}` }))
         : el('button', { type: 'button', class: 'btn primary block', onclick: () => this.nextLesson(), text: `Next: ${LESSONS[this.lesson + 1].title}` }),
-      el('a', { class: 'btn block', href: '#/tutorial', text: 'All lessons' }),
+      el('a', { class: 'btn block', href: './tutorial', text: 'All lessons' }),
     );
     box.classList.remove('hidden');
     this.board.setOverlay({ lesson: null, hint: [] });
@@ -293,8 +294,8 @@ export class Tutorial {
   }
 
   nextLesson() {
-    if (this.lesson + 1 < LESSONS.length) location.hash = `#/tutorial/${LESSONS[this.lesson + 1].id}`;
-    else location.hash = '#/tutorial';
+    if (this.lesson + 1 < LESSONS.length) goTo(`./tutorial/${LESSONS[this.lesson + 1].id}`);
+    else goTo('./tutorial');
   }
 
   // ---------------------------------------------------------------- the board

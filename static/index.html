@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<base href="/">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>5D Chess Lab: play, analyse and learn 5D chess online</title>
 <meta name="description" content="Play 5D Chess With Multiverse Time Travel free in your browser: online games, the Kairos engine, an analysis board, an interactive tutorial, puzzles and rule variants.">
@@ -55,40 +56,40 @@
 <body>
 <header class="site-header">
   <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Navigation menu" aria-controls="site-nav" aria-expanded="false"><span aria-hidden="true"></span></button>
-  <a class="site-logo" href="#/" aria-label="5D Chess Lab home"><span class="logo-5d">5D</span><span class="logo-name">Chess Lab</span></a>
+  <a class="site-logo" href="./" aria-label="5D Chess Lab home"><span class="logo-5d">5D</span><span class="logo-name">Chess Lab</span></a>
   <a class="build hidden" id="build" target="_blank" rel="noopener"></a>
   <nav class="site-nav" id="site-nav" aria-label="Sections">
-    <a class="nav-link" href="#/" data-route="home">Play</a>
-    <a class="nav-link" href="#/analysis" data-route="analysis">Analysis</a>
-    <a class="nav-link" href="#/puzzles/themes" data-route="puzzles">Puzzles</a>
-    <a class="nav-link" href="#/variants" data-route="variants">Variants</a>
+    <a class="nav-link" href="./" data-route="home">Play</a>
+    <a class="nav-link" href="./analysis" data-route="analysis">Analysis</a>
+    <a class="nav-link" href="./puzzles/themes" data-route="puzzles">Puzzles</a>
+    <a class="nav-link" href="./variants" data-route="variants">Variants</a>
     <div class="nav-group">
       <button type="button" class="nav-top" aria-haspopup="true">Learn<svg class="nav-caret" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <div class="nav-drop">
-        <a href="#/tutorial" data-route="tutorial">Tutorial</a>
-        <a href="#/practice" data-route="practice">Checkmate practice</a>
-        <a href="#/study" data-route="studies">Studies</a>
-        <a href="#/openings" data-route="openings">Openings</a>
-        <a href="#/rules" data-route="rules">Rules</a>
+        <a href="./tutorial" data-route="tutorial">Tutorial</a>
+        <a href="./practice" data-route="practice">Checkmate practice</a>
+        <a href="./study" data-route="studies">Studies</a>
+        <a href="./openings" data-route="openings">Openings</a>
+        <a href="./rules" data-route="rules">Rules</a>
       </div>
     </div>
     <div class="nav-group">
       <button type="button" class="nav-top" aria-haspopup="true">Tools<svg class="nav-caret" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <div class="nav-drop">
-        <a href="#/editor" data-route="editor">Board editor</a>
-        <a href="#/games" data-route="games">Your games</a>
+        <a href="./editor" data-route="editor">Board editor</a>
+        <a href="./games" data-route="games">Your games</a>
       </div>
     </div>
     <div class="nav-group">
       <button type="button" class="nav-top" aria-haspopup="true">Community<svg class="nav-caret" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <div class="nav-drop">
-        <a href="#/players" data-route="players">Players</a>
-        <a href="#/leaderboard" data-route="leaderboard">Leaderboard</a>
+        <a href="./players" data-route="players">Players</a>
+        <a href="./leaderboard" data-route="leaderboard">Leaderboard</a>
       </div>
     </div>
   </nav>
   <div class="site-actions">
-    <a class="admin-btn hidden" id="btn-admin" href="#/admin" title="Fair play"><svg aria-hidden="true"><use href="#i-shield"/></svg><span class="admin-label">Fair play</span><span class="hdr-count hidden" id="btn-admin-count"></span></a>
+    <a class="admin-btn hidden" id="btn-admin" href="./admin" title="Fair play"><svg aria-hidden="true"><use href="#i-shield"/></svg><span class="admin-label">Fair play</span><span class="hdr-count hidden" id="btn-admin-count"></span></a>
     <div class="hdr-menu hidden" id="hdr-challenges">
       <button class="icon-btn" id="btn-challenges" type="button" title="Challenges" aria-haspopup="true" aria-expanded="false"><svg><use href="#i-swords"/></svg><span class="hdr-count hidden" id="btn-challenges-count"></span></button>
       <div class="hdr-drop challenge-drop hidden" id="challenge-drop" role="menu"></div>
@@ -103,7 +104,7 @@
 
 <noscript>
   <h1>5D Chess Lab</h1>
-  <p>Play, analyse and learn 5D Chess With Multiverse Time Travel in your browser. This site needs JavaScript. About it: <a href="play/">play online</a>, <a href="tutorial/">learn</a>, <a href="rules/">rules</a>, <a href="analysis/">analysis board</a>, <a href="engine/">the Kairos engine</a>, <a href="variants/">variants</a>.</p>
+  <p>Play, analyse and learn 5D Chess With Multiverse Time Travel in your browser. This site needs JavaScript. About it: <a href="guide/play/">play online</a>, <a href="guide/tutorial/">learn</a>, <a href="guide/rules/">rules</a>, <a href="guide/analysis/">analysis board</a>, <a href="engine/">the Kairos engine</a>, <a href="guide/variants/">variants</a>.</p>
 </noscript>
 <main id="app">
   <!-- ============================== Home: play online, with a friend or against Kairos -->
@@ -120,7 +121,7 @@
       <section class="new-prompt" id="new-prompt" aria-label="New to 5D chess?">
         <span class="new-prompt-label">New?</span>
         <div class="new-prompt-actions">
-          <a class="new-prompt-btn primary" id="new-prompt-tutorial" href="#/tutorial">Take the tutorial</a>
+          <a class="new-prompt-btn primary" id="new-prompt-tutorial" href="./tutorial">Take the tutorial</a>
           <button class="new-prompt-btn" id="new-prompt-dismiss" type="button">I'm experienced</button>
         </div>
       </section>
@@ -129,7 +130,7 @@
           <button class="lobby-btn primary" id="btn-create-game" type="button"><svg aria-hidden="true"><use href="#i-globe"/></svg><span>Create online game</span></button>
           <button class="lobby-btn" id="btn-challenge-friend" type="button"><svg aria-hidden="true"><use href="#i-friend"/></svg><span>Challenge a friend</span></button>
           <button class="lobby-btn" id="btn-play-ai" type="button"><svg aria-hidden="true"><use href="#i-chip"/></svg><span>Play against computer</span></button>
-          <a class="lobby-btn" id="btn-variants" href="#/variants"><svg aria-hidden="true"><use href="#i-users"/></svg><span>Rule variants</span></a>
+          <a class="lobby-btn" id="btn-variants" href="./variants"><svg aria-hidden="true"><use href="#i-users"/></svg><span>Rule variants</span></a>
         </div>
         <section class="lobby" aria-label="Lobby">
           <div class="lobby-head">
@@ -141,7 +142,7 @@
             <div class="seek-rows" id="seek-rows" role="rowgroup"></div>
             <p class="lobby-empty" id="lobby-empty">No open games right now. Create one, and it shows here for anyone to accept.</p>
           </div>
-          <div class="lobby-overlay hidden" id="lobby-ingame"><p>You're already in a game.</p><a class="btn primary" id="lobby-rejoin" href="#/">Rejoin game</a></div>
+          <div class="lobby-overlay hidden" id="lobby-ingame"><p>You're already in a game.</p><a class="btn primary" id="lobby-rejoin" href="./">Rejoin game</a></div>
           <div class="lobby-overlay hidden" id="lobby-idle"><p>Hover to reconnect.</p></div>
           <div class="lobby-overlay hidden" id="lobby-offline"><p>Online play is not available right now.</p></div>
         </section>
@@ -166,8 +167,8 @@
           <p class="muted">Positions Kairos found in its own games: mates through time, timeline forks, combinations over many boards. Pick a theme, or just start.</p>
         </div>
         <div class="pzh-go">
-          <a class="btn pzh-start hidden" id="pzh-mistakes" href="#/puzzles?mistakes=1" title="The puzzles you missed, until you solve them"><svg aria-hidden="true"><use href="#i-undo"/></svg>Practise your mistakes <span class="pzh-n" id="pzh-mistakes-n"></span></a>
-          <a class="btn primary pzh-start" href="#/puzzles?new=1"><svg aria-hidden="true"><use href="#i-puzzle"/></svg>Start training</a>
+          <a class="btn pzh-start hidden" id="pzh-mistakes" href="./puzzles?mistakes=1" title="The puzzles you missed, until you solve them"><svg aria-hidden="true"><use href="#i-undo"/></svg>Practise your mistakes <span class="pzh-n" id="pzh-mistakes-n"></span></a>
+          <a class="btn primary pzh-start" href="./puzzles?new=1"><svg aria-hidden="true"><use href="#i-puzzle"/></svg>Start training</a>
         </div>
       </header>
       <p class="pzh-error hidden" id="pzh-error"></p>
@@ -232,11 +233,11 @@
         <div class="ticket-visitor hidden" id="challenge-visitor">
           <div class="ticket-btns"><button class="btn primary" id="challenge-accept" type="button">Accept</button><button class="btn hidden" id="challenge-decline" type="button">Decline</button></div>
           <p class="ticket-reason hidden" id="challenge-notyours"></p>
-          <p class="ticket-reason hidden" id="challenge-ingame">You're already in a game. <a id="challenge-rejoin" href="#/">Rejoin game</a></p>
+          <p class="ticket-reason hidden" id="challenge-ingame">You're already in a game. <a id="challenge-rejoin" href="./">Rejoin game</a></p>
         </div>
         <div class="ticket-visitor hidden" id="challenge-ended">
           <p id="challenge-ended-text"></p>
-          <div class="ticket-btns"><button class="btn primary hidden" id="challenge-retry" type="button">Try again</button><a class="btn" href="#/">Go to the lobby</a></div>
+          <div class="ticket-btns"><button class="btn primary hidden" id="challenge-retry" type="button">Try again</button><a class="btn" href="./">Go to the lobby</a></div>
         </div>
       </div>
     </div>
@@ -244,7 +245,7 @@
 
   <section id="openings" class="openings hidden" aria-label="Opening explorer">
     <div class="openings-page">
-      <div class="openings-toolbar"><a href="#/openings" class="openings-home">Opening book</a><div class="variant-selector" id="opening-variant"></div></div>
+      <div class="openings-toolbar"><a href="./openings" class="openings-home">Opening book</a><div class="variant-selector" id="opening-variant"></div></div>
       <div id="opening-error" role="alert"></div>
       <div id="opening-content"></div>
     </div>
@@ -290,7 +291,7 @@
         <svg class="pz-empty-icon" aria-hidden="true"><use href="#i-puzzle"/></svg>
         <h1 id="pz-empty-title"></h1>
         <p class="muted" id="pz-empty-text"></p>
-        <div class="row"><a class="btn primary" href="#/puzzles/themes">Puzzle themes</a><button type="button" class="btn" id="pz-empty-retry">Try again</button></div>
+        <div class="row"><a class="btn primary" href="./puzzles/themes">Puzzle themes</a><button type="button" class="btn" id="pz-empty-retry">Try again</button></div>
       </div>
     </section>
     <!-- A study: its chapters, members and chat (study.js). -->
@@ -489,9 +490,9 @@
           </div>
           <div class="og-actions hidden" id="og-actions-over">
             <button class="ctrl-text" type="button" id="og-rematch" title="Rematch"><svg><use href="#i-redo"/></svg><span>Rematch</span></button>
-            <a class="ctrl-text" id="og-analysis" href="#/analysis" title="Open in the analysis board"><svg><use href="#i-search"/></svg><span>Analysis</span></a>
-            <a class="ctrl-text" id="og-review" href="#/analysis" title="Game review: Kairos judges every action"><svg><use href="#i-sparkle"/></svg><span>Review</span></a>
-            <a class="ctrl-text" href="#/" title="Back to the lobby"><svg><use href="#i-plus"/></svg><span>New game</span></a>
+            <a class="ctrl-text" id="og-analysis" href="./analysis" title="Open in the analysis board"><svg><use href="#i-search"/></svg><span>Analysis</span></a>
+            <a class="ctrl-text" id="og-review" href="./analysis" title="Game review: Kairos judges every action"><svg><use href="#i-sparkle"/></svg><span>Review</span></a>
+            <a class="ctrl-text" href="./" title="Back to the lobby"><svg><use href="#i-plus"/></svg><span>New game</span></a>
           </div>
           <div class="og-actions hidden" id="og-actions-spectate"><span class="og-spectating"><svg><use href="#i-eye"/></svg>Spectating</span></div>
           <div class="self-disconnect hidden" id="og-self"></div>
@@ -533,7 +534,7 @@
       <div class="side-view hidden" id="side-tutorial">
         <div class="panel tut-panel">
           <div class="tut-head">
-            <a class="pz-back" href="#/tutorial" title="All lessons"><svg aria-hidden="true"><use href="#i-prev"/></svg><span>Lessons</span></a>
+            <a class="pz-back" href="./tutorial" title="All lessons"><svg aria-hidden="true"><use href="#i-prev"/></svg><span>Lessons</span></a>
             <span class="muted tut-count" id="tut-count"></span>
           </div>
           <h2 class="tut-title" id="tut-title"></h2>
@@ -570,7 +571,7 @@
       <!-- Puzzles (lichess's trainer): the theme, the puzzle, what to do, the moves, the session. -->
       <div class="side-view hidden loading" id="side-puzzle">
         <div class="panel pz-top">
-          <a class="pz-back" href="#/puzzles/themes" title="Puzzle themes, filters and your history"><svg aria-hidden="true"><use href="#i-prev"/></svg><span>Puzzle themes</span></a>
+          <a class="pz-back" href="./puzzles/themes" title="Puzzle themes, filters and your history"><svg aria-hidden="true"><use href="#i-prev"/></svg><span>Puzzle themes</span></a>
           <div class="pz-theme"><strong id="pz-theme-name"></strong><span class="muted" id="pz-theme-desc"></span></div>
           <label class="pz-difficulty"><span class="muted">Difficulty</span><select id="pz-difficulty"></select></label>
         </div>
@@ -590,7 +591,7 @@
               <button type="button" class="btn block hidden" id="pz-idea" title="Play Kairos's line past the solution, to where the idea pays off (I)">See how it goes on</button>
               <button type="button" class="btn primary block" id="pz-next" title="N">Continue training</button>
               <div class="pz-after-links">
-                <a class="ctrl-text" id="pz-analyse" href="#/analysis"><svg aria-hidden="true"><use href="#i-search"/></svg>Analysis board</a>
+                <a class="ctrl-text" id="pz-analyse" href="./analysis"><svg aria-hidden="true"><use href="#i-search"/></svg>Analysis board</a>
                 <button type="button" class="ctrl-text" id="pz-retry"><svg aria-hidden="true"><use href="#i-undo"/></svg>Play again</button>
               </div>
               <div class="pz-vote hidden" id="pz-vote" role="group" aria-label="Did you like this puzzle?">
@@ -601,7 +602,7 @@
             </div>
           </div>
           <div class="panel pz-meta">
-            <div class="pz-meta-row"><span>Puzzle <a id="pz-id" href="#/puzzles"></a></span><span class="muted" id="pz-plays"></span></div>
+            <div class="pz-meta-row"><span>Puzzle <a id="pz-id" href="./puzzles"></a></span><span class="muted" id="pz-plays"></span></div>
             <div class="pz-meta-row"><span>Rating: <strong id="pz-rating">hidden</strong></span></div>
             <div class="pz-themes" id="pz-themes"></div>
           </div>
@@ -848,8 +849,8 @@
       <header class="cm-head">
         <h1 id="cm-title">Players</h1>
         <nav class="seg cm-switch" aria-label="Community">
-          <a href="#/players" data-view="players">Players</a>
-          <a href="#/leaderboard" data-view="leaderboard">Leaderboard</a>
+          <a href="./players" data-view="players">Players</a>
+          <a href="./leaderboard" data-view="leaderboard">Leaderboard</a>
         </nav>
       </header>
       <div id="cm-players">
@@ -1016,7 +1017,7 @@
         </section>
       </div>
       <div id="ad-case" class="hidden">
-        <a class="muted ad-back" href="#/admin">← All cases</a>
+        <a class="muted ad-back" href="./admin">← All cases</a>
         <header class="panel ad-head" id="ad-case-head"></header>
         <section class="panel ad-decide hidden" id="ad-decide">
           <textarea id="ad-note" rows="2" maxlength="2000" placeholder="A note on the decision (only admins see it)"></textarea>
@@ -1034,14 +1035,14 @@
     <article class="rules-doc">
       <h1>Rules</h1>
       <p class="lead">The rules Kairos plays by: 5D Chess With Multiverse Time Travel, with the community tournament standard for stalemate (exiled kings).</p>
-      <p>New to 5D chess? The <a href="#/tutorial">tutorial</a> teaches it by playing, in short lessons.</p>
+      <p>New to 5D chess? The <a href="./tutorial">tutorial</a> teaches it by playing, in short lessons.</p>
       <nav class="rules-toc" aria-label="On this page">
-        <a href="#/rules" data-sec="game">The game</a>
-        <a href="#/rules" data-sec="turns">Turns</a>
-        <a href="#/rules" data-sec="timelines">Timelines</a>
-        <a href="#/rules" data-sec="check">Check and mate</a>
-        <a href="#/rules" data-sec="exiled">Exiled kings</a>
-        <a href="#/rules" data-sec="ending">Endings</a>
+        <a href="./rules" data-sec="game">The game</a>
+        <a href="./rules" data-sec="turns">Turns</a>
+        <a href="./rules" data-sec="timelines">Timelines</a>
+        <a href="./rules" data-sec="check">Check and mate</a>
+        <a href="./rules" data-sec="exiled">Exiled kings</a>
+        <a href="./rules" data-sec="ending">Endings</a>
       </nav>
 
       <h2 id="rules-game">The game</h2>
@@ -1113,7 +1114,7 @@
 </main>
 <script>
   // The page the address names, before the app has loaded (main.js routes from then on).
-  try { kairosShow(kairosPage(location.hash).name); } catch (e) { /* main.js shows it */ }
+  try { kairosShow(kairosPage(kairosAt()).name); } catch (e) { /* main.js shows it */ }
   delete document.documentElement.dataset.boot;
 </script>
 
@@ -1178,9 +1179,9 @@
   <form method="dialog" class="modal-body">
     <h2>Continue from here</h2>
     <div class="continue-btns">
-      <a class="btn block" data-mode="computer" href="#/"><svg aria-hidden="true"><use href="#i-chip"/></svg>Play against computer</a>
-      <a class="btn block" data-mode="friend" href="#/"><svg aria-hidden="true"><use href="#i-friend"/></svg>Challenge a friend</a>
-      <a class="btn block" data-mode="online" href="#/"><svg aria-hidden="true"><use href="#i-globe"/></svg>Create online game</a>
+      <a class="btn block" data-mode="computer" href="./"><svg aria-hidden="true"><use href="#i-chip"/></svg>Play against computer</a>
+      <a class="btn block" data-mode="friend" href="./"><svg aria-hidden="true"><use href="#i-friend"/></svg>Challenge a friend</a>
+      <a class="btn block" data-mode="online" href="./"><svg aria-hidden="true"><use href="#i-globe"/></svg>Create online game</a>
     </div>
   </form>
 </dialog>

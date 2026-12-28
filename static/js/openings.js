@@ -4,6 +4,7 @@ import { VariantPicker } from './variant-picker.js';
 import { $, el } from './util.js';
 import { preview } from './mini-boards.js';
 import { positionFromView, continueFrom } from './position.js';
+import { goTo } from './nav.js';
 
 export { preview };
 
@@ -22,13 +23,13 @@ export class Openings {
       this.moves = JSON.parse(params.get('moves') || '[]');
       if (!Array.isArray(this.moves) || !this.moves.every(m => typeof m === 'string')) throw new Error('Invalid opening line.');
       if (!this.picker) this.picker = new VariantPicker($('#opening-variant'), { variants, flat: true,
-        onChange: variant => { location.hash = openingUrl(variant); } });
+        onChange: variant => { goTo(openingUrl(variant)); } });
       this.picker.setValue(this.variant);
       this.tree.load(this.variant, this.moves);
       this.render();
     } catch (e) {
       $('#opening-content').replaceChildren();
-      $('#opening-error').replaceChildren(el('p', { text: e.message }), el('a', { href: '#/openings', text: 'Back to openings' }));
+      $('#opening-error').replaceChildren(el('p', { text: e.message }), el('a', { href: './openings', text: 'Back to openings' }));
     }
   }
   deactivate() { this.request = (this.request || 0) + 1; this.picker?.close(); }
@@ -42,7 +43,7 @@ export class Openings {
     const heading = el('div', { class: 'opening-heading' }, el('h1', { text: tree.opening?.name || (this.moves.length ? tree.path.at(-1).pgn : 'Chess openings') }));
     const uci = 'position ' + tree.start + (this.moves.length ? ' moves ' + this.moves.join(' submit ') + ' submit' : '');
     const actions = el('div', { class: 'opening-actions' },
-      el('a', { class: 'btn', href: '#/analysis?uci=' + encodeURIComponent(uci), text: 'Analyse position' }),
+      el('a', { class: 'btn', href: './analysis#uci=' + encodeURIComponent(uci), text: 'Analyse position' }),
       el('button', { type: 'button', class: 'btn', text: 'Play from here', onclick: () => continueFrom(this.app, positionFromView(tree.view)) }));
     const intro = this.moves.length ? el('div', { class: 'opening-intro' }, preview(tree.view), actions) : actions;
     const grid = el('div', { class: 'opening-nexts' });

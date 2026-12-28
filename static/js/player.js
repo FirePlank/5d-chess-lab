@@ -1,4 +1,4 @@
-// A player's profile (#/player/<user id>), after lichess's: the ratings at the side (rated games,
+// A player's profile (./player/<user id>), after lichess's: the ratings at the side (rated games,
 // puzzles, games against Kairos), the name with whether they are on the site, Challenge (from
 // another player) or Edit profile (your own), the rating history over a chosen period, the bio,
 // when they joined and were last seen and how long they have played, and then their activity
@@ -11,6 +11,7 @@ import { profileControls } from './admin.js';
 import { gameLabel, gameText } from './tc.js';
 import { $, $$, el, toast, svg } from './util.js';
 import { finishedRows, countRows, variantsById, seatOf, seatScore, opponentsOf, endingText, rowTc } from './variants/records.js';
+import { goTo } from './nav.js';
 
 const ENDINGS = {
   checkmate: 'Checkmate', exiled: 'Exiled kings', stalemate: 'Stalemate', repetition: 'Repetition', time: 'Time', resignation: 'Resignation',
@@ -69,7 +70,7 @@ export class PlayerPage {
     $('#pl-body').addEventListener('click', (e) => {
       if (e.target.closest('a')) return;
       const tr = e.target.closest('tr[data-id]');
-      if (tr) location.hash = tr.dataset.href || `#/game/${tr.dataset.id}`;
+      if (tr) goTo(tr.dataset.href || `./game/${tr.dataset.id}`);
     });
     // Your own profile follows your edits; any profile, signing in or out (its buttons).
     account.onChange(() => { if (this.app.route === 'player' && this.p) this.renderHead(this.p); });
@@ -125,7 +126,7 @@ export class PlayerPage {
         { onclick: () => this.showTab('people'), empty: !rated }),
       row('i-puzzle', 'Puzzles', [el('strong', { text: p.puzzles ? ratingText(p.puzzles.rating, p.puzzles.provisional) : '–' })],
         p.puzzles ? `${p.puzzles.played} puzzle${p.puzzles.played === 1 ? '' : 's'}` : 'No puzzles yet',
-        { href: account.profile && account.profile.user_id === p.user_id ? '#/puzzles/themes' : null, empty: !p.puzzles }),
+        { href: account.profile && account.profile.user_id === p.user_id ? './puzzles/themes' : null, empty: !p.puzzles }),
       row('i-users', 'Against people', [el('strong', { text: String(p.people.games) })], wdlText(p.people),
         { onclick: () => this.showTab('people'), empty: !p.people.games }),
       row('i-cpu', 'Against Kairos', [el('strong', { text: String(p.kairos.games) })], wdlText(p.kairos),
@@ -145,7 +146,7 @@ export class PlayerPage {
     const challenge = el('button', { type: 'button', class: 'btn primary pl-challenge', onclick: () => this.challenge() },
       svg('i-swords'), 'Challenge to a game');
     const edit = el('button', { type: 'button', class: 'btn', onclick: () => openProfileEditor() }, svg('i-edit'), 'Edit profile');
-    $('#pl-actions').replaceChildren(...[me ? edit : challenge, el('a', { class: 'btn', href: me ? '#/study?kind=mine' : `#/study?by=${encodeURIComponent(p.user_id)}`, text: 'Studies' }), me ? null : profileControls(p, () => this.load())].filter(Boolean));
+    $('#pl-actions').replaceChildren(...[me ? edit : challenge, el('a', { class: 'btn', href: me ? './study?kind=mine' : `./study?by=${encodeURIComponent(p.user_id)}`, text: 'Studies' }), me ? null : profileControls(p, () => this.load())].filter(Boolean));
     // The facts.
     const facts = [];
     if (p.bio) facts.push(el('p', { class: 'pl-bio', text: p.bio }));
@@ -163,9 +164,9 @@ export class PlayerPage {
       $('#pl-new').replaceChildren(el('h2', { text: 'Welcome to 5D Chess Lab!' }),
         el('p', { text: 'Your rating history appears here once you have played a couple of rated games.' }),
         el('div', { class: 'pl-new-links' },
-          el('a', { class: 'btn primary', href: '#/' }, 'Play a rated game'),
-          el('a', { class: 'btn', href: '#/tutorial' }, 'Learn 5D chess'),
-          el('a', { class: 'btn', href: '#/puzzles/themes' }, 'Solve puzzles'),
+          el('a', { class: 'btn primary', href: './' }, 'Play a rated game'),
+          el('a', { class: 'btn', href: './tutorial' }, 'Learn 5D chess'),
+          el('a', { class: 'btn', href: './puzzles/themes' }, 'Solve puzzles'),
           el('button', { type: 'button', class: 'btn', onclick: () => openProfileEditor() }, 'Write a bio')));
     }
     $('#pl-n-people').textContent = gamesText(p.people.games);
@@ -187,7 +188,7 @@ export class PlayerPage {
     const home = this.app.pages.home;
     if (!home || !home.setup) return;
     home.setup.open('challenge', { target: { user_id: this.p.user_id, name: this.p.name },
-      onCreated: (mode, r) => { if (r && r.id) location.hash = `#/game/${r.id}`; } });
+      onCreated: (mode, r) => { if (r && r.id) goTo(`./game/${r.id}`); } });
   }
 
   // ---------------------------------------------------------------- the rating history
@@ -314,7 +315,7 @@ async function variantGames(user, opts) {
     const first = others.find((o) => o.level == null) || others[0] || {};
     const two = seats.length === 2 && !(v && (v.meta.roles || v.meta.room));
     return {
-      id: r.id, href: `#/variants/online/${r.id}`, ended_at: r.ended_at, rated: false, score, result: score == null ? '*' : '',
+      id: r.id, href: `./variants/online/${r.id}`, ended_at: r.ended_at, rated: false, score, result: score == null ? '*' : '',
       color: two ? seat + 1 : null, seatColor: two ? null : seats[seat] && seats[seat].color, seatName: seats[seat] ? seats[seat].name : '',
       // Against Kairos only when every other seat was Kairos's (Hand and Brain with Kairos and another person is a game with people).
       level: r.vs_kairos ? others.find((o) => o.level != null)?.level ?? null : null,
@@ -562,7 +563,7 @@ function initEditor() {
     // The account is gone: sign out here, as a new guest.
     try { await sb().auth.signOut(); } catch (e2) { /* the session went with the account */ }
     forgetToken();
-    location.hash = '#/';
+    goTo('./');
     location.reload();
   };
 }

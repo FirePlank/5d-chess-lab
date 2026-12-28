@@ -15,6 +15,7 @@ import { loadAll } from './variants/registry.js';
 import { withPosition } from './variants/core/positions.js';
 import { enginePlays } from './variants/engine.js';
 import { $, $$, el, store, toast } from './util.js';
+import { goTo } from './nav.js';
 
 /** The variants rated games are played in (the server's private.rated_variant). */
 export const RATED_VARIANTS = ['Standard', 'Standard - Turn Zero'];
@@ -374,12 +375,12 @@ export class GameSetup {
           store('variantCurrent', { variant: rv.id, mode: 'ffa', start: start || null, names: rv.ruleset.seats.map((_, i) => (i === seat ? 'You' : `Kairos · Level ${kairos.level}`)),
             tc: null, turns: [], clocks: null, date: Date.now(), engine: { seat: 1 - seat, level: kairos.level }, follow: false });
           this.dialog.close();
-          location.hash = '#/variants/local';
+          goTo('./variants/local');
           return;
         }
         // Blindfold is this browser's display of the game, kept by its id (variants/online.js reads it).
         if (r && r.id && this.viewable() && this.o.view === 'blindfold') setGameView(r.id, { mode: 'blindfold', peeks: 0 });
-        if (kairos) { this.dialog.close(); location.hash = `#/variants/online/${r.id}`; return; }
+        if (kairos) { this.dialog.close(); goTo(`./variants/online/${r.id}`); return; }
         // A challenge to a player: the room is theirs to join, and shows in their header.
         if (this.mode === 'challenge') {
           try { await rpc('variant_challenge', { p_id: r.id, p_to: this.target.user_id }); } catch (e) {
@@ -390,10 +391,10 @@ export class GameSetup {
         store('variantMyRoom', r.id);
         this.dialog.close();
         if (n === 2 && this.mode === 'online') {
-          if (location.hash !== '#/' && location.hash !== '') location.hash = '#/';
+          goTo('./');
           const home = this.app.pages.home;
           if (home && home.loadRooms) home.loadRooms();
-        } else location.hash = `#/variants/online/${r.id}`;
+        } else goTo(`./variants/online/${r.id}`);
         return;
       }
       if (this.mode === 'computer') {
