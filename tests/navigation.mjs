@@ -99,7 +99,7 @@ for (const [url, want] of [['', './'], ['index.html', './'], ['analysis', './ana
 assert.equal(kairosPage('./analysis?rules=hex#record=a%20b').params.get('record'), 'a b');
 assert.equal(kairosPage('./analysis#uci=a%20b').params.get('uci'), 'a b');
 // The pages go through nav.js: an old-style address (#/...) set by the app reloads the whole page.
-const { readdirSync, readFileSync } = await import('node:fs');
+const { readdirSync } = await import('node:fs');
 const js = new URL('../static/js/', import.meta.url);
 for (const f of readdirSync(js, { recursive: true }).filter((x) => x.endsWith('.js'))) {
   const code = readFileSync(new URL(f.replaceAll('\\', '/'), js), 'utf8').replace(/^\s*(\/\/|\/?\*).*$/gm, '');
