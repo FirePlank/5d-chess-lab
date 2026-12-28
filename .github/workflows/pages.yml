@@ -96,7 +96,7 @@ jobs:
         if: steps.engine.outputs.skip != 'true'
         # .cargo/config.toml's flags for this target without simd128 (RUSTFLAGS replaces them).
         env:
-          RUSTFLAGS: -C link-arg=-zstack-size=33554432 -C link-arg=--max-memory=4294967296
+          RUSTFLAGS: -C link-arg=-zstack-size=33554432 -C link-arg=--max-memory=4294967296 -C llvm-args=-inline-threshold=600
         run: cargo wasm --target-dir target/nosimd
 
       - name: Build the online-play server's rules core
