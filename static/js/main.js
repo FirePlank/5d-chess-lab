@@ -100,6 +100,7 @@ function route() {
     }
     activatedPages.add(name);
     app.pages[name].activate(params);
+    if (WARM_ENGINE.has(name)) app.engine.start().catch((e) => console.warn('engine:', e));
   });
 }
 
@@ -107,10 +108,13 @@ function route() {
 const activatedPages = new Set();
 
 /**
- * Pages that start (and get a Kairos core of their own, with its reserved memory) when first
- * opened, not at startup: seven cores at once ran a phone's address space out.
+ * Pages that start when first opened, not at startup: those of the board, whose Kairos core
+ * (kairos.wasm, the site's largest file) the other pages do without; and seven cores at once ran
+ * a phone's address space out.
  */
-const LAZY_PAGES = new Set(['play', 'practice', 'tutorial', 'puzzles', 'game']);
+const LAZY_PAGES = new Set(['analysis', 'play', 'practice', 'tutorial', 'puzzles', 'game', 'editor']);
+/** Those whose engine starts along with them, to answer at once. */
+const WARM_ENGINE = new Set(['analysis', 'play']);
 const startedPages = new Map();
 
 /** Start a page (once): resolves when it is ready to activate, or has failed (failedPages). */
@@ -118,13 +122,21 @@ function startPage(name) {
   if (!LAZY_PAGES.has(name)) return Promise.resolve();
   if (!startedPages.has(name)) {
     startedPages.set(name, (async () => {
+      document.documentElement.dataset.loading = name; // app.css: a note, if it takes a while
       try {
+        // The editor works with the analysis board's core.
+        if (name === 'editor') {
+          await startPage('analysis');
+          if (failedPages.has('analysis')) throw new Error('no Kairos core');
+        }
         await app.pages[name].init();
+        if (name === 'analysis') setRules(app.pages.analysis.rules);
       } catch (e) {
         console.error(`${name}:`, e);
         failedPages.add(name);
         reportCrash({ message: `${name} page: ${e.message || e}`, stage: 'start' }, { notify: false });
       }
+      delete document.documentElement.dataset.loading;
     })());
   }
   return startedPages.get(name);
@@ -154,7 +166,7 @@ function applyTheme() {
   if (document.documentElement.dataset.theme === t) return;
   document.documentElement.dataset.theme = t;
   app.board.readColors();
-  if (app.pages && app.pages.analysis) app.pages.analysis.renderGraph();
+  if (app.pages && app.pages.analysis.tree) app.pages.analysis.renderGraph();
 }
 lightQuery.addEventListener('change', () => applyTheme());
 
@@ -183,6 +195,7 @@ function bindKeys() {
     || app.route === 'practice' || app.route === 'tutorial' || app.route === 'game' || app.route === 'puzzles' || (app.route === 'editor' && app.pages.editor.tool === 'move'));
   document.addEventListener('keydown', (e) => {
     if (e.defaultPrevented || e.target.closest('input, textarea, select, dialog, [contenteditable]') || document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.documentElement.dataset.loading) return; // the page's board is not there yet
     // A rule variant's board on the Analysis page takes its own keys (variants/page.js).
     if (app.route === 'analysis' && app.pages.analysis.rulesId) return;
     const k = e.key;
@@ -307,7 +320,7 @@ async function main() {
   // The Analysis tab, clicked while already on Analysis, starts over with a new board too.
   document.querySelector('.site-nav a[data-route="analysis"]').addEventListener('click', (e) => {
     // From a study the link just leaves it, and Back returns to it.
-    if (app.route !== 'analysis' || (app.pages.analysis.study && app.pages.analysis.study.on)) return;
+    if (!activatedPages.has('analysis') || (app.pages.analysis.study && app.pages.analysis.study.on)) return;
     e.preventDefault();
     app.pages.analysis.fresh();
     toast('New board');
@@ -324,17 +337,9 @@ async function main() {
   app.server = await serverInfo();
   if (app.server) setBuiltEngine({ version: app.server.version, sha: app.server.engine, url: `https://github.com/FirePlank/5d-chess-engine/commit/${app.server.engine}` });
   app.pages = { studies: new StudiesPage(app), analysis: new Analysis(app), play: new Play(app), editor: new Editor(app), games: new Games(app), openings: new Openings(app), practice: new Practice(app), tutorial: new Tutorial(app), player: new PlayerPage(app), admin: new AdminPage(app), community: new CommunityPage(app), home: new Home(app), game: new OnlineGame(app), puzzles: new Puzzles(app), puzzlethemes: new PuzzleThemes(app), variants: new VariantsPage(app), rules: rulesPage() };
-  try {
-    await app.pages.analysis.init();
-    setRules(app.pages.analysis.rules);
-  } catch (e) {
-    console.error(e);
-    toast('Could not start the Kairos core: ' + e.message, { error: true, ms: 15000 });
-    return;
-  }
   // One page that fails to start must not take the others with it: the routing below is what
   // makes every link and button that changes the address work.
-  for (const name of ['games', 'editor', 'puzzlethemes', 'home']) {
+  for (const name of ['games', 'puzzlethemes', 'home']) {
     try {
       await app.pages[name].init();
     } catch (e) {
@@ -346,8 +351,6 @@ async function main() {
   initNav();
   window.addEventListener(ROUTE, route);
   route();
-  // Warm up the engine worker in the background.
-  app.engine.start().catch((e) => console.warn('engine:', e));
 }
 
 main();

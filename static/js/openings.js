@@ -5,6 +5,7 @@ import { $, el } from './util.js';
 import { preview } from './mini-boards.js';
 import { positionFromView, continueFrom } from './position.js';
 import { goTo } from './nav.js';
+import { START_POSITIONS } from './start-positions.js';
 
 export { preview };
 
@@ -17,7 +18,7 @@ export class Openings {
       if (!this.ready) this.ready = Rules.create().then(rules => { this.tree = new OpeningTree(rules); });
       await this.ready;
       if (request !== this.request || this.app.route !== 'openings') return;
-      const variants = this.variants ||= bookVariants(this.tree.rules, this.app.pages.analysis.variants);
+      const variants = this.variants ||= bookVariants(this.tree.rules, START_POSITIONS);
       this.variant = params.get('variant') || 'Standard - Turn Zero';
       if (!variants.some(v => v.name === this.variant)) throw new Error('No opening book for this variant.');
       this.moves = JSON.parse(params.get('moves') || '[]');

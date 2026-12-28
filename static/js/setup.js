@@ -7,6 +7,7 @@
 // their profile; they see it in their header), or a game against Kairos.
 import { VariantPicker } from './variant-picker.js';
 import { edge, rpc, report } from './net.js';
+import { loadModule } from './kairos.js';
 import { MINUTES, INCREMENTS, TL_DELAYS, PRESETS, tcLabel } from './tc.js';
 import { account } from './account.js';
 import { setGameView } from './prefs.js';
@@ -291,6 +292,7 @@ export class GameSetup {
    */
   open(mode, { position = null, onCreated = null, target = null, rules = null, opening = null } = {}) {
     this.mode = mode;
+    loadModule().catch(() => {}); // the game's rules, while the options are chosen: its clock won't wait for them
     // A rule variant's game from a position (its analysis board's Continue from here): {rules,
     // start, mode, turns}, the variant, start and mode fixed by it.
     this.opening = opening;

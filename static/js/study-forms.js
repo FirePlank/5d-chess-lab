@@ -10,6 +10,7 @@ import { listGames, recordLine } from './history.js';
 import { $, $$, el, svg, toast, confirmDialog } from './util.js';
 import { flatten } from './study-tree.js';
 import { goTo } from './nav.js';
+import { START_POSITIONS } from './start-positions.js';
 
 let shared = null;
 /** A rules core of the studies' own, to read and write games beside the one on the board. */
@@ -93,7 +94,7 @@ export function createStudy(app, chapters = null) {
     save: async (study) => {
       if (chapters) return make(study, chapters);
       // The next dialog opens once this one has closed.
-      setTimeout(() => openChapterForm({ n: 1, variants: app.pages.analysis.variants, save: (list) => make(study, list) }));
+      setTimeout(() => openChapterForm({ n: 1, variants: START_POSITIONS, save: (list) => make(study, list) }));
     },
   });
 }

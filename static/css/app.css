@@ -2453,3 +2453,7 @@ html[data-board="classic"][data-theme="dark"] .tool:hover { background: #474750;
   .st-glyphs button { min-height: 40px; }
   .st-vischoice { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* A board page still loading its rules and engine (main.js): said after a moment, not on a quick start. */
+html[data-loading] #board-area::after { content: 'Loading the board…'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 15px; pointer-events: none; opacity: 0; animation: loading-note .2s .4s forwards; }
+@keyframes loading-note { to { opacity: 1; } }

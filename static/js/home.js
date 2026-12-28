@@ -2,9 +2,10 @@
 // behind, three ways to play (a lobby game, a friend, Kairos), the lobby of open seeks, and the
 // games being played now. The lobby is live: seeks come and go as people create, cancel and
 // accept them; our own is green, a click cancels it; a click on another accepts it.
-import { Rules } from './kairos.js';
+import { Rules, loadModule } from './kairos.js';
 import { TitleScreen } from './title-screen.js';
 import { GameSetup } from './setup.js';
+import { START_POSITIONS } from './start-positions.js';
 import { preview } from './openings.js';
 import { sounds } from './sound.js';
 import { sb, rpc, query, pid, tab, live, setPresence, serverNow, syncClock, report, onConnection } from './net.js';
@@ -55,13 +56,12 @@ export class Home {
     this.featured = [];
     this.rooms = []; // open rooms of the rule variants (variants/online.js), shown with the seeks
     this.ruleVariants = {};
+    this.views = new Map(); // game id -> {key, view}: the boards of the live games' cards
   }
 
   async init() {
     newPlayerPrompt();
-    this.rules = await Rules.create();
-    this.variants = this.rules.call({ cmd: 'variants' }).variants;
-    this.setup = new GameSetup(this.app, this.variants);
+    this.setup = new GameSetup(this.app, START_POSITIONS);
     this.title = new TitleScreen($('#title-canvas'), {
       onScore: (n) => {
         $('#annihilation').textContent = `Annihilated: ${n}`;
@@ -356,6 +356,7 @@ export class Home {
       if (s.owner === me) await rpc('seek_cancel', { p_id: s.id });
       else {
         if (this.ingame) return toast("You're already in a game.");
+        loadModule().catch(() => {}); // the game page's rules, while the server answers
         const r = await rpc('seek_accept', { p_tab: tab, p_id: s.id });
         if (r && r.id) {
           sounds.play('start');
@@ -471,6 +472,30 @@ export class Home {
     } catch (e) { /* the card shows no board */ }
   }
 
+  /** Put game g's boards where they are now in place of `box`. Kept until its next action. */
+  async gameBoard(g, box) {
+    const key = `${g.id}:${g.moves.length}`;
+    let view = this.views.get(g.id);
+    if (view?.key !== key) {
+      const lans = g.moves.map((m) => m.lan);
+      try {
+        view = { key, view: (await import('./live-preview.js')).viewAfter(g.position, lans) };
+      } catch (e) {
+        // A position with pieces only the Kairos rules know: their file loads for it.
+        try {
+          const rules = await (this.rules ||= Rules.create());
+          rules.call({ cmd: 'new', position: g.position });
+          const node = lans.length ? rules.call({ cmd: 'play_line', node: 0, line: lans.map((l) => l + ' submit').join(' ') }).node : 0;
+          view = { key, view: rules.call({ cmd: 'view', node, draft: [] }).view };
+        } catch (err) { return; /* the card shows no board */ }
+      }
+      this.views.set(g.id, view);
+    }
+    const board = preview(view.view);
+    board.classList.add('fg-board');
+    box.replaceWith(board);
+  }
+
   card(g) {
     const name = (side) => (g.engine_color === side ? `Kairos${g.engine_level < 8 ? ` · Level ${g.engine_level}` : ''}`
       : (side === 1 ? g.white_name : g.black_name) || 'Anonymous');
@@ -480,14 +505,8 @@ export class Home {
     };
     const bar = (side) => el('div', { class: 'fg-bar' }, el('span', { class: `side-dot ${side === 1 ? 'white' : 'black'}` }), el('span', { class: 'fg-name', text: name(side) }),
       rating(side), el('span', { class: 'fg-clock', dataset: { side } }));
-    let board = el('div', { class: 'fg-board' });
-    try {
-      this.rules.call({ cmd: 'new', position: g.position });
-      let node = 0;
-      if (g.moves.length) node = this.rules.call({ cmd: 'play_line', node: 0, line: g.moves.map((m) => m.lan + ' submit').join(' ') }).node;
-      board = preview(this.rules.call({ cmd: 'view', node, draft: [] }).view);
-      board.classList.add('fg-board');
-    } catch (e) { /* the card shows no board */ }
+    const board = el('div', { class: 'fg-board' });
+    this.gameBoard(g, board);
     const result = g.result ? el('div', { class: 'fg-result', text: g.result === '*' ? 'Aborted' : g.result.replace('1/2-1/2', '½-½') }) : null;
     return el('a', { class: 'featured-card', href: `./game/${g.id}`, dataset: { id: g.id }, title: `${g.variant} · ${gameText(g)}` },
       bar(2), board, bar(1), el('div', { class: 'fg-meta', text: `${g.variant.replace(/^Standard - /, '')} · ${gameLabel(g)} · ${g.ply} action${g.ply === 1 ? '' : 's'}` }), result);

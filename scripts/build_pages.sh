@@ -14,6 +14,9 @@ rm -rf "$out"
 mkdir -p "$out"
 cp -r static/. "$out"/
 "${PYTHON:-python3}" scripts/bundle_threads.py "$out"
+# The pages' scripts and styles in a few files each (needs esbuild, see there). LIVE_SITE: where
+# the last builds' files are kept from, for pages open during a deploy.
+node scripts/bundle_app.mjs "$out" ${LIVE_SITE:-}
 cp "$wasm" "$out/kairos.wasm"
 gzip -dc scripts/kairos.wasm.gz > "$out/fairplay.wasm"
 # The same build without wasm SIMD, for browsers that lack it (static/js/kairos.js picks one).

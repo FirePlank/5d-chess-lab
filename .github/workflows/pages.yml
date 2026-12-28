@@ -141,6 +141,7 @@ jobs:
           node tests/pv.mjs
           node tests/review.mjs
           node tests/openings.mjs
+          node tests/start-positions.mjs
           node tests/records.mjs games/sprt/*.jsonl games/match/*.jsonl
 
       - name: Checks of the rule variants (the JS rules core; classic against the browser build)
@@ -176,7 +177,9 @@ jobs:
 
       - name: Assemble the site
         if: steps.engine.outputs.skip != 'true'
-        run: GITHUB_SHA=$(git rev-parse HEAD) bash scripts/build_pages.sh _site
+        run: |
+          npm install --no-save --prefix .tools esbuild@0.28.2
+          GITHUB_SHA=$(git rev-parse HEAD) LIVE_SITE=https://fireplank.github.io/5d-chess-lab/ bash scripts/build_pages.sh _site
 
       - uses: actions/configure-pages@v5
         if: steps.engine.outputs.skip != 'true'
@@ -241,6 +244,7 @@ jobs:
           node tests/pv.mjs
           node tests/review.mjs
           node tests/openings.mjs
+          node tests/start-positions.mjs
           node tests/records.mjs games/sprt/*.jsonl games/match/*.jsonl
 
       - name: Checks of the rule variants (the JS rules core; classic against the browser build)

@@ -29,11 +29,14 @@ export function loadModule() {
   if (!modulePromise) {
     modulePromise = (async () => {
       const file = simdSupported ? 'kairos.wasm' : 'kairos-nosimd.wasm';
+      // A first visit reloads the page once (coi-serviceworker.js): the download waits for that.
+      await globalThis.coiReload;
       const resp = await fetch(file);
       if (!resp.ok) throw new Error(`${file}: HTTP ${resp.status} (build it with: cargo wasm)`);
       const bytes = await resp.arrayBuffer();
       return { module: await WebAssembly.compile(bytes), memory: importedMemory(bytes) };
     })();
+    modulePromise.catch(() => { modulePromise = null; }); // a lost connection: the next page tries again
   }
   return modulePromise;
 }

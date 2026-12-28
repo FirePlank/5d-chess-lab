@@ -48,9 +48,17 @@
   })();
 </script>
 <script src="js/page.js"></script>
+<script>
+  // The engine's file along with the scripts, not after them, on the pages of the board (kairos.js
+  // fetches it; without wasm SIMD it takes another build, and a first visit reloads before it
+  // needs any).
+  if (['analysis', 'play', 'editor', 'openings', 'practice', 'tutorial', 'puzzles', 'game'].includes(kairosPage(kairosAt()).name) && window.crossOriginIsolated && window.WebAssembly && WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]))) {
+    document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: 'kairos.wasm' }));
+  }
+</script>
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/variants.css">
-<script src="vendor/supabase-2.118.0.js"></script>
+<script defer src="vendor/supabase-2.118.0.js"></script>
 <script type="module" src="js/main.js"></script>
 </head>
 <body>

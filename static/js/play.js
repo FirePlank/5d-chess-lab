@@ -15,6 +15,7 @@ import { lanText } from './input.js';
 import { $, $$, el, toast, fmtClock, store, confirmDialog, onWindow, scrollIntoBox } from './util.js';
 import { showStatus, isOver } from './game-status.js';
 import { goTo } from './nav.js';
+import { START_POSITIONS } from './start-positions.js';
 
 /**
  * Time controls (seconds; base in minutes). `tl` is a simple delay per active timeline: each
@@ -547,7 +548,7 @@ export class Play {
 
   onView(v) {
     const opening = openingAt(this.rules, this.cur);
-    renderOpening($('#play-opening'), opening, openingLink(this.tree, opening, this.app.pages.analysis.variants));
+    renderOpening($('#play-opening'), opening, openingLink(this.tree, opening, START_POSITIONS));
     // Before a game starts, only a finished position has a status.
     showStatus(this.state && this.state.game || isOver(v) ? v : null);
   }

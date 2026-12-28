@@ -5,18 +5,11 @@ import * as R from './core/rules.js';
 import { loadVariant } from './registry.js';
 import { pgnParts, readPgnMoves, uciParts, readUciMoves, textVariant, readDrawbacks } from './notation.js';
 import { withPosition } from './core/positions.js';
-
-/** The site's start positions (from the Kairos rules), loaded once: [{name, position}]. */
-let positionsP = null;
-function startPositions() {
-  // The Kairos rules load here, on first use: this module also runs where they can't (node tests).
-  positionsP ||= import('../kairos.js').then(({ Rules }) => Rules.create()).then((r) => r.call({ cmd: 'variants' }).variants).catch((e) => { console.warn('start positions:', e); return []; });
-  return positionsP;
-}
+import { START_POSITIONS } from '../start-positions.js';
 
 /** The start positions variant `v` can be played from (Standard first). */
 export async function startsFor(v) {
-  return (await startPositions()).filter((p) => p.name === 'Standard' || withPosition(v.ruleset, p.name, p.position));
+  return START_POSITIONS.filter((p) => p.name === 'Standard' || withPosition(v.ruleset, p.name, p.position));
 }
 
 /** A new board's start position: Turn Zero, as standard 5D's, for 2-player variants on the standard board (else the variant's own). */

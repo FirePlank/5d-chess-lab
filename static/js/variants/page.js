@@ -1,5 +1,5 @@
-// The rule variants page (#/variants): the list of variants, and the routes that mount a game
-// table (table.js) on it: a game on this page (#/variants/local), an online one (online.js), and the
+// The rule variants page (./variants): the list of variants, and the routes that mount a game
+// table (table.js) on it: a game on this page (./variants/local), an online one (online.js), and the
 // variant's board on the Analysis page (hostAnalysis). Every variant is a ruleset of the variant
 // core (core/rules.js) listed in registry.js; nothing here is specific to one variant.
 import * as R from './core/rules.js';
@@ -13,6 +13,7 @@ import { Table, showRules, resultText, seatRot, CURRENT, RULES_SEEN } from './ta
 import { startsFor, defaultStart, rulesetOf, analysisRecord, analysisFrom, readRecord } from './record-io.js';
 import { $, el, toast, store, fmtClock, svg } from '../util.js';
 import { bindCameraKeys } from '../camera-keys.js';
+import { goTo } from '../nav.js';
 
 const FILTER = 'variantFilter';
 
@@ -49,7 +50,7 @@ export class VariantsPage {
     const online = params.get('online');
     if (online) return this.onlinePlay.openOnline(online);
     // The games kept here before they joined Your games: there now.
-    if (saved != null) { await migrateSaved(); location.replace('#/games'); return; }
+    if (saved != null) { await migrateSaved(); goTo('./games', { replace: true }); return; }
     if (id === 'local') return this.openLocal();
     if (id) return this.openGame(id);
     return this.showList();
@@ -96,7 +97,7 @@ export class VariantsPage {
       el('div', { class: 'vr-toolbar' }, this.chips, search),
       this.catalog,
       this.onlinePlay.lobbySection(all),
-      el('p', { class: 'muted vr-more' }, 'Your variant games are in ', el('a', { href: '#/games', text: 'Your games' }), ', with the others. More ideas and how variants are classified: ', el('a', { href: 'https://github.com/FirePlank/5d-chess-lab/blob/main/docs/design/variant_catalog.md', target: '_blank', rel: 'noopener', text: 'the variant catalogue' }), '.')));
+      el('p', { class: 'muted vr-more' }, 'Your variant games are in ', el('a', { href: './games', text: 'Your games' }), ', with the others. More ideas and how variants are classified: ', el('a', { href: 'https://github.com/FirePlank/5d-chess-lab/blob/main/docs/design/variant_catalog.md', target: '_blank', rel: 'noopener', text: 'the variant catalogue' }), '.')));
     this.drawCatalog();
   }
 
@@ -152,7 +153,7 @@ export class VariantsPage {
   iconActions(v) {
     const m = v.meta;
     return el('span', { class: 'vr-icon-actions' },
-      m.format ? null : el('a', { class: 'btn vr-icon-btn', href: `#/analysis?rules=${encodeURIComponent(v.id)}`, title: 'Analysis board', 'aria-label': `${m.name} analysis board` }, svg('i-search')),
+      m.format ? null : el('a', { class: 'btn vr-icon-btn', href: `./analysis?rules=${encodeURIComponent(v.id)}`, title: 'Analysis board', 'aria-label': `${m.name} analysis board` }, svg('i-search')),
       el('button', { class: 'btn vr-icon-btn vr-rules-btn', type: 'button', title: 'Rules', 'aria-label': `${m.name} rules`, onclick: () => showRules(v) }, el('span', { class: 'vr-q', text: '?' })));
   }
 
@@ -225,7 +226,7 @@ export class VariantsPage {
 
   /** #/variants/<id>, the old address of a variant's analysis board: it is on the Analysis page now. */
   openGame(id) {
-    location.replace(`#/analysis?rules=${encodeURIComponent(id)}`);
+    goTo(`./analysis?rules=${encodeURIComponent(id)}`, { replace: true });
   }
 
   /** Keep `rec` as variant `id`'s analysis board (the next hostAnalysis of `id` shows it); null forgets it. */
@@ -301,7 +302,7 @@ export class VariantsPage {
   async openLocal() {
     const rec = store(CURRENT);
     const v = rec && await loadVariant(rec.variant);
-    if (!v) { location.replace('#/variants'); return; }
+    if (!v) { goTo('./variants', { replace: true }); return; }
     this.mount(v, rec, { live: true });
   }
 

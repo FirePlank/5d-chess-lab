@@ -18,7 +18,13 @@ if (typeof window === 'undefined') {
     if (new URL(req.url).origin !== self.location.origin) return;
     // Revalidate every file (a cheap 304 when unchanged): GitHub Pages lets browsers keep a file
     // for ten minutes, which would mix an old script with a new page after a deploy.
-    e.respondWith(fetch(req, { cache: 'no-cache' }).then((res) => {
+    // Pictures, fonts and sounds may be those ten minutes old.
+    const path = new URL(req.url).pathname;
+    const load = () => fetch(req, { cache: /\/(pieces|fonts|icons|sounds)\//.test(path) ? 'default' : 'no-cache' });
+    // The combined scripts (scripts/bundle_app.mjs) never change under their name: the browser's
+    // copy is used without asking.
+    const fixed = /\/app\/[\w.-]+-[A-Z0-9]{8}\.(js|css)$/.test(path);
+    e.respondWith((fixed ? fetch(req, { cache: 'force-cache' }).then((res) => (res.ok ? res : load())) : load()).then((res) => {
       if (res.status === 0) return res;
       const headers = new Headers(res.headers);
       headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
@@ -29,19 +35,24 @@ if (typeof window === 'undefined') {
   });
 } else if (!window.crossOriginIsolated && window.isSecureContext && navigator.serviceWorker) {
   const sw = navigator.serviceWorker;
+  // The engine's file, by far the largest, is not fetched for a page about to reload: kairos.js
+  // waits for this (at most five seconds).
+  let stay;
+  window.coiReload = new Promise((ok) => { stay = ok; });
+  setTimeout(stay, 5000);
   const reloadOnce = () => {
     // Once per tab session, so a browser that will not isolate the page never loops.
     try {
-      if (sessionStorage.getItem('coiReloaded')) return;
+      if (sessionStorage.getItem('coiReloaded')) { stay(); return; }
       sessionStorage.setItem('coiReloaded', '1');
-    } catch (e) { return; }
+    } catch (e) { stay(); return; }
     location.reload();
   };
   sw.register(document.currentScript.src).then((reg) => {
-    if (sw.controller) return; // controlled yet not isolated: stay on one thread
+    if (sw.controller) { stay(); return; } // controlled yet not isolated: stay on one thread
     if (reg.active) reloadOnce();
     else sw.addEventListener('controllerchange', reloadOnce);
-  }, (e) => console.warn('coi-serviceworker:', e));
+  }, (e) => { console.warn('coi-serviceworker:', e); stay(); });
 } else if (window.crossOriginIsolated) {
   try { sessionStorage.removeItem('coiReloaded'); } catch (e) { /* ignore */ }
 }
