@@ -556,12 +556,15 @@ html[data-theme="light"] {
 .review-foot .review-deeper { margin-left: auto; padding: 2px var(--s2); font-size: 12px; color: var(--accent-text); }
 .review-stale { color: var(--warn); width: 100%; }
 
-.side-links { display: flex; gap: var(--s1); flex-wrap: wrap; }
+.side-links { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
+.side-links > .link-btn, .analysis-actions summary { min-height: 30px; padding: var(--s1) 6px; white-space: nowrap; }
 .link-btn { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: var(--s1) var(--s2); border-radius: var(--r-sm); color: var(--muted); font-size: 13px; }
 .link-btn svg { width: 15px; height: 15px; }
 .link-btn:hover { color: var(--strong); background: var(--hover); }
-.side-links .continue-btn { color: var(--accent); margin-right: auto; }
-.analysis-actions { position: relative; }
+.side-links > .continue-btn { color: var(--accent); margin-right: auto; }
+@media (max-width: 1000px) { .side-links > .continue-btn svg { display: none; } } /* one row in the narrow panel */
+/* At the right end, also on a second row: its list opens to the left, inside the panel. */
+.analysis-actions { position: relative; margin-left: auto; }
 .analysis-actions summary { list-style: none; cursor: pointer; }
 .analysis-actions summary::-webkit-details-marker { display: none; }
 .analysis-actions summary span { font-size: 18px; line-height: 1; }
@@ -818,6 +821,7 @@ table.games { width: 100%; border-collapse: collapse; font-size: 13px; }
   .mv-num { padding-top: 9px; }
   .link-btn { padding: 10px var(--s3); font-size: 14px; }
   .side-links { justify-content: center; }
+  .side-links > .link-btn, .analysis-actions summary { min-height: 42px; }
   .btn { min-height: 38px; }
   .seg button { min-height: 40px; }
   /* The five puzzle difficulties in one row at the card's width (Hardest used to wrap alone). */
