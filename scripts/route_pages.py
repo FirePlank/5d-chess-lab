@@ -7,6 +7,8 @@ is the site's root, "/5d-chess-lab/"; the app's files and links are relative to 
 """
 import html, os, re, sys
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+
 PAGES = {
     'game': ('Join a 5D chess game', 'Open this link to join or watch a game of 5D Chess With Multiverse Time Travel in your browser.'),
     'play': ('Play 5D chess online or against the engine', 'Join a game in the lobby, challenge a friend with a link, or play the Kairos engine at eight levels.'),
@@ -24,6 +26,8 @@ PAGES = {
     'players': ('5D chess players', 'Players on 5D Chess Lab.'),
     'leaderboard': ('5D chess leaderboard', 'The highest rated 5D chess players on 5D Chess Lab.'),
 }
+# Addresses of the app that are not for search engines.
+UNLISTED = ['admin', '4p', 'puzzles/themes', 'analysis/puzzle', 'variants/online', 'variants/saved']
 SITE = '5D Chess Lab'
 HOME = 'https://fireplank.github.io/5d-chess-lab/'
 
@@ -45,12 +49,24 @@ def main(root, base):
         for a, k, v in [('name', 'description', text), ('rel', 'canonical', HOME + name), ('property', 'og:title', title), ('property', 'og:description', text),
                         ('property', 'og:url', HOME + name), ('name', 'twitter:title', title), ('name', 'twitter:description', text)]:
             p = meta(p, a, k, v)
-        write(os.path.join(root, name + '.html'), p)
-        os.makedirs(os.path.join(root, name), exist_ok=True)
-        write(os.path.join(root, name, 'index.html'), p)
-    missing = meta(app, 'name', 'robots', 'noindex')
-    write(os.path.join(root, '404.html'), re.sub(r'<link rel="canonical"[^>]*>\s*', '', missing))
-    print(f'the app at {len(PAGES)} addresses under {base}')
+        both(root, name, p)
+    missing = re.sub(r'<link rel="canonical"[^>]*>\s*', '', meta(app, 'name', 'robots', 'noindex'))
+    # Every lesson and rule variant has a file too: their ids are in the source.
+    ids = lambda path, pattern: re.findall(pattern, open(os.path.join(HERE, '../static/js', path), encoding='utf-8').read(), re.M)
+    lessons = ids('lessons.js', r"^    id: '([\w-]+)', title:")
+    variants = ids('variants/registry.js', r"^\s*\{ id: '([\w-]+)', load:")
+    assert lessons and variants, 'no lessons or variants found'
+    unlisted = UNLISTED + ['tutorial/' + i for i in lessons] + ['variants/' + i for i in variants]
+    for name in unlisted:
+        both(root, name, missing)
+    write(os.path.join(root, '404.html'), missing)
+    print(f'the app at {len(PAGES) + len(unlisted)} addresses under {base}')
+
+
+def both(root, name, page):
+    os.makedirs(os.path.join(root, name), exist_ok=True)
+    write(os.path.join(root, name + '.html'), page)
+    write(os.path.join(root, name, 'index.html'), page)
 
 
 def write(path, text):
