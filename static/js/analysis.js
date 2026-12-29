@@ -1844,6 +1844,8 @@ export class Analysis {
     // Export dialog.
     $('#btn-export').onclick = () => this.openExport();
     $('#btn-save').onclick = () => this.openSave();
+    // Here, not in editor.js: the editor starts only when it is first opened.
+    $('#btn-edit').onclick = () => goTo('./editor#position=' + encodeURIComponent(this.view ? this.view.position : ''));
     $('#btn-study').onclick = () => import('./study-forms.js').then((m) => m.saveToStudy(this.app)).catch((e) => toast(e.message, { error: true }));
     $('#btn-clear').onclick = () => { const t = this.hosted(); if (t) t.resetAnalysis(); };
     $('#btn-play-position').onclick = () => {

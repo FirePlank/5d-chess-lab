@@ -228,10 +228,6 @@ export class Editor {
     // Ctrl shortcuts (the app's own key handler leaves modified keys alone).
     document.addEventListener('keydown', (e) => this.ctrlKey(e));
     document.addEventListener('paste', (e) => this.onPaste(e));
-    $('#btn-edit').onclick = () => {
-      const v = this.app.pages.analysis.view;
-      goTo('./editor#position=' + encodeURIComponent(v ? v.position : ''));
-    };
 
     const saved = store('editor');
     try {
