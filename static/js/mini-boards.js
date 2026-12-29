@@ -17,8 +17,9 @@ function pieceCanvas(pc) {
 /**
  * Latest board on every timeline; time-travel continuations keep their extra boards. `view` is
  * the board's (board.js): standard 5D's from the rules engine, or a rule variant's (variants/board.js).
+ * `eager`: the pieces are there at once (a board that takes the place of another).
  */
-export function preview(view) {
+export function preview(view, { eager = false } = {}) {
   const [w, h] = view.size;
   const n = view.seats || 2;
   const latest = new Map();
@@ -37,7 +38,7 @@ export function preview(view) {
       const pc = squares[y * w + x];
       const p = pc?.p;
       if (pc && (pc.tint || pc.duck)) square.append(pieceCanvas(pc));
-      else if (p && pieces[p.toLowerCase()]) square.append(el('img', { src: `pieces/${pieces[p.toLowerCase()]}-${p === p.toUpperCase() ? 'white' : 'black'}.svg`, alt: '', loading: 'lazy', draggable: 'false' }));
+      else if (p && pieces[p.toLowerCase()]) square.append(el('img', { src: `pieces/${pieces[p.toLowerCase()]}-${p === p.toUpperCase() ? 'white' : 'black'}.svg`, alt: '', ...(eager ? { decoding: 'sync' } : { loading: 'lazy' }), draggable: 'false' }));
       board.append(square);
     }
     const seat = view.seatNames ? view.seatNames[c] : c ? 'b' : 'w';

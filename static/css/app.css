@@ -1220,6 +1220,7 @@ html[data-theme="light"] .home { --hero-top: #646464; --hero-bottom: #111; }
 .featured-title::before, .featured-title::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--border-strong), transparent); }
 .featured-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .featured-card { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1px solid var(--border); border-radius: 12px; color: var(--text); text-decoration: none; box-shadow: var(--shadow); transition: border-color .15s, transform .15s; }
+.fg-board:empty { aspect-ratio: 1; background: var(--inset); border-radius: 4px; }
 .featured-card:hover { border-color: var(--accent); transform: translateY(-1px); }
 .fg-bar { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .fg-name { flex: 1; color: var(--strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

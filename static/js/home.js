@@ -56,7 +56,7 @@ export class Home {
     this.featured = [];
     this.rooms = []; // open rooms of the rule variants (variants/online.js), shown with the seeks
     this.ruleVariants = {};
-    this.views = new Map(); // game id -> {key, view}: the boards of the live games' cards
+    this.cards = new Map(); // game id -> {el, board, at}: the cards of the games being played (keepCard)
   }
 
   async init() {
@@ -160,8 +160,10 @@ export class Home {
 
   /** The rule variants' open rooms (public ones), for the lobby. */
   async loadRooms() {
+    const n = this.roomsAsked = (this.roomsAsked || 0) + 1;
     try {
       const [rooms, all] = await Promise.all([query('variant_rooms'), loadAll()]);
+      if (n !== this.roomsAsked) return; // a later answer is on its way
       this.ruleVariants = Object.fromEntries(all.map((v) => [v.id, v]));
       this.rooms = (rooms || []).filter((r) => r.status === 'open');
       this.variantGames = (rooms || []).filter((r) => r.status === 'playing');
@@ -176,7 +178,7 @@ export class Home {
           return;
         }
       }
-    } catch (e) { this.rooms = []; this.variantGames = []; }
+    } catch (e) { /* a request that failed: what is shown stays */ }
     this.renderSeeks();
     this.renderGames();
   }
@@ -283,6 +285,14 @@ export class Home {
     this.slots.forEach((id, i) => {
       if (old[i] !== undefined && old[i] !== id && !(rows[i].owner === me && this.seeks.get(old[i])?.owner === me)) this.slotTimes[i] = now;
     });
+    // Rows that would come out the same stay as they are (a turn in any variant game gets here):
+    // the pointer, the focus and a new row's highlight are kept.
+    const myRoom = store('variantMyRoom');
+    const waiting = rows.some((_, i) => this.slotTimes[i] && now - this.slotTimes[i] < GRACE_MS);
+    const drawn = JSON.stringify([rows, me, myRoom, rows.map((_, i) => !!this.slotTimes[i] && now - this.slotTimes[i] < GRACE_MS),
+      this.rooms.map(({ ply, ...r }) => [r, !!this.ruleVariants[r.variant]])]);
+    if (drawn === this.drawnSeeks) return;
+    this.drawnSeeks = drawn;
     $('#seek-rows').replaceChildren(...rows.map((s, i) => {
       const mine = s.owner === me;
       const graced = this.slotTimes[i] && now - this.slotTimes[i] < GRACE_MS;
@@ -302,7 +312,6 @@ export class Home {
       return row;
     }));
     // The rule variants' open rooms: the variant, its start, the seats taken, the clock.
-    const myRoom = store('variantMyRoom');
     for (const r of this.rooms) {
       const v = this.ruleVariants[r.variant];
       if (!v) continue;
@@ -338,11 +347,11 @@ export class Home {
         } catch (e) { report(e); this.loadRooms(); }
       };
       row.onclick = go;
-      row.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goTo(); } };
+      row.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
       $('#seek-rows').append(row);
     }
     this.pulsed = new Set(rows.map((s) => s.id));
-    if (rows.some((_, i) => this.slotTimes[i] && now - this.slotTimes[i] < GRACE_MS)) setTimeout(() => this.renderSeeks(), GRACE_MS);
+    if (waiting) setTimeout(() => this.renderSeeks(), GRACE_MS);
     $('#lobby-empty').classList.toggle('hidden', rows.length + this.rooms.length > 0);
   }
 
@@ -430,7 +439,10 @@ export class Home {
     this.featured = [...keep, ...candidates.map((g) => g.id)].slice(0, MAX_FEATURED);
     const cards = this.featured.map((id) => this.card(this.games.get(id)));
     for (const r of variants.slice(0, Math.max(0, MAX_FEATURED - cards.length))) cards.push(this.variantCard(r));
-    $('#featured-grid').replaceChildren(...cards);
+    const grid = $('#featured-grid');
+    cards.forEach((c, i) => { if (grid.children[i] !== c) grid.insertBefore(c, grid.children[i] || null); });
+    while (grid.children.length > cards.length) grid.lastElementChild.remove();
+    for (const [id, c] of this.cards) if (!cards.includes(c.el)) this.cards.delete(id);
     this.tickClocks();
   }
 
@@ -444,56 +456,74 @@ export class Home {
     const names = (r.names || []).map((n, i) => n || (r.engines && r.engines[i] ? `Kairos · Level ${r.engines[i]}` : null));
     const bar = (i) => el('div', { class: 'fg-bar' }, el('i', { class: 'vr-dot', style: `background:${seats[i] ? seats[i].color : '#888'}` }),
       el('span', { class: 'fg-name', text: names[i] || 'Anonymous' }));
-    const board = el('div', { class: 'fg-board' });
     const name = v ? v.meta.name : r.variant;
     const tc = r.tl_delay ? { base_ms: r.base_ms, inc_ms: r.inc_ms, delay_ms: 0, tl_delay_ms: r.delay_ms || 0 } : { base_ms: r.base_ms, inc_ms: r.inc_ms, delay_ms: r.delay_ms || 0, tl_delay_ms: 0 };
     const meta = [name, r.start && r.start !== 'Standard' ? r.start.replace(/^Standard - /, '') : null, r.mode === 'teams' ? 'Teams' : null,
       r.base_ms ? tcLabel(tc) : 'Unlimited', `${r.ply} turn${r.ply === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
     const top = seats.length > 2 ? [0, 1] : [1], bottom = seats.length > 2 ? [2, 3] : [0];
-    const card = el('a', { class: 'featured-card', href: `./variants/online/${r.id}`, dataset: { variant: r.id }, title: `${name} · watch` },
-      ...top.map(bar), board, ...bottom.map(bar), el('div', { class: 'fg-meta', text: meta }));
-    if (v) this.variantBoard(r, v, board);
-    return card;
+    return this.keepCard(r.id, { href: `./variants/online/${r.id}`, dataset: { variant: r.id }, title: `${name} · watch` },
+      top.map(bar), [...bottom.map(bar), el('div', { class: 'fg-meta', text: meta })], r.ply, v && (() => this.variantBoard(r, v)));
   }
 
-  /** Put the game's boards where they are now (its record from the database) in place of `box`, as a standard game's card. */
-  async variantBoard(r, v, box) {
+  /** The board of a variant's game where it is now (its record from the database). */
+  async variantBoard(r, v) {
+    const [{ data, error }, R, B, page] = await Promise.all([
+      sb().from('variant_games').select('turns,start,mode,hidden,created_at').eq('id', r.id).maybeSingle(),
+      import('./variants/core/rules.js'), import('./variants/board.js'), import('./variants/record-io.js')]);
+    if (error) throw new Error(error.message);
+    if (!data || data.hidden) return el('div', { class: 'fg-board fg-fog', text: 'Fog of war' });
+    const rec = { mode: data.mode, start: data.start, turns: data.turns || [], date: Date.parse(data.created_at) };
+    const st = R.replay(page.rulesetOf(v, rec), rec).pop();
+    return preview(B.viewOf(st, { last: rec.turns.filter((t) => t.moves).at(-1) || null }), { eager: true });
+  }
+
+  /** The boards of game g where they are now. */
+  async gameBoard(g) {
+    const lans = g.moves.map((m) => m.lan);
+    let view;
     try {
-      const [{ data }, R, B, page] = await Promise.all([
-        sb().from('variant_games').select('turns,start,mode,hidden,created_at').eq('id', r.id).maybeSingle(),
-        import('./variants/core/rules.js'), import('./variants/board.js'), import('./variants/record-io.js')]);
-      if (!data || data.hidden) { box.append(el('div', { class: 'fg-fog', text: 'Fog of war' })); return; }
-      const rec = { mode: data.mode, start: data.start, turns: data.turns || [], date: Date.parse(data.created_at) };
-      const rs = page.rulesetOf(v, rec);
-      const st = R.replay(rs, rec).pop();
-      const board = preview(B.viewOf(st, { last: rec.turns.filter((t) => t.moves).at(-1) || null }));
-      board.classList.add('fg-board');
-      box.replaceWith(board);
-    } catch (e) { /* the card shows no board */ }
+      view = (await import('./live-preview.js')).viewAfter(g.position, lans);
+    } catch (e) {
+      // A position with pieces only the Kairos rules know: their file loads for it.
+      const rules = await (this.rules ||= Rules.create().catch((err) => { this.rules = null; throw err; }));
+      rules.call({ cmd: 'new', position: g.position });
+      const node = lans.length ? rules.call({ cmd: 'play_line', node: 0, line: lans.map((l) => l + ' submit').join(' ') }).node : 0;
+      view = rules.call({ cmd: 'view', node, draft: [] }).view;
+    }
+    return preview(view, { eager: true });
   }
 
-  /** Put game g's boards where they are now in place of `box`. Kept until its next action. */
-  async gameBoard(g, box) {
-    const key = `${g.id}:${g.moves.length}`;
-    let view = this.views.get(g.id);
-    if (view?.key !== key) {
-      const lans = g.moves.map((m) => m.lan);
-      try {
-        view = { key, view: (await import('./live-preview.js')).viewAfter(g.position, lans) };
-      } catch (e) {
-        // A position with pieces only the Kairos rules know: their file loads for it.
-        try {
-          const rules = await (this.rules ||= Rules.create());
-          rules.call({ cmd: 'new', position: g.position });
-          const node = lans.length ? rules.call({ cmd: 'play_line', node: 0, line: lans.map((l) => l + ' submit').join(' ') }).node : 0;
-          view = { key, view: rules.call({ cmd: 'view', node, draft: [] }).view };
-        } catch (err) { return; /* the card shows no board */ }
-      }
-      this.views.set(g.id, view);
+  /**
+   * The card of game `id`: one element for as long as the game is shown, in which only what
+   * changed is changed. `above` and `below` are what is around its board; `at` says which position
+   * the board is at, and `load` makes that board (the one shown stays until the new one is ready).
+   */
+  keepCard(id, attrs, above, below, at, load) {
+    let c = this.cards.get(id);
+    if (!c) {
+      c = { board: el('div', { class: 'fg-board' }), at: null };
+      c.el = el('a', { class: 'featured-card' }, c.board);
+      this.cards.set(id, c);
     }
-    const board = preview(view.view);
-    board.classList.add('fg-board');
-    box.replaceWith(board);
+    const { dataset, ...rest } = attrs;
+    Object.assign(c.el.dataset, dataset);
+    for (const [k, v] of Object.entries(rest)) if (c.el.getAttribute(k) !== v) c.el.setAttribute(k, v);
+    for (const n of [...c.el.childNodes]) if (n !== c.board) n.remove();
+    c.board.before(...above);
+    c.board.after(...below.filter(Boolean));
+    if (load && c.at !== at) {
+      c.at = at;
+      load().then((board) => {
+        if (c.at !== at) return; // the game went on meanwhile
+        board.classList.add('fg-board');
+        c.board.replaceWith(board);
+        c.board = board;
+      }).catch((e) => {
+        console.warn(`game ${id}: no board:`, e);
+        if (c.at === at) c.at = null; // tried again at the next update
+      });
+    }
+    return c.el;
   }
 
   card(g) {
@@ -505,11 +535,10 @@ export class Home {
     };
     const bar = (side) => el('div', { class: 'fg-bar' }, el('span', { class: `side-dot ${side === 1 ? 'white' : 'black'}` }), el('span', { class: 'fg-name', text: name(side) }),
       rating(side), el('span', { class: 'fg-clock', dataset: { side } }));
-    const board = el('div', { class: 'fg-board' });
-    this.gameBoard(g, board);
     const result = g.result ? el('div', { class: 'fg-result', text: g.result === '*' ? 'Aborted' : g.result.replace('1/2-1/2', '½-½') }) : null;
-    return el('a', { class: 'featured-card', href: `./game/${g.id}`, dataset: { id: g.id }, title: `${g.variant} · ${gameText(g)}` },
-      bar(2), board, bar(1), el('div', { class: 'fg-meta', text: `${g.variant.replace(/^Standard - /, '')} · ${gameLabel(g)} · ${g.ply} action${g.ply === 1 ? '' : 's'}` }), result);
+    return this.keepCard(g.id, { href: `./game/${g.id}`, dataset: { id: g.id }, title: `${g.variant} · ${gameText(g)}` },
+      [bar(2)], [bar(1), el('div', { class: 'fg-meta', text: `${g.variant.replace(/^Standard - /, '')} · ${gameLabel(g)} · ${g.ply} action${g.ply === 1 ? '' : 's'}` }), result],
+      g.moves.length, () => this.gameBoard(g));
   }
 
   tickClocks() {
