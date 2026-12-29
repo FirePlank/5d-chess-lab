@@ -30,7 +30,11 @@ if (typeof window === 'undefined') {
       headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
       headers.set('Cross-Origin-Opener-Policy', 'same-origin');
       headers.set('Cross-Origin-Resource-Policy', 'same-origin');
-      return new Response(NULL_BODY.has(res.status) ? null : res.body, { status: res.status, statusText: res.statusText, headers });
+      // An address like /study/<id> has no file: GitHub Pages answers with the app (404.html) under
+      // the code 404, which browsers take for a missing page (Brave offers the Wayback Machine).
+      const app = res.status === 404 && req.mode === 'navigate' && !/\.\w+$/.test(path);
+      const [status, statusText] = app ? [200, 'OK'] : [res.status, res.statusText];
+      return new Response(NULL_BODY.has(status) ? null : res.body, { status, statusText, headers });
     }));
   });
 } else if (!window.crossOriginIsolated && window.isSecureContext && navigator.serviceWorker) {

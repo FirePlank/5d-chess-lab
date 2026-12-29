@@ -6,7 +6,7 @@
 //   #/analysis        the form before clean addresses: old links; the address is rewritten.
 //   ./game?/<id>      what is copied to share (shareUrl). GitHub Pages has no file for /game/<id> and
 //                     answers with the app as its 404 page, for which chats show no preview; /game is
-//                     a file.
+//                     a file. (Once the service worker runs, it gives those addresses the code 200.)
 //   ./analysis#uci=…  a whole game or position, or a secret: the part after # is not sent to the
 //                     server, which refuses long addresses.
 
