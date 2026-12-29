@@ -153,7 +153,9 @@ export class Studio {
       if (this.engPacket) this.hooks.send('engine', this.engPacket);
     }
     if (this.camera && this.hooks.camera().mode === 'free') this.hooks.send('camera', this.camera);
-    this.hooks.send('marks', { src: 'studio', ...this.board.getMarks() });
+    // (An empty board says nothing: another panel's drawings may be the ones shown.)
+    const marks = this.board.getMarks();
+    if (marks.squares.length || marks.arrows.length) this.hooks.send('marks', { src: 'studio', ...marks });
   }
 
   // ---------------------------------------------------------------- Kairos on the variation
@@ -277,12 +279,12 @@ export class Studio {
     const s = $('#studio-status');
     const live = this.live;
     if (!live) {
-      s.textContent = 'No game yet: follow an online game or cast the Analysis board.';
+      s.textContent = 'No game yet.';
       return;
     }
     const last = live.last ? `${live.last.num}${live.last.black ? '…' : '.'} ${live.last.text}` : 'the start';
     if (!this.analysing) {
-      s.textContent = `Live, after ${last}. Play a move here to show a variation on the stream.`;
+      s.textContent = `After ${last}. Play a move here to show a variation.`;
       return;
     }
     const acts = this.tree ? this.depth() : 0;

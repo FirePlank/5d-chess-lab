@@ -100,7 +100,7 @@ function applyState() {
     board.readColors();
   }
   // Scenes.
-  const shown = $$('.scene').some((sc) => sc.dataset.scene === pinnedScene) ? pinnedScene : s.scene;
+  const shown = $$('.scene').some((sc) => sc.dataset.scene === pinnedScene) ? pinnedScene : (isPreview && s.next) || s.scene;
   for (const sc of $$('.scene')) sc.classList.toggle('on', sc.dataset.scene === shown);
   $('#bg-canvas').classList.toggle('on', shown !== 'game');
   // Shared texts.
@@ -166,13 +166,15 @@ function applyState() {
   scene.classList.toggle('no-engine', !s.show.engine);
   scene.classList.toggle('no-evalbar', !s.show.engine || !s.show.evalBar);
   scene.classList.toggle('no-ticker', !s.show.ticker || !s.ticker);
-  $('.side').classList.toggle('no-cams', !s.show.cams);
+  // A frame with neither a caster nor a webcam behind it is left out.
+  const framed = [0, 1].map((i) => !!s.show.camHoles || !!(s.casters[i] || {}).name);
+  $('.side').classList.toggle('no-cams', !s.show.cams || !framed.some(Boolean));
   [1, 2].forEach((n) => {
     const c = s.casters[n - 1] || {};
     const cam = $(`#cam-${n}`);
     cam.classList.toggle('holes', !!s.show.camHoles);
-    cam.classList.toggle('hidden', !!s.show.cams && !c.name && n === 2 && !s.show.camHoles);
-    $('.cam-name', cam).textContent = c.name || `Caster ${n}`;
+    cam.classList.toggle('hidden', !framed[n - 1]);
+    $('.cam-name', cam).textContent = c.name || '';
     $('.cam-handle', cam).textContent = c.handle || '';
   });
   renderTicker();
@@ -182,7 +184,7 @@ function applyState() {
   $('#rb-score').textContent = r.outcome === '1/2' ? '½–½' : r.outcome === '1-0' ? '1–0' : '0–1';
   $('#rb-head').textContent = won ? `${won} wins` : 'Draw';
   $('#rb-reason').textContent = r.reason || '';
-  $('#result-banner').classList.toggle('on', !!r.show);
+  $('#result-banner').classList.toggle('on', !!r.show && !!r.outcome);
   // Board orientation and camera commands.
   if (board.flipped !== !!s.camera.flip) {
     board.setFlipped(!!s.camera.flip);

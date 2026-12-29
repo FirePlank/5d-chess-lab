@@ -33,17 +33,35 @@ a { color: inherit; }
 .bc-logo { text-decoration: none; font-weight: 700; font-size: 16px; white-space: nowrap; }
 .logo-5d { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 4px; background: var(--accent); color: #fff; font-weight: 900; font-size: 13px; margin-right: 4px; }
 .bc-k { color: var(--muted); font-weight: 600; }
-.bc-room { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1 1 520px; justify-content: flex-end; min-width: 0; }
-.bc-room code { font-size: 14px; padding: 3px 8px; border-radius: 6px; background: var(--inset); border: 1px solid var(--line); }
-.bc-room .url { flex: 1 1 200px; max-width: 520px; min-width: 0; }
+.bc-room { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; flex: 1 1 auto; justify-content: flex-end; min-width: 0; }
+#room-code { font-size: 14px; padding: 3px 8px; border-radius: 6px; background: var(--inset); border: 1px solid var(--line); }
 .bc-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
 .bc-dot.on { background: var(--good); box-shadow: 0 0 8px var(--good); }
 
-.bc-main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; padding: 16px 18px 40px; align-items: start; }
-@media (max-width: 1100px) { .bc-main { grid-template-columns: minmax(0, 1fr); } }
-.col-left, .col-right { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+/* Live: the preview and the board side by side, the controls under them, on one screen. */
+.bc-live { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; padding: 12px 16px 24px; align-items: stretch; }
+.bc-live > .card { grid-column: span 3; }
+.bc-live > .preview-card { grid-column: span 7; }
+.bc-live > .board-card { grid-column: span 5; }
+.bc-setup { columns: 2 420px; column-gap: 14px; max-width: 1240px; margin: 0 auto; padding: 14px 16px 40px; }
+.bc-setup > .card { break-inside: avoid; margin-bottom: 14px; }
+@media (max-width: 1100px) {
+  .bc-live > .card { grid-column: span 6; }
+  .bc-live > .preview-card, .bc-live > .board-card { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .bc-live { padding: 8px; gap: 8px; }
+  .bc-live > .card { grid-column: 1 / -1; }
+  .bc-setup { padding: 8px; }
+}
 
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.bc-tabs { display: flex; gap: 2px; align-self: stretch; margin: -8px 0; }
+.bc-tabs button { padding: 0 16px; min-height: 48px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-weight: 700; cursor: pointer; }
+.bc-tabs button:hover { color: var(--strong); }
+.bc-tabs button.on { color: var(--strong); border-bottom-color: var(--accent); }
+.bc-state { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; }
+
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; min-width: 0; }
 .card h2 { margin: 0 0 12px; font-size: 13px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 10px; }
 .card h2 .btn { margin-left: auto; text-transform: none; letter-spacing: 0; }
 .preview-card { padding: 8px; }
@@ -69,7 +87,7 @@ input.num { width: 76px; }
 .row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .row:first-child { margin-top: 0; }
 .row.wrap { flex-wrap: wrap; }
-.row input:not([type]) { flex: 1; }
+.row input:not([type]) { flex: 1; min-width: 90px; }
 .lbl { color: var(--muted); font-weight: 600; min-width: 92px; flex: none; }
 
 .form { display: flex; flex-direction: column; gap: 10px; }
@@ -127,12 +145,11 @@ fieldset .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 
 
 /* Rows of controls wrap instead of overflowing on narrow windows. */
 .row { flex-wrap: wrap; }
-.row > .seg, .bc-main select { max-width: 100%; }
+.row > .seg, main select { max-width: 100%; }
 .seg { flex-wrap: wrap; }
 .card { min-width: 0; }
 @media (max-width: 560px) {
   .bc-top { position: static; }
-  .bc-main { padding: 10px; gap: 10px; }
   .grid3, .form .grid3 { grid-template-columns: minmax(0, 1fr); }
   .lbl { min-width: 0; width: 100%; }
 }
@@ -192,3 +209,59 @@ html[data-board="classic"][data-classic="dark"] { --sq-light: #e8c69a; --sq-dark
 .draft-hint.bad { color: var(--bad); }
 .studio-card .help { margin-top: 8px; font-size: 12.5px; }
 .btn:disabled { opacity: .45; cursor: default; pointer-events: none; }
+
+/* ---------------------------------------------------------------- the Live tab */
+.preview-card { display: flex; flex-direction: column; gap: 8px; }
+.preview-card .preview { max-width: calc((100vh - 470px) * 16 / 9); min-width: min(100%, 480px); width: 100%; margin: 0 auto; }
+.previewing .preview { box-shadow: 0 0 0 2px #c68a32; }
+.next-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; flex: 1 1 300px; padding: 2px 4px 2px 10px; border-radius: 6px; background: #3a2c17; }
+.next-bar > span { flex: 1 1 160px; }
+.previewing .scene-opts > .check { display: none; }
+.scene-btn.next { border-color: #c68a32; box-shadow: 0 0 0 1px #c68a32; }
+.scenes { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.scene-btn { min-height: 50px; border-radius: 6px; }
+.scene-opts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; min-height: 30px; }
+.scene-opts .check { margin: 0; }
+.countdown { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.countdown .lbl { min-width: 0; width: auto; }
+.countdown input { height: 28px; }
+
+.board-card { display: flex; flex-direction: column; gap: 8px; }
+#studio-card { display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.board-card .board-area { max-width: calc((100vh - 440px) * 1126 / 826); min-width: min(100%, 380px); width: 100%; margin: 0 auto; }
+.studio-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.studio-text { flex: 1 1 150px; color: var(--muted); font-size: 12.5px; }
+.board-card h2 { margin: 16px 0 8px; }
+.src-pane { margin: 0; }
+
+.card h2 { margin-bottom: 10px; font-size: 14px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--strong); }
+.pick-head { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.link-btn { border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; padding: 2px 4px; }
+.games { max-height: 132px; overflow-y: auto; }
+.games p { margin: 4px 0; font-size: 13px; }
+.game-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 5px 8px; border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.game-row:hover, .game-row:focus-visible { background: var(--panel-2); }
+.gr-names { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.gr-names i { font-style: normal; color: var(--muted); }
+.gr-ply { flex: none; color: var(--muted); font-size: 12px; }
+.versus { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.vs-side { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+.vs-side .pside { flex: none; }
+.vs-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#cam-seg { display: flex; }
+#cam-seg button { flex: 1; padding: 0 4px; }
+input.unsent { border-color: #c68a32; background: #2a2318; }
+.steps { margin: 0 0 10px; padding-left: 18px; color: var(--muted); }
+.steps b { color: var(--text); }
+.help a { color: var(--accent); }
+.btn, .seg, input, select, .status { border-radius: 6px; }
+@media (max-width: 640px) {
+  .scenes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .preview-card .preview, .board-card .board-area { max-width: none; min-width: 0; }
+  .bc-tabs button { padding: 0 12px; }
+  .bc-top { padding: 8px 10px; gap: 8px 12px; }
+  .check { min-height: 32px; margin-top: 0; }
+  .btn.sm { height: 34px; }
+}
+/* As narrow as an OBS dock: the live controls without the preview's extras. */
+@media (max-width: 520px) { .bc-site, #room-text, .bc-room #copy-url { display: none; } .bc-room { flex: 1 1 0; } }

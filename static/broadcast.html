@@ -13,28 +13,35 @@
 </head>
 <body>
 <header class="bc-top">
-  <a class="bc-logo" href="./"><span class="logo-5d">5D</span> Chess Lab <span class="bc-k">Broadcast</span></a>
+  <a class="bc-logo" href="./"><span class="logo-5d">5D</span> <span class="bc-site">Chess Lab</span> <span class="bc-k">Broadcast</span></a>
+  <div class="bc-tabs" role="tablist" id="tabs"><button role="tab" data-v="live">Live</button><button role="tab" data-v="setup">Setup</button></div>
   <div class="bc-room">
-    <span class="bc-dot" id="room-dot" title="Connection"></span>
-    <span class="muted">Room</span> <code id="room-code"></code>
-    <input class="url" id="overlay-url" readonly aria-label="Overlay address for OBS">
-    <button id="copy-url" class="btn primary">Copy overlay URL</button>
-    <a id="open-overlay" class="btn" target="_blank" rel="noopener">Open</a>
-    <button id="room-menu" class="btn ghost" title="Change room">⋯</button>
+    <span class="bc-state" id="room-state"><span class="bc-dot" id="room-dot"></span><span id="room-text">Connecting…</span></span>
+    <button id="copy-url" class="btn">Copy overlay link</button>
   </div>
 </header>
 
-<main class="bc-main">
-  <section class="col-left">
-    <div class="card preview-card">
-      <div class="preview" id="preview"><iframe id="preview-frame" title="Overlay preview"></iframe></div>
+<main class="bc-live" id="tab-live">
+  <section class="card preview-card">
+    <div class="preview" id="preview"><iframe id="preview-frame" title="Overlay preview"></iframe></div>
+    <div class="scenes" id="scenes"></div>
+    <div class="scene-opts">
+      <div class="next-bar hidden" id="next-bar">
+        <span>Preview: <b id="next-name"></b> <span class="muted">not on stream yet</span></span>
+        <button class="btn sm" id="next-cancel" title="Escape">Cancel</button>
+        <button class="btn sm live" id="next-take" title="Enter">Put on stream</button>
+      </div>
+      <label class="check" title="A click shows the scene here first; Enter puts it on stream. The keys 1–5 always do."><input type="checkbox" id="prepare"> Preview scenes first</label>
+      <div class="countdown hidden" id="countdown"><span class="lbl">Countdown</span><input id="cd-min" type="number" min="0" max="600" value="10" class="num" aria-label="Minutes"> min <button class="btn sm" id="cd-go">Start</button><button class="btn sm ghost" id="cd-clear">Clear</button></div>
     </div>
+  </section>
 
-    <div class="card studio-card" id="studio-card">
-      <h2>Studio board <span class="studio-mode" id="studio-mode">Live</span>
-        <button class="btn sm" id="studio-back" title="One action back (Backspace when no move is being built)" disabled>◀ Back</button>
-        <button class="btn sm primary" id="studio-live" title="Leave the variation: the stream shows the live game again (L)" disabled>Back to live</button>
-      </h2>
+  <section class="card board-card">
+    <div class="seg" id="source-seg" aria-label="Where the board comes from">
+      <button data-v="online">Online game</button>
+      <button data-v="analysis">Analysis board</button>
+    </div>
+    <div id="studio-card">
       <div class="board-area" id="studio-area">
         <div id="board-area">
           <canvas id="board" tabindex="0" aria-label="Studio board"></canvas>
@@ -50,58 +57,27 @@
           <button id="tool-autosubmit" class="hidden" aria-hidden="true" tabindex="-1"></button>
         </div>
       </div>
-      <div class="status" id="studio-status"></div>
-      <p class="help">Drag to pan and scroll to zoom: the stream's camera then follows this board (Free camera). Play a move to show a variation: the stream greys its board and marks it <i>Analysis</i> until you go back to live.</p>
+      <div class="studio-row">
+        <span class="studio-mode" id="studio-mode">Live</span>
+        <span class="studio-text" id="studio-status"></span>
+        <button class="btn sm" id="studio-back" title="One action back (Backspace)" disabled>Back</button>
+        <button class="btn sm primary" id="studio-live" title="Leave the variation: the stream shows the live game again (L)" disabled>Back to live</button>
+      </div>
     </div>
-
-    <div class="card">
-      <h2>Scene <span class="hint">keys 1–5</span></h2>
-      <div class="scenes" id="scenes"></div>
-    </div>
-
-    <div class="card">
-      <h2>Board source</h2>
-      <div class="seg" id="source-seg">
-        <button data-v="online">Online game</button>
-        <button data-v="analysis">Analysis board</button>
-      </div>
-      <div class="src-pane" id="src-online">
-        <div class="row">
-          <input id="follow-id" placeholder="Game link or ID from 5D Chess Lab (…/game/abc123)" spellcheck="false">
-          <button id="follow-btn" class="btn primary">Follow</button>
-        </div>
-        <div class="status" id="follow-status">Not following a game.</div>
-        <label class="check"><input type="checkbox" id="auto-names" checked> Take names and ratings from the game</label>
-        <label class="check"><input type="checkbox" id="auto-result" checked> Show the result when the game ends</label>
-      </div>
-      <div class="src-pane" id="src-analysis">
-        <p class="help">Enter the moves yourself on the Analysis board. Open it with the button below: it starts casting to this room at once (the <b>Cast</b> button on its engine panel turns red; click it to stop). On another computer, copy the button's link. Turn the engine on (E) and set <i>Lines</i> to 3 in the engine settings for three top moves. Everything you show there, variations too, goes to the stream.</p>
-        <p class="help">The game is the end of the main line: a side line or an earlier move shows on the stream greyed and marked <i>Analysis</i>. Move or zoom the Analysis board by hand and the stream's camera follows it (Free camera).</p>
-        <div class="row"><a class="btn primary" id="open-analysis" href="./analysis" target="_blank" rel="noopener">Open the Analysis board</a></div>
-        <div class="status" id="analysis-status">No Analysis board is casting to this room yet.</div>
-      </div>
-      <div class="row engine-pick">
-        <label for="engine-pick">Engine</label>
-        <select id="engine-pick"></select>
-        <span class="engine-state" id="engine-state"></span>
-      </div>
-      <p class="help" id="engine-help">For the deepest analysis on stream, run Kairos natively with the <a href="https://github.com/FirePlank/5d-chess-lab-engine/releases/latest" target="_blank" rel="noopener">5D Chess Lab Engine</a> app and click <b>Connect</b> in it. The Analysis board and this panel then offer it here.</p>
-      <div class="engine-line" id="engine-line"></div>
-    </div>
-
-    <div class="card">
-      <h2>Clocks</h2>
-      <label class="check"><input type="checkbox" data-k="show.clocks"> Show clocks</label>
+    <div class="src-pane" id="src-analysis">
+      <p class="help">Play the moves on the Analysis board; everything you do there shows on the stream.</p>
+      <div class="row"><a class="btn primary" id="open-analysis" href="./analysis" target="_blank" rel="noopener">Open the Analysis board</a></div>
+      <div class="status" id="analysis-status">Not connected yet.</div>
       <div id="manual-clock">
-        <p class="help">The online game's clocks are used when you follow one. For other games, run the clocks here.</p>
+        <h2>Clocks</h2>
         <div class="grid3">
           <label>White <input id="mc-w" value="10:00" spellcheck="false"></label>
           <label>Black <input id="mc-b" value="10:00" spellcheck="false"></label>
           <button id="mc-set" class="btn">Set</button>
         </div>
-        <div class="row wrap">
-          <button id="mc-white" class="btn">▶ White's clock</button>
-          <button id="mc-black" class="btn">▶ Black's clock</button>
+        <div class="row">
+          <button id="mc-white" class="btn">▶ White</button>
+          <button id="mc-black" class="btn">▶ Black</button>
           <button id="mc-pause" class="btn">❚❚ Pause</button>
         </div>
         <div class="status" id="mc-status"></div>
@@ -109,95 +85,120 @@
     </div>
   </section>
 
-  <section class="col-right">
-    <div class="card">
-      <h2>Engine</h2>
-      <div class="toggles">
-        <label class="check"><input type="checkbox" data-k="show.engine"> Evaluation and top moves</label>
-        <label class="check"><input type="checkbox" data-k="show.evalBar"> Eval bar</label>
-        <label class="check"><input type="checkbox" data-k="show.arrows"> Arrows on the board</label>
-        <label class="check"><input type="checkbox" data-k="show.marks"> Your drawn arrows and squares <span class="hint">(right-click on the Analysis or studio board)</span></label>
-      </div>
-      <label>Board sounds on stream <select data-k="sound"><option value="auto">All but the Analysis board's (its page plays them)</option><option value="all">All</option><option value="off">Off</option></select></label>
+  <section class="card game-card">
+    <h2>Game <button class="btn sm" id="next-game" title="Clears the result and gets the panel ready for the next game">Next game</button></h2>
+    <div id="src-online">
       <div class="row">
-        <span class="lbl">Top moves</span>
-        <div class="seg small" id="lines-seg"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div>
-        <span class="hint">E hides/shows the engine</span>
+        <input id="follow-id" class="grow" placeholder="Paste a game link" aria-label="Game link or id" spellcheck="false">
+        <button id="follow-btn" class="btn primary">Follow</button>
+      </div>
+      <div class="status" id="follow-status">Not following a game.</div>
+      <div id="game-picker">
+        <div class="pick-head"><span>Being played now</span><button class="link-btn" id="games-refresh">Refresh</button></div>
+        <div class="games" id="games"></div>
       </div>
     </div>
+    <div class="versus" id="versus"></div>
+  </section>
 
-    <div class="card">
-      <h2>Camera</h2>
-      <div class="row">
-        <span class="lbl">After each move</span>
-        <div class="seg small" id="cam-seg"><button data-v="present">Present</button><button data-v="follow">Follow</button><button data-v="fit">Show all</button><button data-v="free" title="The stream's camera follows the studio board: drag and scroll it">Free</button></div>
-      </div>
-      <div class="row wrap">
-        <button class="btn" data-cam="fit">Show all now</button>
-        <button class="btn" data-cam="present">Go to present</button>
-        <button class="btn" data-cam="zoom-in">Zoom +</button>
-        <button class="btn" data-cam="zoom-out">Zoom −</button>
-        <label class="check"><input type="checkbox" data-k="camera.flip"> Black at the bottom</label>
-      </div>
+  <section class="card">
+    <h2>Result</h2>
+    <div class="row">
+      <div class="seg small" id="outcome-seg"><button data-v="1-0">1–0</button><button data-v="1/2">½–½</button><button data-v="0-1">0–1</button></div>
+      <input data-k="result.reason" placeholder="by checkmate" class="grow" aria-label="How it ended">
     </div>
-
-    <div class="card">
-      <h2>Result</h2>
-      <div class="row wrap">
-        <div class="seg small" id="outcome-seg"><button data-v="1-0">1–0</button><button data-v="1/2">½–½</button><button data-v="0-1">0–1</button></div>
-        <input data-k="result.reason" placeholder="by checkmate" class="grow">
-      </div>
-      <div class="row wrap">
-        <button id="result-toggle" class="btn primary">Show result</button>
-        <button id="result-score" class="btn">Add to match score</button>
-      </div>
+    <div class="row">
+      <button id="result-toggle" class="btn primary">Show result</button>
+      <button id="result-score" class="btn">Add to match score</button>
     </div>
+    <label class="check"><input type="checkbox" id="auto-result" checked> Show it when the online game ends</label>
+  </section>
 
-    <div class="card">
-      <h2>Players <button class="btn ghost sm" id="swap">⇄ Swap colours</button></h2>
-      <div class="players-grid">
+  <section class="card">
+    <h2>On the stream</h2>
+    <div class="toggles">
+      <label class="check" title="Key E"><input type="checkbox" data-k="show.engine"> Engine <span class="hint">E</span></label>
+      <label class="check"><input type="checkbox" data-k="show.evalBar"> Eval bar</label>
+      <label class="check"><input type="checkbox" data-k="show.arrows"> Best move arrows</label>
+      <label class="check" title="Right-click on the board to draw"><input type="checkbox" data-k="show.marks"> Your drawings</label>
+      <label class="check"><input type="checkbox" data-k="show.clocks"> Clocks</label>
+      <label class="check"><input type="checkbox" data-k="show.cams"> Cameras</label>
+      <label class="check"><input type="checkbox" data-k="show.ticker"> Ticker</label>
+    </div>
+    <div class="row"><span class="lbl">Top moves</span><div class="seg small" id="lines-seg"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div></div>
+    <div class="engine-line" id="engine-line"></div>
+  </section>
+
+  <section class="card">
+    <h2>Camera</h2>
+    <div class="seg small" id="cam-seg" aria-label="After each move"><button data-v="present" title="Keep the present large">Present</button><button data-v="follow" title="Go to each move">Follow</button><button data-v="fit" title="The whole game">All</button><button data-v="free" title="Follow the board you drag and zoom">Free</button></div>
+    <div class="row">
+      <button class="btn sm" data-cam="present">Go to present</button>
+      <button class="btn sm" data-cam="fit">Show all</button>
+      <button class="btn sm" data-cam="zoom-in" aria-label="Zoom in">+</button>
+      <button class="btn sm" data-cam="zoom-out" aria-label="Zoom out">−</button>
+    </div>
+    <label class="check"><input type="checkbox" data-k="camera.flip"> Black at the bottom</label>
+  </section>
+</main>
+
+<main class="bc-setup hidden" id="tab-setup">
+  <section class="card">
+    <h2>Connect to OBS</h2>
+    <ol class="steps"><li>In OBS add a <b>Browser</b> source.</li><li>Paste the overlay link and set 1920 × 1080.</li><li>Webcams go under it in the source list.</li></ol>
+    <div class="row"><input class="url grow" id="overlay-url" readonly aria-label="Overlay link for OBS"><button class="btn" id="copy-url2">Copy</button><a id="open-overlay" class="btn" target="_blank" rel="noopener">Open</a></div>
+    <div class="row"><span class="lbl">Room</span><code id="room-code"></code><button id="room-menu" class="btn sm">Change room</button></div>
+    <p class="help">Anyone with the link can control the stream's overlay, so share it only with your co-producers. <a href="https://github.com/FirePlank/5d-chess-lab/blob/main/docs/streaming.md" target="_blank" rel="noopener">Full guide</a></p>
+  </section>
+
+  <section class="card">
+    <h2>Players <button class="btn sm" id="swap">⇄ Swap colours</button></h2>
+    <div class="players-grid">
         <fieldset id="pf-white"><legend><span class="pside w"></span>White</legend></fieldset>
         <fieldset id="pf-black"><legend><span class="pside b"></span>Black</legend></fieldset>
+    </div>
+    <label class="check"><input type="checkbox" id="auto-names" checked> Take names and ratings from the online game</label>
+  </section>
+
+  <section class="card">
+    <h2>Event</h2>
+    <div class="form">
+      <label>Title <input data-k="event.title"></label>
+      <div class="grid2"><label>Subtitle <input data-k="event.sub" placeholder="Swiss · 5+3 per timeline"></label><label>Round <input data-k="event.round" placeholder="Round 3 · Game 2"></label></div>
+      <label>Logo image link <input data-k="event.logo" placeholder="https://…/logo.png"></label>
+      <div class="grid2">
+        <label>Accent colour <input type="color" data-k="event.accent"></label>
+        <label>Board <select data-k="event.board"><option value="brown">Brown</option><option value="blue">Blue</option><option value="green">Green</option><option value="classic">Classic</option><option value="classic-dark">Classic dark</option></select></label>
       </div>
     </div>
+  </section>
 
-    <div class="card">
-      <h2>Event</h2>
-      <div class="form">
-        <label>Title <input data-k="event.title"></label>
-        <label>Subtitle <input data-k="event.sub" placeholder="Swiss · 5+3 per timeline"></label>
-        <label>Round <input data-k="event.round" placeholder="Round 3 · Game 2"></label>
-        <label>Logo image URL <input data-k="event.logo" placeholder="https://…/logo.png"></label>
-        <div class="grid2">
-          <label>Accent colour <input type="color" data-k="event.accent"></label>
-          <label>Board <select data-k="event.board"><option value="brown">Brown</option><option value="blue">Blue</option><option value="green">Green</option><option value="classic">Classic</option><option value="classic-dark">Classic dark</option></select></label>
-        </div>
-      </div>
+  <section class="card">
+    <h2>Casters</h2>
+    <div class="form">
+      <div class="grid2"><label>Caster 1 <input data-k="casters.0.name"></label><label>Handle <input data-k="casters.0.handle" placeholder="@twitch"></label></div>
+      <div class="grid2"><label>Caster 2 <input data-k="casters.1.name"></label><label>Handle <input data-k="casters.1.handle"></label></div>
+      <label class="check"><input type="checkbox" data-k="show.camHoles"> See-through camera frames <span class="hint">for webcams placed under the overlay in OBS</span></label>
     </div>
+  </section>
 
-    <div class="card">
-      <h2>Casters</h2>
-      <div class="form">
-        <div class="grid2"><label>Caster 1 <input data-k="casters.0.name"></label><label>Handle <input data-k="casters.0.handle" placeholder="@twitch"></label></div>
-        <div class="grid2"><label>Caster 2 <input data-k="casters.1.name"></label><label>Handle <input data-k="casters.1.handle"></label></div>
-        <label class="check"><input type="checkbox" data-k="show.cams"> Camera frames in the game scene</label>
-        <label class="check"><input type="checkbox" data-k="show.camHoles"> Transparent camera frames <span class="hint">(put your webcam sources under the overlay in OBS)</span></label>
-      </div>
+  <section class="card">
+    <h2>Texts</h2>
+    <div class="form">
+      <label>Ticker <input data-k="ticker" placeholder="Follow the tournament at …"></label>
+      <label>Starting soon headline <input data-k="starting.headline"></label>
+      <div class="grid2"><label>Break headline <input data-k="brb.headline"></label><label>Break text <input data-k="brb.sub" placeholder="Next game in a few minutes"></label></div>
+      <div class="grid2"><label>Ending headline <input data-k="ending.headline"></label><label>Ending text <input data-k="ending.sub" placeholder="See you next round"></label></div>
     </div>
+  </section>
 
-    <div class="card">
-      <h2>Texts</h2>
-      <div class="form">
-        <label>Ticker <input data-k="ticker" placeholder="Follow the tournament at …"></label>
-        <label class="check"><input type="checkbox" data-k="show.ticker"> Show the ticker</label>
-        <label>Starting soon headline <input data-k="starting.headline"></label>
-        <div class="row"><span class="lbl">Countdown</span><input id="cd-start-min" type="number" min="0" max="600" value="10" class="num"> min <button class="btn" id="cd-start">Start</button><button class="btn ghost" id="cd-start-clear">Clear</button></div>
-        <label>Break headline <input data-k="brb.headline"></label>
-        <label>Break text <input data-k="brb.sub" placeholder="Next game in a few minutes"></label>
-        <div class="row"><span class="lbl">Countdown</span><input id="cd-brb-min" type="number" min="0" max="600" value="5" class="num"> min <button class="btn" id="cd-brb">Start</button><button class="btn ghost" id="cd-brb-clear">Clear</button></div>
-        <label>Ending headline <input data-k="ending.headline"></label>
-        <label>Ending text <input data-k="ending.sub" placeholder="See you next round"></label>
-      </div>
+  <section class="card">
+    <h2>Engine and sound</h2>
+    <div class="form">
+      <label>Engine <select id="engine-pick"></select></label>
+      <span class="engine-state" id="engine-state"></span>
+      <p class="help" id="engine-help">For deeper analysis, run the <a href="https://github.com/FirePlank/5d-chess-lab-engine/releases/latest" target="_blank" rel="noopener">5D Chess Lab Engine</a> app and click <b>Connect</b> in it.</p>
+      <label>Board sounds on stream <select data-k="sound"><option value="auto">All but the Analysis board's (its page plays them)</option><option value="all">All</option><option value="off">Off</option></select></label>
     </div>
   </section>
 </main>

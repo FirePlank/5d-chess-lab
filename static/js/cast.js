@@ -12,7 +12,8 @@
 // board and the recent actions, from a source), `engine` (evaluation and the top lines, from a
 // source), `clock` (both clocks and which one runs, from the producer or an online game),
 // `marks` (the arrows and squares the caster drew: from the Analysis board, src 'analysis', or
-// the control panel's studio board, src 'studio').
+// the control panel's studio board, src 'studio'), `follow` ({id}: the panel that follows an
+// online game, to the other panels of the room).
 import { live } from './net.js';
 import { moveText } from './notation.js';
 import { parseLan, store } from './util.js';
@@ -95,9 +96,10 @@ export function defaultCastState() {
   const player = (name) => ({ name, title: '', rating: '', country: '', avatar: '', score: '' });
   return {
     scene: 'starting',
+    next: '', // a scene shown in the panel's preview only, until it is put on stream
     // Where the board comes from: 'analysis' (the Analysis board's Cast) or 'online' (an
     // online game the control panel follows).
-    source: 'analysis',
+    source: 'online',
     event: { title: '5D Chess Tournament', sub: '', round: '', logo: '', accent: '#3692e7', board: 'brown' },
     white: player('White'),
     black: player('Black'),
@@ -111,7 +113,8 @@ export function defaultCastState() {
     starting: { headline: 'Starting soon', until: 0 },
     brb: { headline: 'Be right back', sub: '', until: 0 },
     ending: { headline: 'Thanks for watching', sub: '' },
-    result: { show: false, outcome: '1-0', reason: '' },
+    // `added`: the outcome that was added to the match score.
+    result: { show: false, outcome: '', reason: '', added: '' },
     // The control panel's studio board shows a variation (its 'studio' packets) instead of
     // the source's game.
     studio: false,
