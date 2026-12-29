@@ -5,7 +5,7 @@ import { MoveInput } from './input.js';
 import { sounds } from './sound.js';
 import { bindCameraKeys } from './camera-keys.js';
 import { bindSiteNav } from './site-nav.js';
-import { Engine, defaultEngineSettings } from './kairos.js';
+import { DownloadError, Engine, defaultEngineSettings } from './kairos.js';
 import { EngineSwitch } from './external-engine.js';
 import { Analysis } from './analysis.js';
 import { Play } from './play.js';
@@ -92,8 +92,12 @@ function route() {
   document.title = PAGE_TITLES[name] || PAGE_TITLES.home;
   delete document.documentElement.dataset.boot;
   if (BOARD_PAGES.includes(name)) app.board.resize();
-  startPage(name).then(() => {
+  startPage(name).then((offline) => {
     if (app.route !== name) return; // the address changed while the page was starting
+    if (offline) {
+      toast('The board could not be downloaded. Check your connection, then reload the page.', { error: true, ms: 8000 });
+      return;
+    }
     if (failedPages.has(name)) {
       toast('This page could not start in this browser (not enough memory for its Kairos core). Reloading may help.', { error: true, ms: 8000 });
       return;
@@ -117,7 +121,11 @@ const LAZY_PAGES = new Set(['analysis', 'play', 'practice', 'tutorial', 'puzzles
 const WARM_ENGINE = new Set(['analysis', 'play']);
 const startedPages = new Map();
 
-/** Start a page (once): resolves when it is ready to activate, or has failed (failedPages). */
+/**
+ * Start a page (once): resolves when it is ready to activate, or has failed (failedPages). True:
+ * the engine's file could not be downloaded, and the page starts anew when it is next opened (each
+ * page's init loads the file before anything else).
+ */
 function startPage(name) {
   if (!LAZY_PAGES.has(name)) return Promise.resolve();
   if (!startedPages.has(name)) {
@@ -126,17 +134,23 @@ function startPage(name) {
       try {
         // The editor works with the analysis board's core.
         if (name === 'editor') {
-          await startPage('analysis');
+          if (await startPage('analysis')) throw new DownloadError('kairos.wasm');
           if (failedPages.has('analysis')) throw new Error('no Kairos core');
         }
         await app.pages[name].init();
         if (name === 'analysis') setRules(app.pages.analysis.rules);
       } catch (e) {
         console.error(`${name}:`, e);
+        if (e instanceof DownloadError) {
+          startedPages.delete(name);
+          return true;
+        }
         failedPages.add(name);
         reportCrash({ message: `${name} page: ${e.message || e}`, stage: 'start' }, { notify: false });
+      } finally {
+        delete document.documentElement.dataset.loading;
       }
-      delete document.documentElement.dataset.loading;
+      return false;
     })());
   }
   return startedPages.get(name);

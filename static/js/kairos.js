@@ -21,6 +21,48 @@ const simdSupported = (() => {
   }
 })();
 
+/** Waits before each new try of a download that was cut off, in ms. */
+const RETRY_MS = [300, 1500, 4000, 10_000];
+
+/** The engine's file could not be downloaded (the connection, not a crash: nothing is reported). */
+export class DownloadError extends Error {}
+
+/**
+ * A file's bytes. A phone that loses its connection or puts the browser to sleep cuts a download
+ * off midway (Firefox: "The operation was aborted."), so it is tried again: after a moment, and
+ * once the page is on screen and online.
+ */
+async function download(file) {
+  for (let i = 0; ; i++) {
+    let resp = null;
+    try {
+      resp = await fetch(file);
+      if (resp.ok) return await resp.arrayBuffer();
+    } catch (e) {
+      if (i >= RETRY_MS.length) throw new DownloadError(`${file}: ${e.message || e}`);
+      console.warn(`${file}: ${e.message || e}; trying again`);
+      resp = null;
+    }
+    // An answer other than the file: only a server in trouble (5xx) may do better next time.
+    if (resp && (resp.status < 500 || i >= RETRY_MS.length)) throw new Error(`${file}: HTTP ${resp.status} (build it with: cargo wasm)`);
+    await new Promise((ok) => { setTimeout(ok, RETRY_MS[i]); });
+    await reachable();
+  }
+}
+
+/** Resolves once the page is on screen and the browser is online (or after 30 seconds: it may be wrong). */
+function reachable() {
+  const ok = () => !document.hidden && navigator.onLine !== false;
+  if (ok()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => { clearTimeout(timer); document.removeEventListener('visibilitychange', check); removeEventListener('online', check); resolve(); };
+    const check = () => { if (ok()) done(); };
+    const timer = setTimeout(done, 30_000);
+    document.addEventListener('visibilitychange', check);
+    addEventListener('online', check);
+  });
+}
+
 /**
  * Compile kairos.wasm once: {module, memory} (the limits of the shared memory it imports). It is
  * built with wasm SIMD; browsers without it (Safari before 16.4) get kairos-nosimd.wasm.
@@ -31,9 +73,7 @@ export function loadModule() {
       const file = simdSupported ? 'kairos.wasm' : 'kairos-nosimd.wasm';
       // A first visit reloads the page once (coi-serviceworker.js): the download waits for that.
       await globalThis.coiReload;
-      const resp = await fetch(file);
-      if (!resp.ok) throw new Error(`${file}: HTTP ${resp.status} (build it with: cargo wasm)`);
-      const bytes = await resp.arrayBuffer();
+      const bytes = await download(file);
       return { module: await WebAssembly.compile(bytes), memory: importedMemory(bytes) };
     })();
     modulePromise.catch(() => { modulePromise = null; }); // a lost connection: the next page tries again
@@ -344,7 +384,7 @@ export class Engine {
     } catch (e) {
       if (startup !== this.ready) return;
       this.restart();
-      this.crashed(e && e.message, 'start');
+      if (!(e instanceof DownloadError)) this.crashed(e && e.message, 'start');
       throw e;
     }
   }
