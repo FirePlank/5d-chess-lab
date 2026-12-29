@@ -8,7 +8,7 @@
 // this browser keeps its engines in localStorage. The app's presence on the channel says it is
 // running; messages (broadcast event `m`) are, from a page:
 //   {t: 'go', sid, id, position, depth, movetime, multiPv, threads, hash, newGame,
-//    timeLeft?, increment?, delay?, delayPerTimeline?, skillLevel?, book?}   (a game: app proto 2)
+//    timeLeft?, otherTime?, increment?, delay?, delayPerTimeline?, skillLevel?, book?}   (a game: app proto 2)
 //   {t: 'go', sid, id, variant: {vsearch request}, movetime, multiPv, threads, hash}
 //                                      (a rule variant: app proto 3, `variants` in its status)
 //   {t: 'stop', sid, id}
@@ -238,7 +238,7 @@ export class ExternalEngine {
     store('externalEngineSettings', all);
   }
 
-  async search({ position, movetime = 86_400_000, depth, nodes, newGame = false, multiPV, timeLeft, increment, delay, delayPerTimeline, book, skillLevel }) {
+  async search({ position, movetime = 86_400_000, depth, nodes, newGame = false, multiPV, timeLeft, otherTime, increment, delay, delayPerTimeline, book, skillLevel }) {
     const id = ++this.reqId;
     await this.start();
     if (id !== this.reqId) return id;
@@ -255,7 +255,7 @@ export class ExternalEngine {
       multiPv: multiPV || 1, threads: this.threads, hash: this.hashMb, newGame: !!newGame };
     if (timeLeft != null) {
       Object.assign(go, { movetime: null, timeLeft: Math.max(50, Math.round(timeLeft) - RELAY_MARGIN_MS),
-        increment: increment || 0, delay: delay || 0, delayPerTimeline: delayPerTimeline || 0 });
+        otherTime: otherTime ?? null, increment: increment || 0, delay: delay || 0, delayPerTimeline: delayPerTimeline || 0 });
     } else if (movetime == null) go.movetime = 86_400_000;
     if (skillLevel != null) go.skillLevel = skillLevel;
     if (book != null) go.book = !!book;

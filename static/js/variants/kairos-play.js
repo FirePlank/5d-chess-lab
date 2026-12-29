@@ -108,14 +108,15 @@ export class TableEngine {
 
   /**
    * The time for Kairos's turn (ms). With clocks: a 30th of what its clock has left, most of the
-   * increment and the delay (free time), never more than a quarter of the clock (every level: the
+   * increment and what is left of the turn's delay (free time), never more than a quarter of the clock (every level: the
    * levels weaken the search itself). Without clocks: the level's time.
    */
   turnTime(seat, level) {
     const t = this.t, fixed = LEVEL_MS[level] || 1000;
-    const left = typeof t.clockOf === 'function' ? t.clockOf(seat) : null, tc = t.rec && t.rec.tc;
+    // The running clock, also while an earlier turn is shown.
+    const left = t.liveClock ? t.liveClock(seat) : typeof t.clockOf === 'function' ? t.clockOf(seat) : null, tc = t.rec && t.rec.tc;
     if (left == null || !tc) return fixed;
-    const inc = tc.inc || 0, delay = tc.delay || 0;
+    const inc = tc.inc || 0, delay = t.delayLeft ? t.delayLeft(seat) : tc.delay || 0;
     let ms = Math.min(left / 30 + inc * 0.8 + delay, left / 4 + delay * 0.8);
     return Math.round(Math.max(50, Math.min(ms, 60000)));
   }

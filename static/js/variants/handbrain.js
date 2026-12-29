@@ -360,7 +360,7 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
         const ms = Math.round(2500 * share);
         return { limits: { movetime: ms }, maxMs: ms + 5000 };
       }
-      const left = Math.max(0, this.clockOf(side));
+      const left = Math.max(0, this.liveClock(side));
       let delay = r.turn_delay_ms ?? r.delay_ms ?? 0;
       if (r.ticking) delay = Math.max(0, delay - Math.max(0, serverNow() - Date.parse(r.turn_started_at)));
       const limits = {
@@ -370,9 +370,9 @@ export function makeHandBrainTable(OnlineTable, { toast, seatRot }) {
         delay: Math.round(delay * share),
         delayPerTimeline: 0,
       };
-      // The engine spends about its share of the delay and a small part of the base; past this
-      // it has stopped answering.
-      return { limits, maxMs: Math.round((delay + left / 8) * share) + 3000 };
+      // The engine spends at most its share of the delay and a third of the base; past this it has
+      // stopped answering.
+      return { limits, maxMs: Math.round((delay + left / 3) * share) + 3000 };
     }
 
     /**

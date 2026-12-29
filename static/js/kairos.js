@@ -369,7 +369,7 @@ export class Engine {
    * `draft` and `require` restrict the root (Hand and Brain): the moves of the turn already
    * played (move objects), and {board: [l, t], kind} for its next move.
    */
-  async search({ position, movetime = 86_400_000, depth, nodes, newGame = false, resume = false, timeLeft, increment, delay, delayPerTimeline, book = false, multiPV, skillLevel = 8, draft, require }) {
+  async search({ position, movetime = 86_400_000, depth, nodes, newGame = false, resume = false, timeLeft, otherTime, increment, delay, delayPerTimeline, book = false, multiPV, skillLevel = 8, draft, require }) {
     const id = ++this.reqId;
     await this.start();
     if (id !== this.reqId || !this.worker) return id; // superseded while the engine started
@@ -389,7 +389,7 @@ export class Engine {
     this.busy = true;
     this.runningId = id;
     this.lastPosition = position;
-    this.worker.postMessage({ type: 'search', id, position, movetime, depth, nodes, newGame, resume, timeLeft, increment, delay, delayPerTimeline, book, multiPV, skillLevel, draft, require });
+    this.worker.postMessage({ type: 'search', id, position, movetime, depth, nodes, newGame, resume, timeLeft, otherTime, increment, delay, delayPerTimeline, book, multiPV, skillLevel, draft, require });
     return id;
   }
 

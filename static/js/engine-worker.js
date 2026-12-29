@@ -4,7 +4,7 @@
 //        the limits of the shared memory the module imports; shared: that memory, made by the
 //        page when it started thread workers on it, one MessagePort each in `ports` and a pool
 //        slot each in `slots`; options: [name, value] engine options)
-//      {type:'search', id, position, movetime, depth?, nodes?, newGame?, resume?, timeLeft?, increment?, delay?, delayPerTimeline?, book?, draft?, require?}
+//      {type:'search', id, position, movetime, depth?, nodes?, newGame?, resume?, timeLeft?, otherTime?, increment?, delay?, delayPerTimeline?, book?, draft?, require?}
 //      {type:'vsearch', id, req}  (a rule variant's search: req is the core's vsearch request)
 // out: {type:'ready', threads} | {type:'info', id, line} | {type:'done', id, bestmove}
 //      {type:'vdone', id, result}
@@ -88,6 +88,7 @@ self.onmessage = async (e) => {
         newGame: msg.newGame,
         resume: msg.resume,
         timeLeft: msg.timeLeft,
+        otherTime: msg.otherTime,
         increment: msg.increment,
         delay: msg.delay,
         delayPerTimeline: msg.delayPerTimeline,

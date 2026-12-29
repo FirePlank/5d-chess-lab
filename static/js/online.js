@@ -34,6 +34,10 @@ const ENGINE_TRIES = 3;
 const OVER = new Set(['checkmate', 'stalemate', 'exiled-white', 'exiled-black', 'repetition']);
 /** A Kairos turn in a position that is over reads the game again this often (ms), this many times, until the end shows. */
 const OVER_POLL_MS = 1500;
+// Below this on Kairos's clock, this much of its delay is kept back: the time its action takes to
+// the server comes off the clock once the delay is used up.
+const LOW_CLOCK_MS = 5000;
+const DELAY_MARGIN_MS = 250;
 /** A move request with no answer this long (ms) is sent again (online.js send). */
 const MOVE_TIMEOUT_MS = 10000;
 /** An opponent's action shown from its broadcast and not in the database this long (ms) is taken back (its page gives up on it after three tries of MOVE_TIMEOUT_MS). */
@@ -875,8 +879,14 @@ export class OnlineGame {
     const position = view.position;
     const left = this.timeLeft(r.engine_color);
     const own = sideClock(r, r.engine_color); // Kairos's clock (a game can give each side its own)
+    // What is left of this turn's delay once its clock runs: at least 1 ms, so the engine knows that
+    // later turns have one too, and less a margin for the network when little else is left.
+    const running = this.clockView().running === r.engine_color && (own.delay_ms || own.tl_delay_ms);
+    const delay = running
+      ? { delay: Math.max(1, Math.round(left.delayLeft - (left.ms < LOW_CLOCK_MS ? DELAY_MARGIN_MS : 0))), delayPerTimeline: 0 }
+      : { delay: own.delay_ms, delayPerTimeline: own.tl_delay_ms };
     const limits = r.base_ms != null
-      ? { movetime: null, timeLeft: Math.max(100, Math.round(left.ms)), increment: own.inc_ms, delay: own.delay_ms, delayPerTimeline: own.tl_delay_ms }
+      ? { movetime: null, timeLeft: Math.max(100, Math.round(left.ms)), otherTime: Math.max(1, Math.round(this.timeLeft(3 - r.engine_color).ms)), increment: own.inc_ms, ...delay }
       : { movetime: UNTIMED_MOVETIME };
     const p = this.engine.search({ position, newGame: r.ply <= 1, book: r.engine_book !== false, skillLevel: r.engine_level || 8, ...limits });
     this.searchId = this.engine.reqId;
