@@ -435,7 +435,7 @@ export class MultiverseView {
     }
     if (x0 === Infinity) return [0, 0, this.bw, this.bh];
     // In the editor, room around the boards for the slots where boards can be added.
-    if (this.editor) return [x0 - this.px, y0 - this.py, x1 + this.px, y1 + this.py];
+    if (this.editor && !this.editor.snug) return [x0 - this.px, y0 - this.py, x1 + this.px, y1 + this.py];
     return [x0, y0, x1, y1];
   }
 

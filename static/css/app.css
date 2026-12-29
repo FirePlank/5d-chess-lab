@@ -2393,6 +2393,38 @@ html[data-board="classic"][data-theme="dark"] .tool:hover { background: #474750;
 .st-more { margin-bottom: var(--s3); }
 .st-more summary { margin-bottom: var(--s2); color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
 #dlg-chapter .variant-selector { max-width: 100%; }
+/* A new chapter's board editor: the board, and a smaller panel of the editor's tools. */
+#dlg-chapter.editing { width: min(980px, calc(100vw - 2 * var(--s3))); overflow: auto; }
+.ce { display: grid; grid-template-columns: minmax(0, 1fr) 316px; gap: var(--s3); margin: var(--s2) 0 var(--s3); }
+.ce-board { position: relative; min-width: 0; min-height: 420px; border-radius: var(--r); overflow: hidden; background: var(--mv-bg); }
+#ce-board { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#ce-board.dragging { cursor: grabbing; }
+.ce-view { position: absolute; right: var(--s2); top: var(--s2); display: flex; flex-direction: column; gap: 2px; }
+.ce-side { min-width: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.ce-side .ed-tools, .ce-side .ed-status, .ce-side .field { margin-bottom: 0; }
+.ce-side .ed-hint { margin: 0; min-height: 0; }
+.ce-top { display: flex; align-items: center; gap: 2px; }
+.ce-top .seg { flex: 1; margin: 0 var(--s1) 0 0; display: flex; }
+.ce-top .seg button { flex: 1; padding: 6px 4px; white-space: nowrap; }
+.ce-top .icon-btn:disabled { opacity: .35; cursor: default; background: none; }
+.ce .ed-palette { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.ce .ed-palette button { min-width: 0; aspect-ratio: auto; height: 42px; }
+.ce .ed-palette button img { width: 36px; height: 36px; }
+.ce-fairy { display: none; align-self: flex-start; }
+.ce-selection { padding: var(--s2); border-radius: var(--r-sm); background: var(--inset); }
+.ce-start { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s1); }
+.ce-start select { grid-column: 1 / -1; min-width: 0; }
+.ce-more summary { color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
+.ce-more[open] summary { margin-bottom: var(--s2); }
+.ce-more .ed-size select { min-width: 0; }
+@media (max-width: 760px) {
+  .ce { grid-template-columns: minmax(0, 1fr); }
+  .ce-board { min-height: 0; height: min(46vh, 340px); }
+  .ce-fairy { display: block; }
+  .ce .ed-hint { display: none; }
+  .ce:not(.fairy) .ed-palette button:nth-child(12n + 7), .ce:not(.fairy) .ed-palette button:nth-child(12n + 8), .ce:not(.fairy) .ed-palette button:nth-child(12n + 9),
+  .ce:not(.fairy) .ed-palette button:nth-child(12n + 10), .ce:not(.fairy) .ed-palette button:nth-child(12n + 11), .ce:not(.fairy) .ed-palette button:nth-child(12n) { display: none; }
+}
 /* The start position's list may reach past the dialog, where the dialog need not scroll itself. */
 @media (min-height: 761px) {
   #dlg-chapter { overflow: visible; }

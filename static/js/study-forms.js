@@ -157,7 +157,7 @@ export function boardChapter(a) {
 let picker = null;
 
 /** The chapter form: new chapters (`save(list)`), or `chapter`'s settings (`save(fields)`). */
-export function openChapterForm({ chapter = null, n = 1, black = false, variants = null, text = null, save, clearNotes = null, clearLines = null, remove = null }) {
+export function openChapterForm({ chapter = null, n = 1, black = false, variants = null, text = null, tab: first = null, position = null, save, clearNotes = null, clearLines = null, remove = null }) {
   const dlg = $('#dlg-chapter'), name = $('#chapter-name');
   $('#chapter-title').textContent = chapter ? 'Edit chapter' : 'New chapter';
   name.value = chapter ? chapter.name : `Chapter ${n}`;
@@ -173,14 +173,34 @@ export function openChapterForm({ chapter = null, n = 1, black = false, variants
     for (const b of $$('#chapter-tabs button')) { b.classList.toggle('on', b.dataset.v === t); b.setAttribute('aria-selected', String(b.dataset.v === t)); }
     $('#chapter-empty').classList.toggle('hidden', t !== 'empty');
     $('#chapter-game').classList.toggle('hidden', t !== 'game');
+    $('#chapter-edit').classList.toggle('hidden', t !== 'edit');
+    dlg.classList.toggle('editing', !chapter && t === 'edit');
+    if (t === 'edit') openEditor();
   };
+  // The editor starts when its tab is first opened: it needs the rules core.
+  let editor = null, opening = null;
+  const openEditor = () => {
+    opening ||= Promise.all([import('./editor-embed.js'), spareRules()]).then(([m, rules]) => {
+      if (!dlg.open) return;
+      editor = m.chapterEditor();
+      editor.open(rules, { position, variants: variants || START_POSITIONS, black: $('#chapter-side').value === 'b' });
+    }).catch((e) => { opening = null; const err = $('.st-error', dlg); err.textContent = `The editor could not start: ${e.message}`; err.classList.remove('hidden'); });
+  };
+  $('#chapter-side').onchange = () => { if (editor) editor.flip($('#chapter-side').value === 'b'); };
+  // Escape does not throw away a position that was worked on.
+  dlg.oncancel = async (e) => {
+    if (e.target !== dlg || tab !== 'edit' || !editor || !editor.changed) return;
+    e.preventDefault();
+    if (await confirmDialog('Discard the position you set up?', { ok: 'Discard', danger: true })) dlg.close();
+  };
+  dlg.onclose = () => { if (editor) editor.close(); };
   if (!chapter) {
     picker = new VariantPicker($('#chapter-variant'), { variants, value: start, onChange: (v) => { start = v; picker.setValue(v); } });
     for (const b of $$('#chapter-tabs button')) b.onclick = () => show(b.dataset.v);
     $('#chapter-text').value = text || '';
     $('#chapter-file').value = '';
     $('#chapter-file').onchange = async (e) => { const f = e.target.files[0]; if (f) $('#chapter-text').value = await f.text(); };
-    show(text ? 'game' : 'empty');
+    show(text ? 'game' : first === 'edit' ? 'empty' : first || 'empty');
     const pick = $('#chapter-games');
     pick.closest('.field').classList.add('hidden');
     listGames().then((all) => {
@@ -198,6 +218,11 @@ export function openChapterForm({ chapter = null, n = 1, black = false, variants
       const own = { name: name.value.trim() || `Chapter ${n}`, black: $('#chapter-side').value === 'b', mode: $('#chapter-mode').value };
       if (chapter) return save({ ...own, description: $('#chapter-description').value.trim() });
       if (tab === 'empty') return save([{ ...own, start, variant: start }]);
+      if (tab === 'edit') {
+        if (!editor) throw new Error('The editor is still starting.');
+        const [c] = await readChapters(editor.text(), n);
+        return save([{ ...c, ...own }]);
+      }
       const list = await readChapters($('#chapter-text').value, n);
       // One game takes the name typed; several keep theirs.
       return save(list.map((c) => ({ ...c, black: own.black, mode: own.mode, name: list.length === 1 && name.value.trim() && name.value.trim() !== `Chapter ${n}` ? own.name : c.name })));
@@ -212,7 +237,9 @@ export function openChapterForm({ chapter = null, n = 1, black = false, variants
   danger('#chapter-clear-notes', 'Clear every comment, glyph and drawing of this chapter?', clearNotes);
   danger('#chapter-clear-lines', 'Clear every variation of this chapter?', clearLines);
   danger('#chapter-delete', 'Delete this chapter? There is no going back.', remove);
+  if (chapter) dlg.classList.remove('editing');
   dlg.showModal();
+  if (first === 'edit' && !chapter) show('edit');
   if (text) go.focus(); else name.select();
 }
 

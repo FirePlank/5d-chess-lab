@@ -21,8 +21,8 @@ const ROYAL = new Set(['K', 'Y']);
 const PROMOS = ['Q', 'R', 'B', 'N', 'U', 'D', 'S', 'C'];
 const HISTORY_MAX = 400;
 
-const key = (l, v) => `${l},${v}`;
-const unkey = (k) => k.split(',').map(Number);
+export const key = (l, v) => `${l},${v}`;
+export const unkey = (k) => k.split(',').map(Number);
 const isWhite = (p) => p[0] === p[0].toUpperCase();
 const kind = (p) => p[0].toUpperCase();
 const sideName = (white) => (white ? 'White' : 'Black');
@@ -79,7 +79,7 @@ function unmovedAt(p, y, h) {
 const withFlag = (p, on) => (on && UNMOVED.has(kind(p)) ? p[0] + '*' : p[0]);
 
 /** The position being edited. */
-class Model {
+export class Model {
   constructor(w = 8, h = 8, even = false, promos = ['Q']) {
     this.w = w;
     this.h = h;
@@ -165,9 +165,9 @@ function explain(err, even) {
 }
 
 export class Editor {
-  constructor(app) {
+  constructor(app, board = app && app.board) {
     this.app = app;
-    this.board = app.board;
+    this.board = board;
     this.m = new Model();
     this.tool = 'move';
     this.piece = 'Q';
@@ -182,39 +182,26 @@ export class Editor {
     this.active = false;
   }
 
+  /** The panel's controls, by name: `ed-<name>` (editor-embed.js has its own, and not all of them). */
+  get root() { return $('#side-editor'); }
+  ctl(name) { return $(`#ed-${name}`); }
+  say(text, o) { toast(text, o); }
+  /** Remember the position for the next visit. */
+  keep(snap) { store('editor', snap); }
+
   init() {
     this.rules = this.app.pages.analysis.rules;
-    this.buildPalette();
-    $$('.ed-tools button').forEach((b) => { b.onclick = () => this.setTool(b.dataset.tool); });
-    $('#ed-undo').onclick = () => this.undo();
-    $('#ed-redo').onclick = () => this.redo();
-    for (const sel of ['#ed-w', '#ed-h']) {
-      $(sel).replaceChildren(...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => el('option', { value: n, text: n })));
-      $(sel).onchange = () => this.resize(+$('#ed-w').value, +$('#ed-h').value);
-    }
-    $$('#ed-layout button').forEach((b) => { b.onclick = () => this.change((m) => { m.even = b.dataset.even === '1'; }); });
-    $('#ed-promos').replaceChildren(...PROMOS.map((p) => el('button', { type: 'button', dataset: { p }, title: `Promote to a ${NAMES[p]}`, onclick: () => this.togglePromo(p) },
-      el('img', { src: `pieces/${FILES[p]}-white.svg`, alt: p }))));
     let variants = [];
     try { variants = this.rules.call({ cmd: 'variants' }).variants; } catch (e) { /* none */ }
-    this.variants = variants;
-    $('#ed-preset').replaceChildren(...variants.map((v) => el('option', { value: v.name, text: v.name })));
-    $('#ed-preset').value = 'Standard';
-    $('#ed-preset-load').onclick = () => this.loadPreset($('#ed-preset').value);
-    $('#ed-clear').onclick = () => this.change((m) => { for (const k of m.boards.keys()) m.boards.set(k, m.empty()); });
-    $('#ed-empty').onclick = () => this.change((m) => { m.boards.clear(); m.boards.set(key(0, 2), m.empty()); this.selection.clear(); }, { fit: true });
-    $('#ed-extend').onclick = () => this.extend();
-    $('#ed-branch').onclick = () => this.branch();
-    $('#ed-sel-clear').onclick = () => this.change((m) => { for (const k of this.selection) m.boards.set(k, m.empty()); });
-    $('#ed-sel-swap').onclick = () => this.swapColours();
-    $('#ed-sel-copy').onclick = () => this.copy();
-    $('#ed-sel-delete').onclick = () => this.deleteSelection();
-    $('#ed-sel-none').onclick = () => { this.selection.clear(); this.render({ inspect: false }); };
-    $('#ed-analyse').onclick = () => this.analyse();
-    $('#ed-play').onclick = () => this.play();
-    $('#ed-copy-fen').onclick = () => this.copyText(this.m.text(), '5DFEN copied');
-    $('#ed-copy-uci').onclick = () => this.copyText(this.m.uci(), '5DUCI position copied');
-    const fen = $('#ed-fen');
+    this.bindTools(variants);
+    this.ctl('preset').value = 'Standard';
+    this.ctl('preset-load').onclick = () => this.loadPreset(this.ctl('preset').value);
+    this.ctl('sel-copy').onclick = () => this.copy();
+    this.ctl('analyse').onclick = () => this.analyse();
+    this.ctl('play').onclick = () => this.play();
+    this.ctl('copy-fen').onclick = () => this.copyText(this.m.text(), '5DFEN copied');
+    this.ctl('copy-uci').onclick = () => this.copyText(this.m.uci(), '5DUCI position copied');
+    const fen = this.ctl('fen');
     let typing = null;
     fen.addEventListener('input', () => {
       clearTimeout(typing);
@@ -241,6 +228,31 @@ export class Editor {
     this.at = 0;
   }
 
+  /** The tools and settings every editor has. */
+  bindTools(variants) {
+    this.variants = variants;
+    this.buildPalette();
+    $$('.ed-tools button', this.root).forEach((b) => { b.onclick = () => this.setTool(b.dataset.tool); });
+    this.ctl('undo').onclick = () => this.undo();
+    this.ctl('redo').onclick = () => this.redo();
+    for (const id of ['w', 'h']) {
+      this.ctl(id).replaceChildren(...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => el('option', { value: n, text: n })));
+      this.ctl(id).onchange = () => this.resize(+this.ctl('w').value, +this.ctl('h').value);
+    }
+    $$('button', this.ctl('layout')).forEach((b) => { b.onclick = () => this.change((m) => { m.even = b.dataset.even === '1'; }); });
+    this.ctl('promos').replaceChildren(...PROMOS.map((p) => el('button', { type: 'button', dataset: { p }, title: `Promote to a ${NAMES[p]}`, onclick: () => this.togglePromo(p) },
+      el('img', { src: `pieces/${FILES[p]}-white.svg`, alt: p }))));
+    this.ctl('preset').replaceChildren(...variants.map((v) => el('option', { value: v.name, text: v.name })));
+    this.ctl('clear').onclick = () => this.change((m) => { for (const k of m.boards.keys()) m.boards.set(k, m.empty()); });
+    this.ctl('empty').onclick = () => this.change((m) => { m.boards.clear(); m.boards.set(key(0, 2), m.empty()); this.selection.clear(); }, { fit: true });
+    this.ctl('extend').onclick = () => this.extend();
+    this.ctl('branch').onclick = () => this.branch();
+    this.ctl('sel-clear').onclick = () => this.change((m) => { for (const k of this.selection) m.boards.set(k, m.empty()); });
+    this.ctl('sel-swap').onclick = () => this.swapColours();
+    this.ctl('sel-delete').onclick = () => this.deleteSelection();
+    this.ctl('sel-none').onclick = () => { this.selection.clear(); this.render({ inspect: false }); };
+  }
+
   // ---------------------------------------------------------------- page
   activate(params) {
     this.active = true;
@@ -255,7 +267,7 @@ export class Editor {
         this.m = m;
         this.selection.clear();
         this.commit();
-      } else toast('Could not read that position', { error: true });
+      } else this.say('Could not read that position', { error: true });
       history.replaceState(null, '', './editor');
     }
     this.render();
@@ -305,7 +317,7 @@ export class Editor {
     this.history.push(snap);
     if (this.history.length > HISTORY_MAX) this.history.shift();
     this.at = this.history.length - 1;
-    store('editor', snap);
+    this.keep(snap);
   }
 
   undo() { this.travel(-1); }
@@ -317,7 +329,7 @@ export class Editor {
     this.at = at;
     const prev = this.m;
     this.m = Model.fromSnapshot(this.history[at]);
-    store('editor', this.history[at]);
+    this.keep(this.history[at]);
     for (const k of [...this.selection]) if (!this.m.boards.has(k)) this.selection.delete(k);
     this.picked = null;
     this.render();
@@ -335,7 +347,7 @@ export class Editor {
   buildPalette() {
     const btn = (p) => el('button', { type: 'button', dataset: { piece: p }, title: `${sideName(isWhite(p))} ${NAMES[kind(p)]} (${isWhite(p) ? 'Shift+' : ''}${kind(p)})`, onclick: () => this.setTool('piece', p) },
       el('img', { src: `pieces/${FILES[kind(p)]}-${isWhite(p) ? 'white' : 'black'}.svg`, alt: p }));
-    $('#ed-palette').replaceChildren(
+    this.ctl('palette').replaceChildren(
       ...PIECES.map((p) => btn(p)),
       ...PIECES.map((p) => btn(p.toLowerCase())),
     );
@@ -642,7 +654,7 @@ export class Editor {
   moveSelection(dl, dv, copy) {
     const moving = [...this.selection].map((k) => [unkey(k), this.m.boards.get(k)]).filter(([, sq]) => sq);
     if (moving.some(([[, v]]) => v + dv < 0)) {
-      toast('A board cannot go before turn 0', { error: true });
+      this.say('A board cannot go before turn 0', { error: true });
       return this.render({ inspect: false });
     }
     this.change((m) => {
@@ -687,7 +699,7 @@ export class Editor {
         }
       }
       if (next.size) this.selection = next;
-      else toast('The next half-turn is taken on every selected timeline');
+      else this.say('The next half-turn is taken on every selected timeline');
     });
   }
 
@@ -727,7 +739,7 @@ export class Editor {
 
   deleteSelection() {
     if (!this.selection.size) return;
-    if (this.selection.size >= this.m.boards.size) return toast('At least one board stays', { error: true });
+    if (this.selection.size >= this.m.boards.size) return this.say('At least one board stays', { error: true });
     this.change((m) => {
       for (const k of this.selection) m.boards.delete(k);
       this.selection.clear();
@@ -756,7 +768,7 @@ export class Editor {
     const ks = [...this.selection].map(unkey);
     const l0 = Math.min(...ks.map((k) => k[0])), v0 = Math.min(...ks.map((k) => k[1]));
     this.clipboard = { w: this.m.w, h: this.m.h, boards: ks.map(([l, v]) => [l - l0, v - v0, this.m.boards.get(key(l, v)).slice()]) };
-    toast(`${ks.length} board${ks.length === 1 ? '' : 's'} copied: Ctrl+V pastes where the pointer is`);
+    this.say(`${ks.length} board${ks.length === 1 ? '' : 's'} copied: Ctrl+V pastes where the pointer is`);
   }
 
   /** Paste copied boards with their top-left at the slot under the pointer (or as new
@@ -764,7 +776,7 @@ export class Editor {
   paste() {
     const c = this.clipboard;
     if (!c) return;
-    if (c.w !== this.m.w || c.h !== this.m.h) return toast('The copied boards are another size', { error: true });
+    if (c.w !== this.m.w || c.h !== this.m.h) return this.say('The copied boards are another size', { error: true });
     let at = this.hoverSlot;
     if (!at) {
       const rows = [...this.m.rows().keys()];
@@ -802,19 +814,19 @@ export class Editor {
       m.w = w;
       m.h = h;
     }, { fit: true });
-    if (lost) toast(`${lost} piece${lost === 1 ? '' : 's'} beyond the new size removed (Ctrl+Z brings them back)`);
+    if (lost) this.say(`${lost} piece${lost === 1 ? '' : 's'} beyond the new size removed (Ctrl+Z brings them back)`);
   }
 
   togglePromo(p) {
     const has = this.m.promos.includes(p);
-    if (has && this.m.promos.length === 1) return toast('Pawns need something to promote to');
+    if (has && this.m.promos.length === 1) return this.say('Pawns need something to promote to');
     this.change((m) => { m.promos = has ? m.promos.filter((x) => x !== p) : PROMOS.filter((x) => x === p || m.promos.includes(x)); });
   }
 
   loadPreset(name) {
     const v = this.variants.find((x) => x.name === name);
     const m = v && this.modelOf(v.position);
-    if (!m) return toast('Could not load ' + name, { error: true });
+    if (!m) return this.say('Could not load ' + name, { error: true });
     this.m = m;
     this.selection.clear();
     this.picked = null;
@@ -842,17 +854,17 @@ export class Editor {
   }
 
   showFenError(msg) {
-    $('#ed-fen-error').textContent = msg || '';
-    $('#ed-fen-error').classList.toggle('hidden', !msg);
-    $('#ed-fen').classList.toggle('bad', !!msg);
+    this.ctl('fen-error').textContent = msg || '';
+    this.ctl('fen-error').classList.toggle('hidden', !msg);
+    this.ctl('fen').classList.toggle('bad', !!msg);
   }
 
   async copyText(text, msg) {
     try {
       await navigator.clipboard.writeText(text);
-      toast(msg);
+      this.say(msg);
     } catch (e) {
-      toast('Could not copy: ' + e.message, { error: true });
+      this.say('Could not copy: ' + e.message, { error: true });
     }
   }
 
@@ -861,8 +873,8 @@ export class Editor {
     const text = e.clipboardData && e.clipboardData.getData('text');
     if (!text || !/[[:]/.test(text) && !this.variants.some((v) => v.name === text.trim())) return;
     e.preventDefault();
-    if (this.applyText(text)) toast('Position pasted');
-    else toast('The clipboard holds no position', { error: true });
+    if (this.applyText(text)) this.say('Position pasted');
+    else this.say('The clipboard holds no position', { error: true });
   }
 
   // ---------------------------------------------------------------- leaving the editor
@@ -966,21 +978,21 @@ export class Editor {
 
   renderPanel(keepText) {
     const m = this.m;
-    $$('.ed-tools button').forEach((b) => b.classList.toggle('on', b.dataset.tool === this.tool));
-    $$('#ed-palette button').forEach((b) => b.classList.toggle('on', this.tool === 'piece' && b.dataset.piece === this.piece));
-    $('#ed-hint').textContent = this.hint();
-    $('#ed-undo').disabled = this.at <= 0;
-    $('#ed-redo').disabled = this.at >= this.history.length - 1;
-    $('#ed-w').value = m.w;
-    $('#ed-h').value = m.h;
-    $$('#ed-layout button').forEach((b) => b.classList.toggle('on', (b.dataset.even === '1') === m.even));
-    $$('#ed-promos button').forEach((b) => b.classList.toggle('on', m.promos.includes(b.dataset.p)));
+    $$('.ed-tools button', this.root).forEach((b) => b.classList.toggle('on', b.dataset.tool === this.tool));
+    $$('button', this.ctl('palette')).forEach((b) => b.classList.toggle('on', this.tool === 'piece' && b.dataset.piece === this.piece));
+    this.ctl('hint').textContent = this.hint();
+    this.ctl('undo').disabled = this.at <= 0;
+    this.ctl('redo').disabled = this.at >= this.history.length - 1;
+    this.ctl('w').value = m.w;
+    this.ctl('h').value = m.h;
+    $$('button', this.ctl('layout')).forEach((b) => b.classList.toggle('on', (b.dataset.even === '1') === m.even));
+    $$('button', this.ctl('promos')).forEach((b) => b.classList.toggle('on', m.promos.includes(b.dataset.p)));
     // The selection.
     const sel = [...this.selection].filter((k) => m.boards.has(k));
-    $('#ed-selection').classList.toggle('hidden', !sel.length || this.tool !== 'boards');
+    this.ctl('selection').classList.toggle('hidden', !sel.length || this.tool !== 'boards');
     if (sel.length) {
       const [l, v] = unkey(sel[0]);
-      $('#ed-sel-title').textContent = sel.length === 1
+      this.ctl('sel-title').textContent = sel.length === 1
         ? `L${label(l, m.even)} T${v >> 1} · ${v & 1 ? 'Black' : 'White'}'s board`
         : `${sel.length} boards`;
     }
@@ -989,7 +1001,7 @@ export class Editor {
   }
 
   renderText(force) {
-    const fen = $('#ed-fen');
+    const fen = this.ctl('fen');
     if (force || document.activeElement !== fen) {
       fen.value = this.m.text();
       this.showFenError(null);
@@ -1039,10 +1051,15 @@ export class Editor {
       if (!n) line('note', `${c === 'w' ? 'White' : 'Black'} has no king (or royal queen) on its latest boards: it cannot be checkmated.`);
     }
     if (backPawn) line('note', 'A pawn on its last rank can never move.');
-    $('#ed-status').replaceChildren(...rows);
-    $('#ed-analyse').disabled = !r.valid;
-    $('#ed-play').disabled = !r.valid || !playable;
-    $('#ed-play').title = !r.valid ? 'Not a valid position yet' : playable ? 'Play on from this position: against the computer, a friend or online' : 'The game is already over here';
+    this.ctl('status').replaceChildren(...rows);
+    this.renderLeave(r.valid, playable);
+  }
+
+  /** The ways out of the editor: open only from a real position. */
+  renderLeave(valid, playable) {
+    this.ctl('analyse').disabled = !valid;
+    this.ctl('play').disabled = !valid || !playable;
+    this.ctl('play').title = !valid ? 'Not a valid position yet' : playable ? 'Play on from this position: against the computer, a friend or online' : 'The game is already over here';
   }
 
   // ---------------------------------------------------------------- drawing (board.js calls these)

@@ -1464,8 +1464,58 @@
     <h2 id="chapter-title">New chapter</h2>
     <label class="field"><span>Name</span><input class="input" id="chapter-name" maxlength="80" required></label>
     <div id="chapter-new">
-      <div class="seg" id="chapter-tabs" role="tablist"><button type="button" role="tab" data-v="empty">Empty</button><button type="button" role="tab" data-v="game">Game or position</button></div>
+      <div class="seg" id="chapter-tabs" role="tablist"><button type="button" role="tab" data-v="empty">Empty</button><button type="button" role="tab" data-v="edit">Editor</button><button type="button" role="tab" data-v="game">Game or position</button></div>
       <div id="chapter-empty" class="field"><span>Start position</span><div class="variant-selector" id="chapter-variant"></div></div>
+      <div id="chapter-edit" class="ce">
+        <div class="ce-board">
+          <canvas id="ce-board" aria-label="Position being set up"></canvas>
+          <div class="ce-view" role="toolbar" aria-label="View">
+            <button type="button" class="tool" id="ce-fit" title="Fit all boards" aria-label="Fit all boards"><svg><use href="#i-fit"/></svg></button>
+            <button type="button" class="tool" id="ce-zoom-in" title="Zoom in" aria-label="Zoom in"><svg><use href="#i-plus"/></svg></button>
+            <button type="button" class="tool" id="ce-zoom-out" title="Zoom out" aria-label="Zoom out"><svg><use href="#i-minus"/></svg></button>
+          </div>
+        </div>
+        <div class="ce-side">
+          <div class="ce-top">
+            <div class="seg" id="ce-player" aria-label="Side to move"><button type="button" data-c="0">White to move</button><button type="button" data-c="1">Black to move</button></div>
+            <button type="button" class="icon-btn sm" id="ce-undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg><use href="#i-undo"/></svg></button>
+            <button type="button" class="icon-btn sm" id="ce-redo" title="Redo (Ctrl+Y)" aria-label="Redo"><svg><use href="#i-redo"/></svg></button>
+          </div>
+          <div class="ed-tools" role="toolbar" aria-label="Editor tools">
+            <button type="button" data-tool="move" title="Drag a piece anywhere; drop it off the boards to remove it"><svg><use href="#i-hand"/></svg><span>Move</span></button>
+            <button type="button" data-tool="boards" title="Add, move and delete boards and timelines"><svg><use href="#i-grid"/></svg><span>Boards</span></button>
+            <button type="button" data-tool="erase" title="Click or drag over pieces to remove them"><svg><use href="#i-eraser"/></svg><span>Erase</span></button>
+            <button type="button" data-tool="unmoved" title="Which kings and rooks can castle, which pawns can move two squares"><svg><use href="#i-star"/></svg><span>Unmoved</span></button>
+          </div>
+          <div class="ed-palette" id="ce-palette"></div>
+          <button type="button" class="link-btn ce-fairy" id="ce-fairy">More pieces</button>
+          <p class="ed-hint" id="ce-hint"></p>
+          <div class="ce-selection hidden" id="ce-selection">
+            <div class="ed-sel-head"><strong id="ce-sel-title"></strong><button type="button" class="link-btn" id="ce-sel-none">Deselect</button></div>
+            <div class="ed-sel-actions">
+              <button type="button" class="btn sm" id="ce-extend" title="Copy each selected board to the next half-turn of its timeline">Copy to next turn</button>
+              <button type="button" class="btn sm" id="ce-branch" title="Start a new timeline from each selected board">New timeline</button>
+              <button type="button" class="btn sm" id="ce-sel-clear">Clear pieces</button>
+              <button type="button" class="btn sm" id="ce-sel-swap" title="Mirror the boards top to bottom and swap the pieces' colours">Swap colours</button>
+              <button type="button" class="btn sm danger" id="ce-sel-delete">Delete</button>
+            </div>
+          </div>
+          <div class="ed-status" id="ce-status" aria-live="polite"></div>
+          <div class="ce-start">
+            <select class="input" id="ce-preset" aria-label="Start from"></select>
+            <button type="button" class="btn sm" id="ce-clear" title="Remove every piece, keep the boards">Clear pieces</button>
+            <button type="button" class="btn sm" id="ce-empty" title="One empty board">Empty board</button>
+          </div>
+          <details class="ce-more">
+            <summary>Board size, timelines, promotion</summary>
+            <div class="ed-grid">
+              <div class="field"><span>Board size</span><div class="ed-row ed-size"><select class="input" id="ce-w" aria-label="Files"></select><span>×</span><select class="input" id="ce-h" aria-label="Ranks"></select></div></div>
+              <div class="field"><span>Timelines</span><div class="seg ed-layout" id="ce-layout"><button type="button" data-even="0" title="One middle timeline, L0">Odd</button><button type="button" data-even="1" title="Two middle timelines, L-0 and L+0">Even</button></div></div>
+            </div>
+            <div class="field"><span>Pawns promote to</span><div class="ed-promos" id="ce-promos"></div></div>
+          </details>
+        </div>
+      </div>
       <div id="chapter-game">
         <label class="field"><span>5dpgn, 5DUCI, or a link to a game on this site (several games make a chapter each)</span><textarea class="input" id="chapter-text" rows="6" spellcheck="false"></textarea></label>
         <div class="field-row"><label class="field"><span>From a file</span><input type="file" id="chapter-file"></label><label class="field"><span>From Your games</span><select class="input" id="chapter-games"></select></label></div>

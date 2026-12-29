@@ -970,9 +970,10 @@ export class Study {
       remove: async () => { await query('study_delete', { p_id: this.s.id }); goTo('./study'); } });
   }
 
-  newChapter(text = null) {
+  /** The new chapter form; `tab` 'edit' opens it on the editor, with the position on the board. */
+  newChapter(text = null, tab = null) {
     if (!this.canWrite) return;
-    openChapterForm({ n: this.s.chapters.length + 1, black: this.a.board.flipped, variants: this.a.variants, text,
+    openChapterForm({ n: this.s.chapters.length + 1, black: this.a.board.flipped, variants: this.a.variants, text, tab, position: this.a.view && this.a.view.position,
       save: async (chapters) => {
         const r = await query('study_chapter_add', { p_id: this.s.id, p_chapters: chapters, p_sri: this.sri });
         this.s.chapters = r.chapters;
