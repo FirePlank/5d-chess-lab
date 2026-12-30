@@ -34,8 +34,6 @@ const CONFIRM_MS = 3000;
  */
 const UNTIMED_CLOCK = { movetime: null, timeLeft: 30000, increment: 3900 };
 const UNTIMED_MOVETIME = 3000;
-/** Without a clock to watch, Kairos's status counts the seconds from here on (ms). */
-const THINKING_COUNT_MS = 3000;
 /** Kairos's search is tried this many times (the engine restarted between) before the game is aborted. */
 const ENGINE_TRIES = 3;
 /** Positions the rules end: Kairos has no action there, and the server ends the game. */
@@ -884,7 +882,6 @@ export class OnlineGame {
     }
     if (this.searchFor === r.ply) return;
     this.searchFor = r.ply;
-    this.thinkingSince = performance.now();
     const position = view.position;
     const level = r.engine_level || 8;
     const left = this.timeLeft(r.engine_color);
@@ -901,12 +898,6 @@ export class OnlineGame {
     const p = this.engine.search({ position, newGame: r.ply <= 1, book: r.engine_book !== false, skillLevel: level, ...limits });
     this.searchId = this.engine.reqId;
     p.catch((e) => this.engineFailed(e));
-  }
-
-  /** Kairos's status on its turn: in a game without a clock, with the seconds of a long search. */
-  thinkingText() {
-    const ms = this.row.base_ms == null && this.searchFor === this.row.ply ? performance.now() - this.thinkingSince : 0;
-    return ms >= THINKING_COUNT_MS ? `Kairos is thinking… ${Math.floor(ms / 1000)} s` : 'Kairos is thinking…';
   }
 
   stopEngine() {
@@ -1327,12 +1318,8 @@ export class OnlineGame {
 
   /** Draws the clocks; returns when they should be drawn next (ms). */
   tick() {
-    if (!this.active || !this.row) return 250;
+    if (!this.active || !this.row || this.row.base_ms == null) return 250;
     const r = this.row;
-    if (r.base_ms == null) {
-      if (this.live() && !this.pending && r.engine_color && r.to_move === r.engine_color) $('#og-status').textContent = this.thinkingText();
-      return 250;
-    }
     const past = this.pastClocks();
     // A spectator reads the game again now and then: a realtime message that never came (a
     // dropped connection, the row gone right after the end) must not leave it watching a
@@ -1453,7 +1440,7 @@ export class OnlineGame {
     let status = '';
     if (r && this.live()) {
       if (this.pending) status = 'Sending…';
-      else if (r.engine_color && r.to_move === r.engine_color) status = this.thinkingText();
+      else if (r.engine_color && r.to_move === r.engine_color) status = 'Kairos is thinking…';
       else if (this.role) status = r.to_move === this.role ? 'Your move' : "Opponent's move";
       else status = `${r.to_move === 1 ? 'White' : 'Black'} to move`;
     } else if (result) status = '';
