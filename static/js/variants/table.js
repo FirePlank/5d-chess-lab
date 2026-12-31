@@ -728,8 +728,8 @@ export class Table {
       if (this.host) this.page.hostAnalysis(this.v.id, this.host);
       else this.page.mount(this.v, rec, { live: true });
     };
-    if (!this.rec.turns.length && !(this.tree && this.tree[0].children.length)) return goTo();
-    confirmDialog('Clear the board?', { text: 'The moves on the board are cleared.', ok: 'Clear' }).then((ok) => { if (ok) goTo(); });
+    if (!this.rec.turns.length && !(this.tree && this.tree[0].children.length)) return go();
+    confirmDialog('Clear the board?', { text: 'The moves on the board are cleared.', ok: 'Clear' }).then((ok) => { if (ok) go(); });
   }
 
   /** The camera on the boards of turn `t`: where its moves were played and the boards they made. */
@@ -965,7 +965,7 @@ export class Table {
   }
 
   // ---- stepping through the game
-  goTo(i) {
+  go(i) {
     if (this.analysis) {
       // The analysis board shows a node: the first, a turn of its line, or its line's end.
       let c = this.node;

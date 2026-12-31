@@ -164,7 +164,7 @@ export class VariantReview {
   changed(now = false) {
     clearTimeout(this.timer);
     const go = () => { if (!this.t.stopped) { this.t.render(); } };
-    if (now) goTo(); else this.timer = setTimeout(go, 150);
+    if (now) go(); else this.timer = setTimeout(go, 150);
   }
 
   // ---- what the board shows

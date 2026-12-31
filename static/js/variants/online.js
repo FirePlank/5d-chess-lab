@@ -943,7 +943,7 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
       }, (e) => { report(e); this.refresh(); });
     }
 
-    goTo(i) {
+    go(i) {
       if (this.hidden && !this.revealed) return; // a hidden game's past is the players' secret
       super.go(i);
     }
