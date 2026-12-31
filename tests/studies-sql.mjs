@@ -223,6 +223,36 @@ await fails(as('admin', 'study_delete', { p_id: id }), /owner/);
 await as('admin', 'study_delete', { p_id: c2.id });
 await as('alice', 'study_delete', { p_id: id });
 assert.equal((await q('select count(*)::int as n from private.study_chapters where study = $1', [id]))[0].n, 0);
+// Interactive chapters finished: a guest's, which go to the account signed in to on that browser.
+{
+  const [G1, G2] = ['guestGuestGuestGuestGuest1', 'guestGuestGuestGuestGuest2'];
+  const L = await as('alice', 'study_create', { p_study: { name: 'Lessons', visibility: 'public' }, p_chapters: ['a', 'b', 'c'].map((n) => chapter(n, { mode: 'lesson' })).concat(chapter('plain')) });
+  const [a, b2, c3, plain] = (await as('alice', 'study_load', { p_id: L.id })).chapters.map((x) => x.id);
+  const done = (who, t) => as(who, 'study_lessons', { p_token: t, p_id: L.id });
+  const mark = (who, t, ch, solved, study = L.id) => as(who, 'study_lesson', { p_token: t, p_id: study, p_chapter: ch, p_solved: solved });
+  assert.deepEqual(await done(null, G1), {});
+  await mark(null, G1, a, false); await mark(null, G1, b2, true); await mark(null, G1, b2, false); await mark(null, G1, plain, true); await mark(null, G1, 'nope', true);
+  assert.deepEqual(await done(null, G1), { [a]: false, [b2]: true });
+  assert.deepEqual(await done(null, G2), {});
+  // Bob signs in there: his now, on every browser of his, and no longer the guest's.
+  await as('bob', 'account_link', { p_token: G2 });
+  await mark('bob', G2, a, true); await mark('bob', G2, c3, false);
+  await as('bob', 'account_link', { p_token: G1 });
+  for (const t of [G1, G2]) assert.deepEqual(await done('bob', t), { [a]: true, [b2]: true, [c3]: false });
+  assert.equal((await q(`select count(*)::int as n from private.study_lessons where player not like 'u:%'`))[0].n, 0);
+  // Signed out, the browser is a guest again; a private study tells nothing.
+  await as('bob', 'account_unlink', { p_token: G1 });
+  assert.deepEqual(await done(null, G1), {});
+  await as('alice', 'study_edit', { p_id: L.id, p_study: { visibility: 'private' } });
+  await fails(done('bob', G2), /private/);
+  await fails(mark('bob', G2, a, true), /private/);
+  await as('alice', 'study_edit', { p_id: L.id, p_study: { visibility: 'public' } });
+  // Gone with the chapter, and with the account.
+  await as('alice', 'study_chapter_delete', { p_id: L.id, p_chapter: a });
+  assert.deepEqual(await done('bob', G2), { [b2]: true, [c3]: false });
+  await as('bob', 'account_delete', { p_confirm: 'Bob' });
+  assert.equal((await q('select count(*)::int as n from private.study_lessons'))[0].n, 0);
+}
 // A big chapter: many actions at once stay quick.
 const big = { r: { k: [] } };
 let p = 'r';

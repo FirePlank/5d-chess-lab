@@ -42,6 +42,8 @@ contributor tries stays in their page; turning it on again reloads the saved cha
 - Hide next moves: a reader sees the main line only as far as they have stepped.
 - Interactive lesson: the reader finds the main line's actions; variations are the known wrong
   answers and their comments say why; each position can have a hint and an answer to anything else.
+  Once finished, or its solution looked at, the chapter's moves and 5dpgn are open to that reader for
+  good (Analyse): `private.study_lessons`, a guest's by browser, moved to the account they sign in to.
 
 ## Files
 

@@ -8,7 +8,7 @@
 // of the board's tree the difference is what is sent, so every way of adding, deleting and
 // ordering actions is saved by the same code. SYNC and REC are lichess's: in sync, everyone is
 // on the same position; recording, what a contributor does is saved.
-import { live, query, report, tab } from './net.js';
+import { live, query, report, rpc, tab } from './net.js';
 import { account, openSignIn, profileHref } from './account.js';
 import { moveText } from './notation.js';
 import { $, el, svg, toast, confirmDialog, store, debounce } from './util.js';
@@ -81,6 +81,7 @@ export class Study {
     const run = this.run = {};
     this.ready = false;
     this.s = null;
+    this.lessons = {}; // interactive chapters finished (true) or seen the solution of (false), by id
     this.lesson = new Lesson(this);
     document.body.classList.add('in-study');
     this.host.classList.remove('hidden');
@@ -106,6 +107,7 @@ export class Study {
     this.show(s.chapter, this.sync ? s.at.node : 'r');
     this.connect();
     this.loadChat();
+    this.loadLessons();
     window.dispatchEvent(new Event('study-opened')); // an invitation read (header.js)
   }
 
@@ -656,7 +658,7 @@ export class Study {
         el('span', { class: 'st-n', text: String(i + 1) }),
         el('a', { class: 'st-name', href: `./study/${this.s.id}/${c.id}`, title: c.name, text: c.name, draggable: 'false' }),
         c.result && c.result !== '*' ? el('span', { class: 'st-res', text: c.result.replace('1/2-1/2', '½-½') }) : null,
-        c.mode === 'lesson' ? svg('i-puzzle', 'st-mode') : null,
+        c.mode !== 'lesson' ? null : this.lessons[c.id] ? el('span', { class: 'st-solved', title: 'Solved' }, svg('i-check')) : svg('i-puzzle', 'st-mode'),
         w ? el('button', { type: 'button', class: 'icon-btn sm', title: 'Edit chapter', 'aria-label': `Edit ${c.name}`, onclick: () => this.editChapter(c.id) }, svg('i-gear')) : null);
       if (w) this.sortable(row);
       return row;
@@ -666,6 +668,28 @@ export class Study {
     const on = box.querySelector('.on');
     if (on && box.scrollHeight > box.clientHeight) box.scrollTop = Math.max(0, on.offsetTop - box.offsetTop - box.clientHeight / 2);
     this.renderTabs();
+  }
+
+  /** Which interactive chapters this player has been through: the browser's as a guest, else the account's. */
+  async loadLessons() {
+    if (!this.s.chapters.some((c) => c.mode === 'lesson')) return;
+    const run = this.run;
+    let had;
+    try { had = await rpc('study_lessons', { p_id: this.s.id }); } catch (e) { return; }
+    if (this.run !== run || !had) return;
+    // One finished meanwhile stays so.
+    for (const [id, solved] of Object.entries(had)) this.lessons[id] = solved || !!this.lessons[id];
+    this.renderChapters();
+    this.lesson.render();
+  }
+
+  /** The reader finished the interactive chapter shown (`solved`), or looked at its solution. */
+  lessonDone(solved) {
+    const id = this.chapter.id, had = this.lessons[id];
+    if (this.canWrite || had || (had === false && !solved)) return;
+    this.lessons[id] = solved;
+    if (solved) this.renderChapters();
+    rpc('study_lesson', { p_id: this.s.id, p_chapter: id, p_solved: solved }).catch((e) => console.warn('study lesson:', e.message));
   }
 
   /** Chapters are put in order by dragging their number (touch and mouse alike). */

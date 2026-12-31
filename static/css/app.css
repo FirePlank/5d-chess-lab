@@ -2273,6 +2273,8 @@ html[data-board="classic"][data-theme="dark"] .tool:hover { background: #474750;
 .st-name { flex: 1; min-width: 0; padding: 7px 4px; color: var(--text); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-ch.on .st-name { color: var(--strong); font-weight: 600; }
 .st-res { flex: none; font-size: 12px; color: var(--muted); }
+.st-solved { flex: none; display: flex; color: var(--good); }
+.st-solved svg { width: 15px; height: 15px; }
 .st-mode { flex: none; width: 14px; height: 14px; color: var(--muted); }
 .st-ch .icon-btn { opacity: 0; }
 .st-ch:hover .icon-btn, .st-ch.on .icon-btn, .st-ch .icon-btn:focus-visible { opacity: 1; }
@@ -2373,6 +2375,8 @@ html[data-board="classic"][data-theme="dark"] .tool:hover { background: #474750;
 .study-lesson[data-state="end"] .sl-head strong { color: var(--good); }
 .sl-text { font-size: 15px; line-height: 1.55; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
 .sl-hint { padding: var(--s2) var(--s3); border-left: 3px solid var(--accent); background: var(--inset); font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sl-open { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.study-lesson.panel[data-state="open"] { padding: var(--s2) var(--s3); }
 .sl-acts { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .sl-acts svg { width: 15px; height: 15px; }
 
