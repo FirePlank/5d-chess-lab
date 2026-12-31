@@ -125,6 +125,7 @@ jobs:
           node tests/profiles-sql.mjs
           node tests/studies-sql.mjs
           node tests/movesign.mjs
+          node tests/methods.mjs
           deno run -A tests/online-fn.ts
           node --experimental-strip-types tests/variants-handbrain.mjs
           node --experimental-strip-types tests/variants-bughouse-fn.mjs
@@ -229,6 +230,7 @@ jobs:
           node tests/profiles-sql.mjs
           node tests/studies-sql.mjs
           node tests/movesign.mjs
+          node tests/methods.mjs
           deno run -A tests/online-fn.ts
           node --experimental-strip-types tests/variants-handbrain.mjs
           node --experimental-strip-types tests/variants-bughouse-fn.mjs
