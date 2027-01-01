@@ -121,7 +121,7 @@ export class Study {
     this.run = null;
     this.disconnect();
     this.lesson.stop();
-    this.a.board.keepMarks = false;
+    this.a.board.keepMarks = this.a.board.onMarksCleared = null;
     this.a.board.setMarks(null);
     document.body.classList.remove('in-study', 'study-lesson', 'study-no-engine', 'study-conceal', 'study-no-players');
     this.host.classList.add('hidden');
@@ -161,7 +161,10 @@ export class Study {
     a.cur = this.nodes.get(at) ?? 0;
     a.flipped = !!c.black;
     a.applyFlip();
-    a.board.keepMarks = true;
+    // Drawings being recorded stay through clicks; anyone else's go as the setting says, back with
+    // the move they belong to. In a lesson the author's stay, and the reader's own go.
+    a.board.keepMarks = () => this.writing || (this.lesson.playing && !this.drewOver());
+    a.board.onMarksCleared = () => { if (this.lesson.playing) a.board.setMarks(this.noteAt(a.cur)?.s || null); };
     a.board.fitted = false;
     this.ready = true;
     this.following = true;
@@ -551,6 +554,12 @@ export class Study {
     if (!this.writing || !this.server[this.idOf(this.a.cur)] || this.a.input.active) return;
     const m = this.a.board.getMarks();
     this.note({ t: 'marks', s: m.squares.length || m.arrows.length ? m : null });
+  }
+
+  /** Whether the board's drawings are not just the author's for this move. */
+  drewOver() {
+    const m = this.a.board.getMarks(), s = this.noteAt(this.a.cur)?.s || {};
+    return m.squares.length !== (s.squares || []).length || m.arrows.length !== (s.arrows || []).length;
   }
 
   toggleGlyph(id) { this.note({ t: 'glyphs', g: toggleGlyph(this.noteAt(this.a.cur)?.g, id) }); }

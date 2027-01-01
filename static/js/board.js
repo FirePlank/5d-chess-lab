@@ -219,7 +219,10 @@ export class MultiverseView {
     // The user's markers (as 5dcol): squares and arrows, by board (l, v) and square, kept
     // until a new game; `pendingArrow` is a Ctrl+right-clicked square awaiting its end.
     this.marks = { squares: new Map(), arrows: new Map() };
-    this.keepMarks = false; // a study keeps its drawings: clicks and moves leave them
+    // A study's: whether clicks and moves leave the drawings now (they are being recorded), and
+    // what to do once they were cleared.
+    this.keepMarks = null;
+    this.onMarksCleared = null;
     this.pendingArrow = null;
     this.markDrag = null;
     this.colors = {};
@@ -1124,14 +1127,13 @@ export class MultiverseView {
             if (boards.length) this.showBoards(boards, true);
           }
           this.redraw();
-        } else if (this.hasMarks() && !prefs.lingeringMarks && !this.keepMarks) {
+        } else if (this.passMarks()) {
           // A single left click (not a drag: that pans) clears the marks, and only that, as
           // on lichess: it does not also select a piece.
-          this.clearMarks();
         } else {
           const sq = this.pick(e.offsetX, e.offsetY);
           // Lingering marks stay through clicks on the boards; a click on empty space clears them.
-          if (!sq && this.hasMarks()) { this.clearMarks(); this.drawnByHand(); }
+          if (!sq && this.hasMarks()) { this.clearMarks(); this.drawnByHand(); if (this.onMarksCleared) this.onMarksCleared(); }
           if (this.onSquare) this.onSquare(sq, e);
         }
       }
@@ -2193,7 +2195,15 @@ export class MultiverseView {
     return this.marks.squares.size > 0 || this.marks.arrows.size > 0 || !!this.pendingArrow;
   }
 
-  /** Remove every marker (a click, a move played, a new game). */
+  /** A click or a move played: the markers go, unless they linger (the setting, or a study's). True if they went. */
+  passMarks() {
+    if (!this.hasMarks() || prefs.lingeringMarks || (this.keepMarks && this.keepMarks())) return false;
+    this.clearMarks();
+    if (this.onMarksCleared) this.onMarksCleared();
+    return true;
+  }
+
+  /** Remove every marker. */
   clearMarks() {
     const had = this.marks.squares.size > 0 || this.marks.arrows.size > 0;
     this.marks.squares.clear();
