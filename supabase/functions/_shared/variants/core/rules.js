@@ -1352,7 +1352,7 @@ export function findLegalTurn(st, seat, { budget = st.rs.searchBudget || SEARCH_
     }
     // Forward checking: every must-move timeline's moves that do not hand the next player a
     // royal; the timeline with the fewest goes first, and one with none fails at once.
-    let best = null, bestLine = null, spare = null, spareLine = null, wakes = null;
+    let best = null, bestLine = null, spare = null, spareLine = null;
     const next = new Map();
     // A drop found earlier in the turn is still possible only if the hand still holds the piece
     // (an earlier drop this turn may have used it): check against the drops of this position.
@@ -1365,10 +1365,10 @@ export function findLegalTurn(st, seat, { budget = st.rs.searchBudget || SEARCH_
     for (const l of must) {
       // An earlier level's moves of this timeline, still possible. A move that landed on another
       // timeline's latest board lands on a past one once that timeline has moved this turn: it
-      // branches now, so it is tried again even if it was cut before, when such a branch wakes a
-      // timeline behind the present (which can lift the check; other branches cannot). Game 10 of seed 1714545841, Timeline Invasion: Black's only
-      // turns travel to a timeline it has just moved on, making a branch that wakes a timeline
-      // behind the present; the reused moves left that travel out and Black was called mated.
+      // branches now and leaves that timeline its own move, so it is tried again even if it was cut
+      // before. Game 10 of seed 1714545841, Timeline Invasion, and game 20 of seed 1773925475,
+      // Timeline Tactician: Black's only turns make such a branch, and Black was called mated or
+      // stalemated.
       // (`ends`: every move of the timeline onto a latest board, cut or not, carried down.)
       const cached = pools && pools.get(l);
       let pool, ends;
@@ -1378,7 +1378,8 @@ export function findLegalTurn(st, seat, { budget = st.rs.searchBudget || SEARCH_
         for (const c of cached.ends) {
           if (lineEnd(s.lines.get(c.m.from[0])) !== c.m.from[1]) continue;
           if (lineEnd(s.lines.get(c.m.to[0])) === c.m.to[1]) ends.push(c);
-          else if (wakes ?? (wakes = wakesEarlier(s))) { if (extra) pool.push({ m: c.m, onEnd: false }); else wanted = true; }
+          else if (extra) pool.push({ m: c.m, onEnd: false });
+          else wanted = true;
         }
       } else {
         pool = candidates(s, l);
@@ -1394,15 +1395,13 @@ export function findLegalTurn(st, seat, { budget = st.rs.searchBudget || SEARCH_
       }
       next.set(l, { ok, ends });
       // A travel of this timeline onto another one that must move turns into a branch once that
-      // one has moved, and if such a branch wakes a timeline behind the present it can make the
-      // turn legal (cut now or not): then this timeline's moves now are not all its moves, and
-      // the search branches on another timeline (game 10 of seed 1714545841, Timeline Invasion).
+      // one has moved, and such a branch can make the turn legal (cut now or not): then this
+      // timeline's moves now are not all its moves, and the search branches on another timeline.
       let deferred = false;
       for (const c of ends) {
         if (c.m.from[0] !== l || c.m.to[0] === l || !must.includes(c.m.to[0])) continue;
-        if (wakes === null) wakes = wakesEarlier(s);
-        if (wakes && !extra) wanted = true;
-        deferred = wakes && extra;
+        if (extra) deferred = true;
+        else wanted = true;
         break;
       }
       if (!ok.length && !deferred) return shifts(s, null); // (its branches were not cut: it has none)
@@ -1432,18 +1431,6 @@ export function findLegalTurn(st, seat, { budget = st.rs.searchBudget || SEARCH_
       }
     }
     return shifts(s, bestLine);
-  };
-  // Whether a branch by `seat` would wake a timeline that ends before the present, moving the
-  // present back (a travel onto another timeline's board at the present makes a new timeline that
-  // starts after it, which cannot).
-  const wakesEarlier = (s) => {
-    const pv = presentV(s);
-    const nl = s.rs.seats[seat].side > 0 ? s.lmax + 1 : s.lmin - 1;
-    for (const l of activeSet(s, { l: nl, creator: seat })) {
-      const line = s.lines.get(l);
-      if (line && lineEnd(line) < pv) return true;
-    }
-    return false;
   };
   // A turn need not move on a timeline that had to move: a branch can take the present back
   // (to the new timeline, or to one it makes active), and then other timelines must move, or

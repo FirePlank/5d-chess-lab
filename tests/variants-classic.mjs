@@ -34,6 +34,26 @@ import assert from 'node:assert/strict';
   assert.ok(R.submitStatus(turn.reduce((s, m) => R.applyMove(s, m), st), 0).ok);
 }
 
+// Game 20 of seed 1773925475 (Misc - Timeline Tactician): the queen goes from -1 to 0, then the
+// king on -2 travels to the board she left, which makes a new timeline. It was called stalemate.
+{
+  const fen = [
+    'size 4x4 even fen [4/4/P*P*P*P*/K*BNR*:+0:1:w] [4/4/P*P*P*1/K*BNR*:+0:1:b]',
+    '[b3/4/P*P*P*1/K*BNR*:+0:2:w] [b3/3R/P*P*P*1/K*BN1:+0:2:b] [4/3R/P*P*b1/K*BN1:+0:3:w]',
+    '[4/4/P*P*bR/K*BN1:+0:3:b] [4/4/P*P*1R/K*bN1:+0:4:w] [4/4/P*P*1R/1KN1:+0:4:b]',
+    '[4/4/bP*1R/1KN1:+0:5:w] [4/4/KP*1R/2N1:+0:5:b] [k*bnr*/p*p*p*p*/4/4:-0:1:w]',
+    '[k*bnr*/p*p*p*p*/3P/4:-0:1:b] [k*1nr*/p*p*p*p*/3P/4:-0:2:w] [k*1nr*/p*p*Pp*/4/4:-0:2:b]',
+    '[k*1nr*/p*p*P1/4/3q:-0:3:w] [k*1nQ/p*p*2/4/3q:-0:3:b] [k*1nQ/1p*2/4/q2q:-0:4:w]',
+    '[k*1n1/1p*2/4/Q2q:-0:4:b] [2n1/1p*2/4/Q2q:-0:5:w] [2n1/1p*2/1Q2/3q:-0:5:b]',
+    '[k3/4/P*P*bR/K*BN1:-1:4:w] [k3/P3/1P*bR/K*BN1:-1:4:b] [k3/P3/1P*1R/K*BN1:-1:5:w]',
+    '[k3/P3/1P*R1/K*BN1:-1:5:b]',
+  ].join(' ');
+  const st = R.initialState(withPosition(classic, 'Travel to a board left this turn', fen));
+  const turn = R.findLegalTurn(st, 1);
+  assert.ok(Array.isArray(turn));
+  assert.ok(R.submitStatus(turn.reduce((s, m) => R.applyMove(s, m), st), 1).ok);
+}
+
 // A short run by default, from a new seed each time (so runs cover new games); a failure is
 // replayed with the seed and seconds printed below. Before a release, or after changing these
 // rules, run it longer: node tests/variants-classic.mjs 60
