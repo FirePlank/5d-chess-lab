@@ -160,7 +160,7 @@ function tileColors(v) {
 }
 
 /** Turn tiles across the whole visible area: two board slots wide, one timeline tall. */
-function drawTiles(mv, ctx, vx0, vy0, vx1, vy1) {
+export function drawTiles(mv, ctx, vx0, vy0, vx1, vy1) {
   const [tw, tb] = tileColors(mv.view);
   const g = classicGap(mv);
   const tileW = mv.n * mv.px, tileH = mv.py;
@@ -205,7 +205,7 @@ function shadow(mv, ctx, f, alpha, high) {
 }
 
 /** Line colours: purple while active, else the colour of the side whose timeline it is. */
-function lineColors(tl) {
+export function lineColors(tl) {
   if (!tl || tl.active || tl.l === 0) return { fill: C.purple, border: C.purpleDark };
   return tl.l > 0 ? { fill: C.dimW, border: C.lineInactiveW } : { fill: C.dimB, border: C.borderB };
 }

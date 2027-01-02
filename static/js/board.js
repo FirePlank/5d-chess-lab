@@ -278,7 +278,7 @@ export class MultiverseView {
       draft: v('--hl-draft'), check: v('--hl-check'), arMove: v('--ar-move'), arCheck: v('--ar-check'), arPv: v('--ar-pv'),
       arDraft: v('--ar-draft'), peek: v('--hl-peek'), peekSelect: v('--hl-peek-select'), accent: v('--accent'), font: getComputedStyle(document.body).fontFamily,
       // The perspective view's floor: timelines as the 5D Chess app's purple bands, boards' shadows.
-      floorLine: 'rgba(150, 108, 182, 0.92)', floorLineInactive: 'rgba(150, 108, 182, 0.42)', floorShadow: 'rgba(0, 0, 0, 0.3)',
+      floorLine: 'rgb(141, 102, 170)', floorLineInactive: 'rgba(150, 108, 182, 0.42)', floorShadow: 'rgba(0, 0, 0, 0.3)',
     };
     this.redraw();
   }
