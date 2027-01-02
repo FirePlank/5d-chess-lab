@@ -3,8 +3,9 @@
 // moves through time arcing over the boards between them.
 //
 // The world is the flat board's (board.js: 1 unit = 1 square, boards at (boardX(v), boardY(l))).
-// In 3D, x stays x, the flat y becomes depth z (the floor: height 0), and a board stands at the
-// front edge of its flat rectangle, its rows rising up the board. Each board is drawn by the flat
+// In 3D, x stays x and the flat y becomes depth z (the floor: height 0), both spread out so that no
+// board hides another (spread), and a board stands at the front edge of its flat rectangle, its rows
+// rising up the board. Each board is drawn by the flat
 // board's own code under one affine transform (its projection, linearised at its centre: a board
 // is small next to its distance), so everything a board shows (squares, highlights, pieces, move
 // dots, fog) is drawn once for both views. The floor and the arcs are projected point by point.
@@ -19,12 +20,12 @@ import { hexHull } from './board-hex.js';
  * camera from above, square on the screen.
  * Degrees: phi, the camera's angle above the floor; yaw, how far it is turned from looking across
  * the time axis; board, the floor direction of a board's files (0: along the time axis, -90:
- * along the timelines); lean, how far a board leans back from upright. fov: the camera's distance
+ * along the timelines; so the boards' tops rise a little to one side); lean, how far a board leans back from upright. fov: the camera's distance
  * in view widths.
  */
 export const VIEWS = {
-  parallel: { phi: 38, yaw: -21, board: 0, lean: 38, fov: 60 },
-  history: { phi: 38, yaw: -63, board: -76, lean: 38, fov: 60 },
+  parallel: { phi: 38, yaw: -21, board: 0, lean: 14, fov: 60 },
+  history: { phi: 38, yaw: -63, board: -83, lean: 14, fov: 60 },
 };
 /**
  * The flat view as the same camera: straight down, boards lying on the floor, so far away that
@@ -36,18 +37,48 @@ export const FLAT = { phi: 90, yaw: 0, board: 0, lean: 90, fov: 60 };
 /** The geometry a fraction p (0..1, eased) of the way from a to b. */
 export function blendViews(a, b, p) {
   const m = (k) => a[k] + (b[k] - a[k]) * p;
-  return { phi: m('phi'), yaw: m('yaw'), board: m('board'), lean: m('lean'), fov: Math.exp(Math.log(a.fov) + (Math.log(b.fov) - Math.log(a.fov)) * p) };
+  return { phi: m('phi'), yaw: m('yaw'), board: m('board'), lean: m('lean'), fov: Math.exp(Math.log(a.fov) + (Math.log(b.fov) - Math.log(a.fov)) * p), mix: [a, b, p] };
+}
+
+/** Clear space between a board and the one before it in the view, frames included, in squares. */
+const CLEAR = 0.9;
+
+/**
+ * How many times further apart than in the flat view the boards stand, along time and across the
+ * timelines: [x, z]. Far enough that the next board in the direction a view looks down (time in
+ * History, the timelines in Parallel) starts below the end of the one behind it. There is no
+ * perspective, so this holds at every zoom. The app's boards are 1.42 widths apart; an 8x8 board
+ * comes to about 1.5 here.
+ */
+function spread(mv, g) {
+  if (g.mix) {
+    const [a, b, p] = g.mix, q = spread(mv, a), r = spread(mv, b);
+    return [q[0] + (r[0] - q[0]) * p, q[1] + (r[1] - q[1]) * p];
+  }
+  if (g === FLAT) return [1, 1];
+  const sp = Math.sin(rad(g.phi)), sy = Math.abs(Math.sin(rad(g.yaw))), cy = Math.cos(rad(g.yaw));
+  const turn = Math.abs(rad(g.board - g.yaw)); // the files' angle to the screen
+  const slope = Math.tan(turn) * sp; // how fast a board's edges rise across the screen
+  const high = mv.bh * Math.cos(rad(g.lean - g.phi)) + CLEAR;
+  // One step of 1 moves a board down by `down` and aside by `side`, where the slope adds to it.
+  const [down, side] = g === VIEWS.history ? [sy * sp, cy] : [cy * sp, sy];
+  const step = high / (down + slope * side);
+  // Across that direction the flat view's spacing already keeps them apart, and keeps them large.
+  return g === VIEWS.history ? [Math.max(1, step / mv.px), 1] : [1, Math.max(1, step / mv.py)];
 }
 let FOV = 1.5;
 const BAND = 0.9; // half the width of a timeline's band on the floor
 const rad = (d) => (d * Math.PI) / 180;
-let SIN_P, COS_P, SIN_L, COS_L, SIN_Y, COS_Y, SIN_B, COS_B, LIE = 0, shown = null;
+let SIN_P, COS_P, SIN_L, COS_L, SIN_Y, COS_Y, SIN_B, COS_B, SX = 1, SZ = 1, LIE = 0, shown = null, size = '';
 
 /** Take the angles of `mv`'s view now (every entry point calls this, through perspCamera). */
 function use(mv) {
   const g = mv.perspGeom || VIEWS.parallel;
-  if (shown === g) return;
+  const of = `${mv.bw},${mv.bh},${mv.px},${mv.py}`;
+  if (shown === g && size === of) return;
   shown = g;
+  size = of;
+  [SX, SZ] = spread(mv, g);
   FOV = g.fov;
   SIN_P = Math.sin(rad(g.phi)); COS_P = Math.cos(rad(g.phi));
   SIN_L = Math.sin(rad(g.lean)); COS_L = Math.cos(rad(g.lean));
@@ -55,12 +86,12 @@ function use(mv) {
   SIN_B = Math.sin(rad(g.board)); COS_B = Math.cos(rad(g.board));
   // How far a board has lain down from standing (0) to flat (1): a lying board covers its flat
   // rectangle, as the flat view draws it, so that a glide to or from flat ends where flat begins.
-  const stand = VIEWS.parallel.lean;
+  const stand = VIEWS.parallel.lean; // (History's too)
   LIE = Math.max(0, Math.min(1, (g.lean - stand) / (90 - stand)));
 }
 
 /**
- * The camera this frame: it looks at the floor point (cam.x, 0, cam.y) from above, in front and a
+ * The camera this frame: it looks at the floor point under (cam.x, cam.y) from above, in front and a
  * little to the side; zooming moves it closer. Points are taken relative to that target and
  * turned by the yaw; the camera then sits at (0, D sinφ, D cosφ).
  */
@@ -68,7 +99,7 @@ export function perspCamera(mv) {
   use(mv);
   const s = mv.cam.s;
   const D = (FOV * Math.max(mv.w, mv.h)) / s;
-  return { f: s * D, tx: mv.cam.x, tz: mv.cam.y, cy: D * SIN_P, cz: D * COS_P, w: mv.w, h: mv.h };
+  return { f: s * D, tx: mv.cam.x * SX, tz: mv.cam.y * SZ, cy: D * SIN_P, cz: D * COS_P, w: mv.w, h: mv.h };
 }
 
 /** A 3D point [x, height, z] on the screen: [sx, sy, px per unit there], or null behind the camera. */
@@ -101,7 +132,7 @@ function onBoard(mv, wx, wy, top) {
  * the view's board direction (x0, top: its flat rectangle's left and top), `back` away from the camera.
  */
 function behind(mv, x0, top, across, back) {
-  const cx = x0 + mv.bw / 2, cz = top + mv.bh / 2 + (LIE * mv.bh) / 2;
+  const cx = (x0 + mv.bw / 2) * SX, cz = (top + mv.bh / 2) * SZ + (LIE * mv.bh) / 2;
   // Files along the board direction; leaning straight away from the camera (so a board's sides
   // stay upright on the screen, as the app's).
   return [cx + across * COS_B + back * SIN_Y, cz + across * SIN_B - back * COS_Y];
@@ -112,7 +143,7 @@ export function point3(mv, wx, wy) {
   use(mv);
   const row = Math.floor(wy / mv.py), top = row * mv.py;
   if (wy - top <= mv.bh) return onBoard(mv, wx, wy, top);
-  return [wx, 0, wy];
+  return [wx * SX, 0, wy * SZ];
 }
 
 /** The screen point of a world point (perspective). */
@@ -146,7 +177,7 @@ export function toWorldPersp(mv, sx, sy) {
 
 /** A floor point in the camera's turned frame (relative to its target) back in the world. */
 function unturn(cam, x, z) {
-  return [cam.tx + x * COS_Y - z * SIN_Y, cam.tz + x * SIN_Y + z * COS_Y];
+  return [(cam.tx + x * COS_Y - z * SIN_Y) / SX, (cam.tz + x * SIN_Y + z * COS_Y) / SZ];
 }
 
 /**
@@ -156,7 +187,7 @@ function unturn(cam, x, z) {
 export function panDelta(mv, dx, dy, s) {
   use(mv);
   const x = -dx / s, z = (-dy / s) / SIN_P;
-  return [x * COS_Y - z * SIN_Y, x * SIN_Y + z * COS_Y];
+  return [(x * COS_Y - z * SIN_Y) / SX, (x * SIN_Y + z * COS_Y) / SZ];
 }
 
 /** The affine transform (screen px) of board (x0, y0) linearised at its centre: [a, b, c, d, e, f]. */
@@ -201,38 +232,48 @@ function floorBand(ctx, cam, pts, hw, head) {
 }
 
 /** The floor's z under timeline l's boards (the middle of their footprint). */
-function lineZ(mv, l) { return mv.boardY(l) + mv.bh / 2 + (LIE * mv.bh) / 2 - (COS_B * mv.bh * SIN_L) / 2; }
+function lineZ(mv, l) { return (mv.boardY(l) + mv.bh / 2) * SZ + (LIE * mv.bh) / 2 - (COS_B * mv.bh * SIN_L) / 2; }
+
+/** The floor's x under the middle of the boards of column v. */
+function colX(mv, v) { return (mv.boardX(v) + mv.bw / 2) * SX; }
+/** Where timeline tl's band ends, before its arrowhead: most of the way to where its next board will stand. */
+function bandEnd(mv, tl) { return colX(mv, mv.n * tl.end[0] + tl.end[1]) + Math.max(mv.bw / 2 + 1.2, mv.px * SX * 0.7); }
+
+/** The screen point just past timeline tl's arrowhead, for its name. */
+export function lineTip(mv, tl) {
+  const p = project(perspCamera(mv), [bandEnd(mv, tl) + BAND * 2.4 + 1.3, 0, lineZ(mv, tl.l)]);
+  return p ? [p[0], p[1]] : [-1e4, -1e4];
+}
 
 /** The floor: the present, the timelines and their branches, the boards' shadows. */
 function drawFloor(mv, cam, visible) {
   const { ctx, colors: C, view: v } = mv;
   const n = mv.n;
   const rows = v.timelines.map((tl) => mv.boardY(tl.l));
-  const zTop = Math.min(...rows) - mv.bh / 2 - 0.8, zBottom = Math.max(...rows) + mv.bh * 1.5 + 0.8;
+  const zTop = (Math.min(...rows) - mv.bh / 2 - 0.8) * SZ, zBottom = (Math.max(...rows) + mv.bh * 1.5 + 0.8) * SZ;
   // The present: a band across the floor through the present's boards, in the mover's colour.
   if (!v.noPresent) {
     const pv = mv.presentV(), seat = ((pv % n) + n) % n;
-    const x = mv.boardX(pv);
+    const x = colX(mv, pv), w = mv.bw / 2 + 0.2;
     ctx.fillStyle = n > 2 && v.seatColors ? hexA(v.seatColors[seat], 0.1)
       : seat === 0 ? 'rgba(240, 240, 232, 0.07)' : 'rgba(0, 0, 0, 0.22)';
-    floorPoly(ctx, cam, [[x - 0.2, zTop], [x + mv.bw + 0.2, zTop], [x + mv.bw + 0.2, zBottom], [x - 0.2, zBottom]]);
+    floorPoly(ctx, cam, [[x - w, zTop], [x + w, zTop], [x + w, zBottom], [x - w, zBottom]]);
   }
   // Timelines: a band from the first board (or the branch point) past the last, with an arrowhead.
   const branchOf = new Map((v.branches || []).map(([l, from, t, c]) => [l, { from, v1: n * t + c }]));
   for (const tl of v.timelines) {
     const z = lineZ(mv, tl.l);
-    const vs = n * tl.start[0] + tl.start[1], ve = n * tl.end[0] + tl.end[1];
-    const xEnd = mv.boardX(ve) + mv.bw + 1.2;
+    const vs = n * tl.start[0] + tl.start[1], xEnd = bandEnd(mv, tl);
     const pts = [];
     const br = branchOf.get(tl.l);
     if (br && br.from !== tl.l && mv.timelines.has(br.from)) {
       // From the parent's band, curving across the floor into this timeline's row.
-      const z0 = lineZ(mv, br.from), x1 = mv.boardX(br.v1), x0 = x1 - 2.6;
+      const z0 = lineZ(mv, br.from), x1 = colX(mv, br.v1) - mv.bw / 2, x0 = x1 - 2.6 * SX;
       for (let i = 0; i <= 12; i++) {
         const p = i / 12, e = p * p * (3 - 2 * p);
         pts.push([x0 + (x1 - x0) * p, z0 + (z - z0) * e]);
       }
-    } else pts.push([mv.boardX(vs) - 1, z]);
+    } else pts.push([colX(mv, vs) - mv.bw / 2 - 1, z]);
     pts.push([xEnd, z]);
     ctx.fillStyle = tl.active ? C.floorLine : C.floorLineInactive;
     floorBand(ctx, cam, pts, BAND, true);
@@ -274,7 +315,7 @@ export function drawPerspective(mv, visible, drawOne, flatFloor = null) {
     // Boards lying down (a glide to or from flat): the flat view's floor fades in over the 3D
     // one, drawn through the floor's projection (affine: no perspective), so that the last
     // frame of the glide is the flat view's.
-    const o = project(cam, [0, 0, 0]), ex = project(cam, [1, 0, 0]), ez = project(cam, [0, 0, 1]);
+    const o = project(cam, [0, 0, 0]), ex = project(cam, [SX, 0, 0]), ez = project(cam, [0, 0, SZ]);
     const lie = LIE;
     const under = layer(mv, 0, () => drawFloor(mv, cam, visible));
     const flat = o && ex && ez && layer(mv, 1, () => {

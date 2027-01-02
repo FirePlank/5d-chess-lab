@@ -8,7 +8,7 @@
 import { prefs } from './prefs.js';
 import { hexCentre, hexAt, hexPath, hexShade, hexOutline } from './board-hex.js';
 import { drawSpellUnder, drawSpellOver, drawAim, aimTarget, spellsAnimate, FX_MS } from './board-spells.js';
-import { drawPerspective, toScreenPersp, toWorldPersp, arcArrow, boardMatrixAt, panDelta, faded, lying, VIEWS, FLAT, blendViews } from './board-persp.js';
+import { drawPerspective, toScreenPersp, toWorldPersp, arcArrow, boardMatrixAt, lineTip, panDelta, faded, lying, VIEWS, FLAT, blendViews } from './board-persp.js';
 import { CLASSIC, setClassicDark, classicGap, checkBoards, drawClassicBackground, drawClassicBoard, drawCoords, drawClassicLabels, sq, muteColor } from './board-classic.js';
 
 const PIECE_FILES = {
@@ -2276,8 +2276,7 @@ export class MultiverseView {
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     for (const tl of v.timelines) {
-      const ve = this.n * tl.end[0] + tl.end[1];
-      const [sx, sy] = this.toScreen(this.boardX(ve) + this.bw + 4.2, this.boardY(tl.l) + this.bh - 1.4);
+      const [sx, sy] = lineTip(this, tl);
       if (sx < 0 || sy < 26 || sx > this.w - 20 || sy > this.h - 4) continue;
       const text = 'L' + tl.label;
       const tw = ctx.measureText(text).width;
