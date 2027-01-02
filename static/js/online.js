@@ -59,6 +59,10 @@ export const NOTICES = {
   'draw-offered': ['You offered a draw.', 'Opponent offered a draw.'],
   'draw-declined': ['Draw offer declined.', 'Draw offer declined.'],
   'draw-accepted': ['Draw offer accepted.', 'Draw offer accepted.'],
+  'takeback-offered': ['You asked for a takeback.', 'Opponent asked for a takeback.'],
+  'takeback-accepted': ['Takeback accepted.', 'Takeback accepted.'],
+  'takeback-declined': ['Takeback declined.', 'Takeback declined.'],
+  'takeback-cancelled': ['Takeback cancelled.', 'Takeback cancelled.'],
   'rematch-offered': ['You offered a rematch.', 'Opponent offered a rematch.'],
   'rematch-accepted': ['Rematch accepted.', 'Rematch accepted.'],
   'disconnect-voluntary': ['You disconnected.', 'Opponent disconnected.'],
@@ -68,6 +72,35 @@ export const NOTICES = {
   'postgame-returned': ['You returned.', 'Opponent returned.'],
   'drawback-revealed': ['You revealed your drawback.', 'Opponent revealed their drawback.'],
 };
+
+/**
+ * Ms until side or seat `who` may ask for a takeback again in game `row`, after those declined or
+ * withdrawn (lichess's: 10 s, 40 s, 90 s...; the database's private.takeback_ready).
+ */
+export function takebackWait(row, who) {
+  const no = (row.takeback_no || {})[who];
+  return no ? Math.max(0, Date.parse(no.at) + 10000 * Math.min(no.n, 10) ** 2 - serverNow()) : 0;
+}
+
+/** Seconds the + beside the opponent's clock gives (the database's, and lichess's). */
+const GIVEN_S = 15;
+/** A notice of chat entry `c` in words (`mine`: the player's own). */
+export function noticeText(c, mine) {
+  if (c.notice === 'more-time') return mine ? `You gave your opponent ${c.times * GIVEN_S} seconds.` : `Opponent gave you ${c.times * GIVEN_S} seconds.`;
+  const words = NOTICES[c.notice];
+  return words ? words[mine ? 0 : 1] : c.notice;
+}
+/** Chat entries with time given several times in a row as one; `who(c)`: whose entry it is. */
+export function mergeGiven(chat, who) {
+  const out = [];
+  for (const c of chat) {
+    const last = out[out.length - 1];
+    if (c.notice !== 'more-time') out.push(c);
+    else if (last && last.notice === 'more-time' && who(last) === who(c)) last.times++;
+    else out.push({ ...c, times: 1 });
+  }
+  return out;
+}
 
 /** "White wins by checkmate." and the like, for a finished game. */
 export function resultText(result, termination) {
@@ -122,6 +155,10 @@ export class OnlineGame {
     $('#og-nav-last').onclick = () => this.step('last');
     this.confirmable($('#og-draw'), () => this.act('draw', 'game_offer_draw', {}, () => this.canOfferDraw()));
     this.confirmable($('#og-resign'), () => this.act('resign', 'game_resign', {}, () => this.live() && this.row.ply > 1));
+    $('#og-takeback').onclick = () => this.act('takeback', 'game_takeback', { p_yes: this.row.takeback_by !== this.role }, () => this.canTakeback() || this.takebackAsked());
+    $('#og-takeback-yes').onclick = (e) => this.graced(e) || this.act('takeback', 'game_takeback', { p_yes: true }, () => this.takebackOffered());
+    $('#og-takeback-no').onclick = (e) => this.graced(e) || this.act('takeback', 'game_takeback', { p_yes: false }, () => this.takebackOffered());
+    $('#og-give').onclick = () => this.act('give', 'game_give_time', {}, () => this.canGiveTime());
     $('#og-abort').onclick = () => this.act('abort', 'game_abort', {}, () => this.live() && this.row.ply <= 2);
     $('#og-draw-yes').onclick = (e) => this.graced(e) || this.act('draw-answer', 'game_answer_draw', { p_accept: true }, () => this.drawOffered());
     $('#og-draw-no').onclick = (e) => this.graced(e) || this.act('draw-answer', 'game_answer_draw', { p_accept: false }, () => this.drawOffered());
@@ -512,7 +549,7 @@ export class OnlineGame {
     if (!data) return this.evicted();
     // A read from before what realtime has told us since (it answered late) never takes the game back.
     const held = this.row;
-    if (held && ((held.result && !data.result) || data.ply < held.ply)) return;
+    if (held && ((held.result && !data.result) || (data.ply < held.ply && (data.takebacks || 0) <= (held.takebacks || 0)))) return;
     this.applyRow(data, { resync: true });
   }
 
@@ -586,8 +623,17 @@ export class OnlineGame {
   /** A new state of the game from the server (realtime, a refetch, or the page opening). */
   applyRow(row, { initial = false, resync = false } = {}) {
     const prev = this.row;
+    const back = prev && prev.id === row.id ? (row.takebacks || 0) - (prev.takebacks || 0) : 0;
+    if (back < 0) return; // from before a takeback, come late
     this.row = row;
     const lans = row.moves.map((m) => m.lan);
+    if (back) {
+      // A takeback: nothing on its way belongs to the game any more, and Kairos's search neither.
+      this.pending = this.ahead = this.queued = this.retryMove = this.turnSeen = null;
+      this.stopEngine();
+      this.input.reset();
+      resync = true;
+    }
     const atEnd = this.cur === this.lastNode();
     // Stepping back through the game: the ply being looked at (kept when the game is read afresh).
     const lookPly = atEnd || !this.tree ? null : this.tree.nodes[this.cur].ply;
@@ -658,11 +704,12 @@ export class OnlineGame {
       // A rated game of ours ended: the header shows the new rating.
       if (row.result && !prev.result && row.rated && this.role) refreshAccount();
       const opp = this.role ? 3 - this.role : null;
-      if (opp && row.draw_offer === opp && prev.draw_offer !== opp) {
+      if (opp && ((row.draw_offer === opp && prev.draw_offer !== opp) || (row.takeback_by === opp && prev.takeback_by !== opp))) {
         this.revealAt = performance.now();
         sounds.play('start', { volume: 0.6 });
       }
       if (row.result && !prev.result) this.revealAt = performance.now();
+      if (back && this.active) sounds.play('move');
     }
     if (row.rematch_id && (!prev || !prev.rematch_id)) {
       sounds.play('start');
@@ -761,12 +808,15 @@ export class OnlineGame {
     await this.send(ply, lan, signals, think);
   }
 
+  /** What an action is signed for: the game, and after takebacks which line of it (an older line's stays there). */
+  lineId() { return this.row.takebacks ? `${this.id}:${this.row.takebacks}` : this.id; }
+
   /** Show our action to the game's other pages at once, signed (movesign.js). */
   async broadcast(ply, lan) {
     const key = this.signKey, send = this.channelSend, id = this.id;
     if (!key || !send || !this.row || this.row.engine_color) return;
     try {
-      send('move', { ply, lan, sig: await movesign.sign(key, id, ply, lan) });
+      send('move', { ply, lan, sig: await movesign.sign(key, this.lineId(), ply, lan) });
     } catch (e) { /* the database's update shows it anyway */ }
   }
 
@@ -784,7 +834,7 @@ export class OnlineGame {
     if (!fits()) return;
     const r = this.row;
     const pub = r.to_move === 1 ? r.white_key : r.black_key;
-    if (!pub || !(await movesign.verify(pub, m.sig, this.id, m.ply, m.lan)) || !fits()) return;
+    if (!pub || !(await movesign.verify(pub, m.sig, this.lineId(), m.ply, m.lan)) || !fits()) return;
     let p;
     try {
       p = this.rules.call({ cmd: 'play', node: this.lastNode(), lan: m.lan });
@@ -835,7 +885,7 @@ export class OnlineGame {
     const id = this.id;
     let res;
     try {
-      res = await edge('move', { id: this.id, ply, lan, signals, ...(think != null ? { think_ms: Math.round(think) } : {}) }, { timeoutMs: MOVE_TIMEOUT_MS });
+      res = await edge('move', { id: this.id, ply, takebacks: this.row.takebacks || 0, lan, signals, ...(think != null ? { think_ms: Math.round(think) } : {}) }, { timeoutMs: MOVE_TIMEOUT_MS });
     } catch (e) {
       if (e.timeout && tries < 2 && this.id === id && this.live() && this.pending && this.pending.ply === ply) {
         return this.send(ply, lan, signals, think, tries + 1);
@@ -999,6 +1049,24 @@ export class OnlineGame {
     return this.live() && this.role && this.row.draw_offer === 3 - this.role;
   }
 
+  /** The opponent's request for a takeback stands. */
+  takebackOffered() { return this.takebacks() && this.row.takeback_by === 3 - this.role; }
+  /** Ours does. */
+  takebackAsked() { return this.takebacks() && this.row.takeback_by === this.role; }
+  /** Whether takebacks exist in this game: a casual one (the database's rule: game_takeback). */
+  takebacks() { return !!(this.live() && this.role && !this.row.rated); }
+  /** Both have moved, no request stands, and the wait after a declined one is over (against Kairos: at once). */
+  canTakeback() {
+    const r = this.row;
+    return this.takebacks() && r.ply >= 2 && r.takeback_by == null && !this.pending && takebackWait(r, this.role) === 0;
+  }
+
+  /** Whether this player may give the other more time (the database's rule: game_give_time). */
+  canGiveTime() {
+    const r = this.row;
+    return !!(this.live() && this.role && !r.rated && !r.engine_color && r.base_ms != null);
+  }
+
   canOfferDraw() {
     const r = this.row;
     if (!this.live() || !this.role || r.engine_color || r.ply <= 1 || r.draw_offer) return false;
@@ -1156,12 +1224,9 @@ export class OnlineGame {
     if (room === 'players') {
       // Going away and coming back show by the opponent's name, not in the chat (as lichess); games
       // from before the change still hold such lines.
-      lines = this.chat.filter((c) => !QUIET_NOTICES.has(c.notice)).map((c) => {
+      lines = mergeGiven(this.chat.filter((c) => !QUIET_NOTICES.has(c.notice)), (c) => c.player).map((c) => {
         const mine = c.player === this.role;
-        if (c.notice) {
-          const words = NOTICES[c.notice];
-          return el('div', { class: 'chat-notice', text: words ? words[mine ? 0 : 1] : c.notice });
-        }
+        if (c.notice) return el('div', { class: 'chat-notice', text: noticeText(c, mine) });
         return el('div', { class: 'chat-line' }, el('b', { text: mine ? 'You: ' : 'Opponent: ' }), c.message,
           mine ? null : this.flag('players', c));
       });
@@ -1446,6 +1511,18 @@ export class OnlineGame {
     } else if (result) status = '';
     $('#og-status').textContent = status;
     $('#og-status').classList.toggle('yours', !!(r && this.myTurn()));
+    $('#og-give').classList.toggle('hidden', !(r && this.canGiveTime()));
+    $('#og-takeback-ask').classList.toggle('hidden', !(r && this.takebackOffered()));
+    if (r && this.takebacks()) {
+      const asked = this.takebackAsked(), wait = takebackWait(r, this.role), b = $('#og-takeback');
+      b.classList.toggle('waiting', asked);
+      b.querySelector('span').textContent = asked ? 'Cancel' : 'Takeback';
+      b.title = asked ? 'Waiting for your opponent: click to cancel the takeback' : wait ? 'You can ask again in a moment' : r.engine_color ? 'Take your last action back' : 'Ask for a takeback';
+      b.disabled = !(asked || this.canTakeback()) || isOutstanding('takeback');
+      clearTimeout(this.takebackTimer);
+      if (wait) this.takebackTimer = setTimeout(() => { if (this.active && this.row) this.render(); }, wait + 50);
+    }
+    $('#og-takeback').classList.toggle('hidden', !(r && this.takebacks()));
     // Exactly one action block.
     const over = !!result;
     const offered = !over && this.drawOffered();

@@ -92,6 +92,22 @@ const notices = async (who, gid) => (await as(who, 'variant_chat', { p_id: gid, 
 assert.deepEqual(await notices(0, id), ['draw-offered*', 'draw-offered', 'draw-declined*', 'draw-offered', 'draw-accepted*']);
 assert.deepEqual(await notices(1, id), ['draw-offered', 'draw-offered*', 'draw-declined', 'draw-offered*', 'draw-accepted']);
 
+// ---- more time for the opponent: 15 s on their clock, in their turn too
+{
+  await noFlood();
+  const { id: t } = await create(0);
+  await join(1, t);
+  await as(0, 'variant_give_time', { p_id: t });
+  assert.deepEqual((await game(t)).clocks.map(Number), [300000, 315000]);
+  await as(1, 'variant_give_time', { p_id: t }); // White to move
+  assert.deepEqual((await game(t)).clocks.map(Number), [315000, 315000]);
+  await fails(as(2, 'variant_give_time', { p_id: t }), /not playing/);
+  assert.deepEqual((await as(0, 'variant_chat', { p_id: t, p_since: 0 })).map((x) => `${x.notice}${x.mine ? '*' : ''}`), ['more-time*', 'more-time']);
+  await q(`update public.variant_games set status = 'over' where id = $1`, [t]);
+  await as(0, 'variant_give_time', { p_id: t });
+  assert.deepEqual((await game(t)).clocks.map(Number), [315000, 315000], 'not once it is over');
+}
+
 // ---- rematch: the handshake, then the seats swapped and the same settings
 await fails(as(2, 'variant_rematch', { p_tab: tabs[2], p_id: id }), /not playing/);
 assert.deepEqual(await as(0, 'variant_rematch', { p_tab: tabs[0], p_id: id }), { waiting: true });

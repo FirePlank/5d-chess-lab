@@ -27,7 +27,7 @@ for (const f of [...Deno.readDirSync(new URL('../supabase/migrations/', import.m
 }
 const Db = {
   async game(id: string) {
-    return (await db.query('select id, position, moves, ply, result, white, black, engine_color, to_move from public.live_games where id = $1', [id])).rows[0] ?? null;
+    return (await db.query('select id, position, moves, ply, result, white, black, engine_color, to_move, takebacks from public.live_games where id = $1', [id])).rows[0] ?? null;
   },
   last: {} as Record<string, any>,
   async rpc(fn: string, args: Record<string, unknown>) {

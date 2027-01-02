@@ -76,16 +76,17 @@ export interface VariantDb {
 }
 
 /** The last position of a few games, by id (a worker often takes a game's next turn too). */
-const CACHE = new Map<string, { ply: number; st: any }>();
+const CACHE = new Map<string, { ply: number; back: number; st: any }>();
 const CACHE_MAX = 64;
 /** The timelines active in a position: the next turn's delay is the room's delay for each (5D's). */
 function activeCount(st: any): number {
   return [...st.lines.keys()].filter((l: number) => R.isActive(st, l)).length;
 }
 
-function remember(id: string, ply: number, st: any) {
+/** `back`: the game's takebacks by then (a ply alone may be another line's). */
+function remember(id: string, ply: number, back: number, st: any) {
   CACHE.delete(id);
-  CACHE.set(id, { ply, st });
+  CACHE.set(id, { ply, back, st });
   if (CACHE.size > CACHE_MAX) CACHE.delete(CACHE.keys().next().value!);
 }
 
@@ -193,11 +194,11 @@ export function openingOf(id: string, seats: number, mode: string, start: Json |
 /** The position of game g (its whole record), from the cache or by replaying the record. */
 export function positionOf(g: Json, next?: number) {
   const c = CACHE.get(g.id);
-  if (c && c.ply === g.ply) return c.st;
+  if (c && c.ply === g.ply && c.back === (g.takebacks ?? 0)) return c.st;
   // `next`: the seat of the turn being checked (it had a legal turn if that one is legal), so the
   // last position is not searched; such a position is not cached (its own search was skipped).
   const st = R.replay(rulesetOf(g), { mode: g.mode, turns: g.turns }, next == null ? {} : { next }).at(-1);
-  if (next == null) remember(g.id, g.ply, st);
+  if (next == null) remember(g.id, g.ply, g.takebacks ?? 0, st);
   return st;
 }
 
@@ -312,6 +313,7 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
       const ts = body.turn && typeof body.turn === 'object' ? body.turn.seat : null;
       if (Number.isInteger(ts) && ts !== seat && players[ts] == null && g.engines && g.engines[ts] != null && kairosRunner(g, me, ts)) seat = ts;
       if (body.ply !== g.ply) return { error: 'resync' };
+      if (body.takebacks != null && body.takebacks !== (g.takebacks ?? 0)) return { error: 'resync' };
       const t = turnShape(body.turn, seat);
       if (!t) return { error: 'illegal', message: 'That turn cannot be read.' };
       if (!t.event && seat !== g.to_move) return { error: 'resync' };
@@ -342,8 +344,24 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
         ...(Number.isFinite(think) && think >= 0 && think < 86_400_000 ? { p_think_ms: Math.round(think) } : {}),
         p_received_at: receivedAt, p_active: activeCount(next),
       });
-      if (r && r.ok && !other) remember(g.id, r.ply, next);
+      if (r && r.ok && !other) remember(g.id, r.ply, g.takebacks ?? 0, next);
       return r;
+    }
+    case 'variant_takeback': {
+      // Accepting the opponent's request: the position it goes back to is replayed here.
+      if (typeof body.id !== 'string' || body.id.length > 16) refuse('Missing game id.');
+      const g = await db.rpc('variant_get', { p_id: body.id });
+      if (!g) return { error: 'gone' };
+      if (g.status !== 'playing') return { error: 'over' };
+      const seat = (g.players as (string | null)[]).indexOf(await playerId(token));
+      if (seat < 0) return { error: 'not a player' };
+      if (g.seats !== 2 || g.takeback_by !== 1 - seat || !Number.isInteger(g.takeback_ply)) return { error: 'resync' };
+      if (VARIANTS[g.variant].rs.forRecord) g.drawbacks = await drawbacksOf(g, db);
+      const st = R.replay(rulesetOf(g), { mode: g.mode, turns: g.turns.slice(0, g.takeback_ply) }, {}).at(-1);
+      return db.rpc('variant_takeback_apply', {
+        p_token: token, p_id: g.id, p_ply: g.ply, p_target: g.takeback_ply, p_takebacks: g.takebacks,
+        p_next: R.toMove(st), p_flags: flagsFrom(st), p_active: activeCount(st),
+      });
     }
     case 'variant_hb_step': {
       const receivedAt = new Date().toISOString();
@@ -396,7 +414,7 @@ export async function handleVariant(body: Json, db: VariantDb, token: string, ta
         p_next: next.over ? null : R.toMove(next), p_result: resultOf(next), p_flags: next.over ? [] : flagsFrom(next),
         p_received_at: receivedAt, p_active: activeCount(next),
       });
-      if (out && out.ok) remember(g.id, out.ply, next);
+      if (out && out.ok) remember(g.id, out.ply, g.takebacks ?? 0, next);
       return out;
     }
     case 'variant_team': {

@@ -636,6 +636,13 @@ html[data-theme="light"] {
 .skill-pick input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .clock-delay { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--good); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .clock-delay:empty { display: none; }
+/* More time for the opponent, beside their clock (lichess's): faint until the pointer is on it. */
+.give-time { align-self: stretch; display: flex; align-items: center; justify-content: center; flex: none; width: 36px; padding: 0; border: 0; background: none; color: var(--strong); opacity: .45; cursor: pointer; transition: opacity .15s; }
+.give-time.hidden { display: none; }
+.give-time svg { width: 20px; height: 20px; }
+.give-time:hover, .give-time:focus-visible { opacity: 1; }
+.give-time:active svg { transform: scale(.85); }
+@media (pointer: coarse) { .give-time { width: 44px; } }
 .player-bar.delaying .clock { background: color-mix(in srgb, var(--accent) 35%, var(--inset)); color: var(--strong); }
 
 /* A game's panel is never cut: it is at least its players, clocks, result and buttons plus a few
@@ -1468,6 +1475,8 @@ html[data-theme="light"] .home { --hero-top: #646464; --hero-bottom: #111; }
 .og-actions .ctrl-text.confirming { color: #fff; background: linear-gradient(180deg, #d0553f, #a63a28); }
 #og-draw.confirming { background: linear-gradient(180deg, #9c7a52, #7a5c38); }
 .og-draw-offer { animation: attention-pulse 1.8s ease-in-out infinite; }
+/* A takeback asked for, waiting for the opponent: a click withdraws it. */
+.og-actions .ctrl-text.waiting { color: var(--accent); }
 .og-draw-q { flex: 2; padding-left: var(--s3); text-align: center; font-weight: 600; color: var(--strong); }
 .og-spectating { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 38px; color: var(--muted); font-size: 13px; }
 .og-spectating svg { width: 16px; height: 16px; }

@@ -469,7 +469,7 @@
       <!-- Board editor -->
       <div class="side-view hidden loading" id="side-game">
         <div class="panel play-live online-live">
-          <div class="player-bar" id="og-top"><span class="side-dot" id="og-top-dot"></span><a class="pname" id="og-top-name"></a><span class="prating" id="og-top-rating"></span><span class="clock-delay" id="og-top-delay"></span><span class="clock" id="og-top-clock"></span></div>
+          <div class="player-bar" id="og-top"><span class="side-dot" id="og-top-dot"></span><a class="pname" id="og-top-name"></a><span class="prating" id="og-top-rating"></span><span class="clock-delay" id="og-top-delay"></span><button class="give-time hidden" type="button" id="og-give" title="Give 15 seconds" aria-label="Give your opponent 15 seconds"><svg><use href="#i-plus"/></svg></button><span class="clock" id="og-top-clock"></span></div>
           <div class="disconnect-status hidden" id="og-opp">
             <p id="og-opp-text"></p>
             <div class="og-claims hidden" id="og-claims"><button class="btn" type="button" id="og-claim-win">Claim victory</button><button class="btn" type="button" id="og-claim-draw">Call a draw</button></div>
@@ -485,7 +485,13 @@
             <button class="ctrl" id="og-nav-last" type="button" title="Last (End)" aria-label="Last"><svg><use href="#i-last"/></svg></button>
           </div>
           <div class="game-result hidden" id="og-result"><span class="result-score" id="og-result-score"></span><span class="result-text" id="og-result-text"></span></div>
+          <div class="og-actions og-draw-offer hidden" id="og-takeback-ask">
+            <span class="og-draw-q">Accept takeback?</span>
+            <button class="ctrl-text" type="button" id="og-takeback-yes" title="Accept"><svg><use href="#i-check"/></svg></button>
+            <button class="ctrl-text" type="button" id="og-takeback-no" title="Decline"><svg><use href="#i-x"/></svg></button>
+          </div>
           <div class="og-actions" id="og-actions-live">
+            <button class="ctrl-text hidden" type="button" id="og-takeback" title="Ask for a takeback"><svg><use href="#i-undo"/></svg><span>Takeback</span></button>
             <button class="ctrl-text" type="button" id="og-draw" title="Offer draw"><svg><use href="#i-half"/></svg><span>Offer draw</span></button>
             <button class="ctrl-text" type="button" id="og-abort" title="Abort"><svg><use href="#i-x"/></svg><span>Abort</span></button>
             <button class="ctrl-text" type="button" id="og-resign" title="Resign"><svg><use href="#i-flag"/></svg><span>Resign</span></button>

@@ -111,8 +111,8 @@ function str(v: unknown, what: string, max = 128) {
  * The live games this isolate last played an action in, as the database had them after it: the
  * next action of the game (usually the opponent's, through this same isolate) is checked against
  * this instead of reading the row first, which saves a round trip to the database on the way
- * (docs/live_latency_audit.md). A game's actions are only ever appended, so a held game at the
- * database's ply is the database's game; game_apply_move checks the ply, the turn and the player
+ * (docs/live_latency_audit.md). Actions are only ever appended between two takebacks, so a held game
+ * with the database's count of those and its ply is the database's game; game_apply_move checks the ply, the turn and the player
  * again under the row's lock and answers 'resync' when this copy is behind: then the row is read
  * and the action checked again.
  */
@@ -166,7 +166,7 @@ export async function handle(body: Json, db: Db): Promise<Json> {
       const t0 = performance.now();
       const p = await playerId(token);
       const cached = held.get(id);
-      let r = await move(db, cached && cached.ply === body.ply ? cached : null, id, p, token, tab, lan, body, receivedAt);
+      let r = await move(db, cached && cached.ply === body.ply && cached.takebacks === (body.takebacks ?? 0) ? cached : null, id, p, token, tab, lan, body, receivedAt);
       // The held copy was behind the database: read the row and check the action again.
       if (r.stale) r = await move(db, null, id, p, token, tab, lan, body, receivedAt);
       // Where the time went in this worker (ms), for latency checks: reading the row, the rules
@@ -200,6 +200,8 @@ async function move(db: Db, g: Json | null, id: string, p: string, token: string
   if (body.ply !== g.ply || (g.engine_color == null && side !== g.to_move)) {
     return fromHeld ? { res: null as unknown as Json, stale: true } : { res: { error: 'resync' } };
   }
+  // Made before a takeback, on a line that is gone.
+  if (body.takebacks != null && body.takebacks !== g.takebacks) return fromHeld ? { res: null as unknown as Json, stale: true } : { res: { error: 'resync' } };
   const k = await rules();
   lap('core');
   let played;
@@ -212,7 +214,7 @@ async function move(db: Db, g: Json | null, id: string, p: string, token: string
   const args: Json = {
     p_token: token, p_tab: tab, p_id: id, p_ply: g.ply, p_lan: played.lan, p_san: played.san, p_full: played.sanFull,
     p_lone: played.lone, p_next_to_move: played.toMove === 'w' ? 1 : 2, p_active: played.active, p_status: played.status,
-    p_signals: signals(body.signals), p_key: await positionKey(played.boards),
+    p_signals: signals(body.signals), p_key: await positionKey(played.boards), p_takebacks: g.takebacks,
   };
   // Lag compensation: the player's think time as their page measured it (a whole number of ms
   // under a day; the database gives back at most the player's lag quota for it).
@@ -230,7 +232,7 @@ async function move(db: Db, g: Json | null, id: string, p: string, token: string
     const next = res.row as Json | undefined;
     if (next && !next.result) {
       hold(id, { id, position: next.position, moves: next.moves, ply: next.ply, result: next.result, white: next.white,
-        black: next.black, engine_color: next.engine_color, to_move: next.to_move });
+        black: next.black, engine_color: next.engine_color, to_move: next.to_move, takebacks: next.takebacks });
     } else held.delete(id);
   } else {
     held.delete(id);
@@ -246,7 +248,7 @@ function postgrest(): Db {
   const headers = { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
   return {
     async game(id) {
-      const r = await fetch(`${url}/rest/v1/live_games?id=eq.${encodeURIComponent(id)}&select=id,position,moves,ply,result,white,black,engine_color,to_move`, { headers });
+      const r = await fetch(`${url}/rest/v1/live_games?id=eq.${encodeURIComponent(id)}&select=id,position,moves,ply,result,white,black,engine_color,to_move,takebacks`, { headers });
       if (!r.ok) throw new Error(`live_games: HTTP ${r.status}`);
       return (await r.json())[0] ?? null;
     },

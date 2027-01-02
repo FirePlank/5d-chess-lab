@@ -11,7 +11,7 @@ import { roomPanel, roomFacts, seatCard } from './room-ui.js';
 import { sounds } from '../sound.js';
 import { el, svg, store, confirmDialog } from '../util.js';
 import { account, profileHref } from '../account.js';
-import { CHAT_PRESETS, NOTICES } from '../online.js'; // the standard game's chat: the same quick messages and notices
+import { CHAT_PRESETS, mergeGiven, noticeText, takebackWait } from '../online.js'; // the standard game's chat: the same quick messages and notices
 import { rowById, variantRows, edge, rpc, query, live, sb, pid, tab, serverNow, syncClock, report, setPresence, onConnection } from '../net.js';
 import { gameView, setGameView } from '../prefs.js';
 import { tcLabel, tcText, speed } from '../tc.js';
@@ -260,12 +260,18 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
       d.abort.onclick = () => this.abort();
       d.rematch = act('i-redo', 'Rematch', 'vr-rematch');
       d.rematch.onclick = (e) => this.graced(e) || this.rematch();
-      d.actions.prepend(d.drawBtn, d.abort, d.resign);
+      d.takeback = act('i-undo', 'Takeback');
+      d.takeback.onclick = () => this.takeback();
+      d.actions.prepend(d.takeback, d.drawBtn, d.abort, d.resign);
       d.newGame.before(d.rematch);
       const yes = el('button', { class: 'ctrl-text', type: 'button', title: 'Accept', onclick: (e) => this.graced(e) || this.answerDraw(true) }, svg('i-check'));
       const no = el('button', { class: 'ctrl-text', type: 'button', title: 'Decline', onclick: (e) => this.graced(e) || this.answerDraw(false) }, svg('i-x'));
       d.drawBar = el('div', { class: 'og-actions og-draw-offer vr-actions hidden' }, el('span', { class: 'og-draw-q', text: 'Accept draw offer?' }), yes, no);
       d.actions.after(d.drawBar);
+      d.takebackBar = el('div', { class: 'og-actions og-draw-offer vr-actions hidden' }, el('span', { class: 'og-draw-q', text: 'Accept takeback?' }),
+        el('button', { class: 'ctrl-text', type: 'button', title: 'Accept', onclick: (e) => this.graced(e) || this.answerTakeback(true) }, svg('i-check')),
+        el('button', { class: 'ctrl-text', type: 'button', title: 'Decline', onclick: (e) => this.graced(e) || this.answerTakeback(false) }, svg('i-x')));
+      d.actions.before(d.takebackBar);
       d.oppText = el('p');
       d.claimWin = el('button', { class: 'btn', type: 'button', text: 'Claim victory', onclick: () => this.claimAbsent(false) });
       d.claimDraw = el('button', { class: 'btn', type: 'button', text: 'Call a draw', onclick: () => this.claimAbsent(true) });
@@ -317,6 +323,34 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
       if (!this.duel || r.status !== 'playing' || o.seat < 0 || r.engines || r.draw_offer != null || this.played < 2) return false;
       const last = r.offer_plys ? r.offer_plys[o.seat] : null;
       return last == null || r.ply - last >= 2;
+    }
+
+    /** Takebacks, as the standard game's (online.js): in a game of two people, nothing hidden (the database's variant_takeback). */
+    takebacks() {
+      const o = this.online, r = o.row;
+      return r.status === 'playing' && o.seat >= 0 && this.duel && !r.engines && !r.hidden;
+    }
+    takebackOffered() { return this.takebacks() && this.online.row.takeback_by === 1 - this.online.seat; }
+    takebackAsked() { return this.takebacks() && this.online.row.takeback_by === this.online.seat; }
+    canTakeback() {
+      const o = this.online, r = o.row;
+      return this.takebacks() && this.played >= 2 && r.takeback_by == null && o.pending == null && takebackWait(r, o.seat) === 0;
+    }
+    takeback() {
+      if (this.takebackAsked()) this.act('variant_takeback', { p_yes: false });
+      else if (this.canTakeback()) this.act('variant_takeback', { p_yes: true });
+    }
+    /** Accept (through the edge function, which replays the game to there) or decline the other player's request. */
+    answerTakeback(accept) {
+      if (!this.takebackOffered()) return;
+      if (!accept) { this.act('variant_takeback', { p_yes: false }); return; }
+      edge('variant_takeback', { id: this.online.id }).then(() => this.refresh(), (e) => { report(e); this.refresh(); });
+    }
+
+    /** Whether this player may give the other more time (the database's rule: variant_give_time). */
+    canGiveTime() {
+      const o = this.online, r = o.row;
+      return r.status === 'playing' && o.seat >= 0 && this.duel && !r.engines && !!r.base_ms;
     }
 
     offerDraw() { if (this.canOfferDraw()) this.act('variant_offer_draw'); }
@@ -619,12 +653,13 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
       // The rematch started: both players go there (as the standard game's rematch_id).
       if (row.rematch_id && !prev.rematch_id && o.seat >= 0) { this.goRematch(row.rematch_id); return; }
       // The other player's draw offer: shown with a sound; its block ignores a click meant for the one before.
-      if (o.seat >= 0 && row.draw_offer != null && row.draw_offer === 1 - o.seat && prev.draw_offer !== row.draw_offer) {
+      if (o.seat >= 0 && ((row.draw_offer != null && row.draw_offer === 1 - o.seat && prev.draw_offer !== row.draw_offer)
+        || (row.takeback_by != null && row.takeback_by === 1 - o.seat && prev.takeback_by !== row.takeback_by))) {
         this.revealAt = performance.now();
         sounds.play('start', { volume: 0.6 });
       }
       if (row.status === 'over' && prev.status !== 'over') { this.revealAt = performance.now(); this.rec.blind = false; }
-      if (o.pending != null && (row.ply > o.pending || row.status !== 'playing')) o.pending = null;
+      if (o.pending != null && (row.ply > o.pending || row.status !== 'playing' || (row.takebacks || 0) !== (prev.takebacks || 0))) o.pending = null;
       this.rec.names = this.constructor.names(this.v, row);
       this.rec.clocks = row.clocks ? row.clocks.map(Number) : null;
       if (row.status !== 'open') {
@@ -765,9 +800,9 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
       const atBottom = switched || box.scrollHeight - box.scrollTop - box.clientHeight < 8;
       if (!on) return;
       const roles = this.v.meta.roles || this.v.meta.room || this.rs.seats;
-      const lines = this.chatLines.filter((c) => (room === 'team' ? c.room.startsWith('team') : c.room === room)).map((c) => {
+      const lines = mergeGiven(this.chatLines.filter((c) => (room === 'team' ? c.room.startsWith('team') : c.room === room)), (c) => c.mine).map((c) => {
         // A notice (draw and rematch offers), in the standard chat's words.
-        if (c.notice) { const words = NOTICES[c.notice]; return el('div', { class: 'chat-notice', text: words ? words[c.mine ? 0 : 1] : c.notice }); }
+        if (c.notice) return el('div', { class: 'chat-notice', text: noticeText(c, c.mine) });
         const who = c.mine ? 'You' : c.seat != null ? this.seatLabel(c.seat) : c.name || 'Someone';
         const dot = c.seat != null && roles[c.seat] ? el('i', { class: 'vr-dot', style: `background:${roles[c.seat].color}` }) : null;
         const name = c.user_id && !c.mine ? el('a', { class: 'chat-name', href: profileHref(c.user_id), text: who }) : el('b', { text: who });
@@ -905,7 +940,7 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
       this.positions.push(st.over || this.hidden ? st : R.submitTurn(st, seat));
       this.afterCommit();
       const kairos = seat !== o.seat;
-      edge('variant_turn', { id: o.id, ply, turn, think_ms: think }).then((r) => {
+      edge('variant_turn', { id: o.id, ply, takebacks: o.row.takebacks || 0, turn, think_ms: think }).then((r) => {
         if (r && r.error) {
           o.pending = null;
           if (r.error === 'illegal') toast(r.message || 'That turn is not possible', { error: true });
@@ -1076,6 +1111,17 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
       d.claim.classList.toggle('hidden', !(playing && mine && R.canClaim(this.committed, o.seat)));
       d.drawBtn.classList.toggle('hidden', !(playing && mine && this.duel && !r.engines));
       d.drawBtn.disabled = !this.canOfferDraw();
+      d.takebackBar.classList.toggle('hidden', !this.takebackOffered());
+      d.takeback.classList.toggle('hidden', !this.takebacks());
+      if (this.takebacks()) {
+        const asked = this.takebackAsked(), wait = takebackWait(r, o.seat);
+        d.takeback.classList.toggle('waiting', asked);
+        d.takeback.querySelector('span').textContent = asked ? 'Cancel' : 'Takeback';
+        d.takeback.title = asked ? 'Waiting for your opponent: click to cancel the takeback' : wait ? 'You can ask again in a moment' : 'Ask for a takeback';
+        d.takeback.disabled = !(asked || this.canTakeback());
+        clearTimeout(this.takebackTimer);
+        if (wait) this.takebackTimer = setTimeout(() => { if (!this.stopped) this.render(); }, wait + 50);
+      }
       const rematch = over && mine && this.duel && !this.leftFor;
       d.rematch.classList.toggle('hidden', !rematch);
       if (rematch) {
@@ -1108,6 +1154,9 @@ export function makeOnlineTable({ Table, toast, resultText, fmtClock, seatRot })
         }
         const c = b.querySelector('.clock');
         if (c && !b.querySelector('.clock-delay')) c.before(el('span', { class: 'clock-delay' }));
+        if (c && i !== o.seat && this.canGiveTime() && !b.querySelector('.give-time')) {
+          c.before(el('button', { type: 'button', class: 'give-time', title: 'Give 15 seconds', 'aria-label': 'Give your opponent 15 seconds', onclick: () => { if (this.canGiveTime()) this.act('variant_give_time'); } }, svg('i-plus')));
+        }
       });
       this.paintClocks();
       // The status line as the standard game's.

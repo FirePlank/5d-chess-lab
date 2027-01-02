@@ -385,5 +385,49 @@ assert.equal(g.black_claim_at, null, 'no claim in an untimed game');
 chat = await call('game_chat', { p_token: A, p_id: un.id, p_since: 0 });
 assert.deepEqual(chat.map((c) => c.notice).filter(Boolean), [], 'nothing in the chat');
 
+// ---------------------------------------------------------------- more time for the opponent
+{
+  const give = (t, id) => call('game_give_time', { p_token: t, p_id: id });
+  const casual = async (extra) => {
+    await q('delete from public.active_players'); await q('delete from public.seeks'); await flood();
+    const s = await seek(A, 'tabG1', extra);
+    return (await call('seek_accept', { p_token: B, p_tab: 'tabG2', p_id: s.id })).id;
+  };
+  const id = await casual();
+  await give(A, id);
+  let g = await game(id);
+  assert.deepEqual([Number(g.white_ms), Number(g.black_ms)], [300000, 315000], 'the opponent gets 15 s, before the first move too');
+  await move(A, 'tabG1', id, 0, 2); await move(B, 'tabG2', id, 1, 1); // White's clock runs
+  await age(id, 20);
+  await give(B, id);
+  g = await game(id);
+  const left = Number((await one('select private.time_left(g, 1::smallint, clock_timestamp()) as t from public.live_games g where id = $1', [id])).t);
+  assert.ok(Math.abs(left - 295000) < 1500, `in the opponent's turn: 300 - 20 + 15 s (${left})`);
+  await move(A, 'tabG1', id, 2, 2);
+  g = await game(id);
+  assert.ok(Math.abs(Number(g.white_ms) - 297000) < 1500, `kept by the move: + 2 s increment (${g.white_ms})`);
+  assert.equal(Number(g.black_ms), 315000, 'the giver loses nothing');
+  await fails(give(C, id), /not playing/);
+  const notes = (await call('game_chat', { p_token: A, p_id: id, p_since: 0 })).filter((x) => x.notice === 'more-time').map((x) => x.player);
+  assert.deepEqual(notes, [1, 2], 'the chat says who gave it');
+  // Up to an hour over the start time; a flag that fell first ends the game.
+  await q('update public.live_games set white_ms = 3950000 where id = $1', [id]);
+  const before = (await game(id)).white_ms;
+  await give(B, id);
+  assert.equal((await game(id)).white_ms, before, 'no more than an hour over');
+  await age(id, 600);
+  await q(`update private.presence set seen_at = clock_timestamp(), left_at = null where ref = $1`, [id]);
+  await give(A, id);
+  assert.equal((await game(id)).termination, 'time', 'too late once the flag fell');
+  // Not rated, not untimed.
+  const r = await casual();
+  await q('update public.live_games set rated = true where id = $1', [r]);
+  await give(A, r);
+  assert.equal(Number((await game(r)).black_ms), 300000, 'not in a rated game');
+  const u = await casual({ p_base_ms: null, p_inc_ms: 0 });
+  await give(A, u);
+  assert.equal((await game(u)).black_ms, null, 'nothing without clocks');
+}
+
 console.log('online-sql: seeks, challenges, clocks, draws, claims, abandonment, time, Kairos games, rematch, chat, one write per action, lag compensation, keys and untimed games passed');
 await db.close();
