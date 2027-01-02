@@ -328,7 +328,7 @@ function drawLines(mv, ctx, lines, alphaOf) {
 }
 
 /** Whether `player` (0 White, 1 Black) can still branch off a timeline that would be active. */
-function canMakeActive(v, player) {
+export function canMakeActive(v, player) {
   const [lMin, lMax] = v.lines;
   const white = lMax, black = -lMin;
   return player === 0 ? white <= black : black <= white;
@@ -372,7 +372,8 @@ function drawPresent(mv, ctx, vy0, vy1, top, bottom) {
   presentIcon(ctx, U, cx, bottom + mv.py * 0.65, 1, canMakeActive(v, 0), C.borderW, C.dimW);
 }
 
-function presentIcon(ctx, U, cx, cy, dir, can, border, fill) {
+/** A side's timeline icon: with an arrow (dir -1 up, 1 down) while it can still open an active timeline. */
+export function presentIcon(ctx, U, cx, cy, dir, can, border, fill) {
   const r = (can ? 28 : 18) * U;
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);

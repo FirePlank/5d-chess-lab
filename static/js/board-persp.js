@@ -10,6 +10,7 @@
 // is small next to its distance), so everything a board shows (squares, highlights, pieces, move
 // dots, fog) is drawn once for both views. The floor and the arcs are projected point by point.
 import { hexHull } from './board-hex.js';
+import { CLASSIC, canMakeActive, presentIcon, u } from './board-classic.js';
 
 /**
  * The two views, as the 5D Chess app's (measured from its screenshots): Parallel looks across the
@@ -245,20 +246,73 @@ export function lineTip(mv, tl) {
   return p ? [p[0], p[1]] : [-1e4, -1e4];
 }
 
+/**
+ * The present, as the 5D Chess app's: a raised bar right across the floor through the present's
+ * boards, in the mover's colour, and past the outermost timelines each side's timeline icon (an
+ * arrow while that side can still open an active timeline). Classic, which names the present in
+ * the flat view too, has "The Present" written along it.
+ */
+function drawPresent(mv, cam, rows) {
+  const { ctx, colors: P, view: v, n } = mv;
+  const pv = mv.presentV(), seat = ((pv % n) + n) % n, white = seat === 0;
+  const x = colX(mv, pv), hw = mv.bw * 0.33, edge = mv.bw * 0.022, drop = mv.bw * 0.1;
+  const seats = n > 2 && v.seatColors;
+  const [fill, rim] = seats ? [hexA(v.seatColors[seat], 0.22), hexA(v.seatColors[seat], 0.8)]
+    : mv.classic ? (white ? [CLASSIC.dimW, CLASSIC.borderW] : [CLASSIC.dimB, CLASSIC.borderB])
+      : white ? [P.presentW || P.present, P.presentWEdge || P.presentEdge] : [P.presentB || P.present, P.presentBEdge || P.presentEdge];
+  // Past the screen's ends, wherever the camera looks.
+  const far = (2 * (mv.w + mv.h)) / mv.cam.s, z0 = cam.tz - far, z1 = cam.tz + far;
+  const strip = (a, b, color) => { ctx.fillStyle = color; floorPoly(ctx, cam, [[a, z0], [b, z0], [b, z1], [a, z1]]); };
+  strip(x + hw, x + hw + drop, mv.classic ? CLASSIC.shadow : P.floorShadow);
+  strip(x - hw, x + hw, fill);
+  strip(x - hw, x - hw + edge, rim);
+  strip(x + hw - edge, x + hw, rim);
+  // What lies on the bar: drawn flat on the floor, reading up the screen along it.
+  const dpr = mv.dpr || 1;
+  const on = (z, draw) => {
+    const o = project(cam, [x, 0, z]), r = project(cam, [x, 0, z - 1]), d = project(cam, [x + 1, 0, z]);
+    if (!o || !r || !d) return;
+    ctx.save();
+    ctx.setTransform((r[0] - o[0]) * dpr, (r[1] - o[1]) * dpr, (d[0] - o[0]) * dpr, (d[1] - o[1]) * dpr, o[0] * dpr, o[1] * dpr);
+    draw();
+    ctx.restore();
+  };
+  // The ends of the timelines: a board hides the floor behind it, so the far icon stands further off.
+  const step = mv.py * SZ, mid = (y) => (y + mv.bh / 2) * SZ;
+  const back = mid(Math.min(...rows)) - step * 1.35, front = mid(Math.max(...rows)) + step * 0.8;
+  if (mv.classic) {
+    const px = hw * 1.05, font = `${px}px ${CLASSIC.serif}`, gap = seats ? 0 : mv.bw * 0.5;
+    ctx.save();
+    ctx.font = font;
+    const half = ctx.measureText('The Present').width / 2;
+    ctx.restore();
+    for (const z of [back - gap - half, front + gap + half]) {
+      on(z, () => {
+        ctx.font = font;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = seats ? v.seatColors[seat] : white ? CLASSIC.borderB : CLASSIC.borderW;
+        ctx.fillText('The Present', 0, px * 0.05);
+      });
+    }
+  }
+  if (seats) return;
+  // Black's timelines grow away from White's side of the view.
+  for (const side of [0, 1]) {
+    const away = (side === 1) !== !!mv.flipped;
+    on(away ? back : front, () => {
+      ctx.rotate(Math.PI / 2); // the icon's up is the bar's far end
+      presentIcon(ctx, u(mv) * 1.15, 0, 0, away ? -1 : 1, canMakeActive(v, side), side ? (mv.classic ? CLASSIC.borderB : 'rgb(122, 119, 114)') : CLASSIC.borderW, side ? CLASSIC.dimB : CLASSIC.dimW);
+    });
+  }
+}
+
 /** The floor: the present, the timelines and their branches, the boards' shadows. */
 function drawFloor(mv, cam, visible) {
   const { ctx, colors: C, view: v } = mv;
   const n = mv.n;
   const rows = v.timelines.map((tl) => mv.boardY(tl.l));
-  const zTop = (Math.min(...rows) - mv.bh / 2 - 0.8) * SZ, zBottom = (Math.max(...rows) + mv.bh * 1.5 + 0.8) * SZ;
-  // The present: a band across the floor through the present's boards, in the mover's colour.
-  if (!v.noPresent) {
-    const pv = mv.presentV(), seat = ((pv % n) + n) % n;
-    const x = colX(mv, pv), w = mv.bw / 2 + 0.2;
-    ctx.fillStyle = n > 2 && v.seatColors ? hexA(v.seatColors[seat], 0.1)
-      : seat === 0 ? 'rgba(240, 240, 232, 0.07)' : 'rgba(0, 0, 0, 0.22)';
-    floorPoly(ctx, cam, [[x - w, zTop], [x + w, zTop], [x + w, zBottom], [x - w, zBottom]]);
-  }
+  if (!v.noPresent) drawPresent(mv, cam, rows);
   // Timelines: a band from the first board (or the branch point) past the last, with an arrowhead.
   const branchOf = new Map((v.branches || []).map(([l, from, t, c]) => [l, { from, v1: n * t + c }]));
   for (const tl of v.timelines) {
